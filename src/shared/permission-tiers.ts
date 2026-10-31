@@ -23,8 +23,11 @@ export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'content_readBody',
   'content_history',
   'drawing_list',
-  'drawing_read',
-
+  'mcp__drawing__get_context',
+  'mcp__drawing__get_actions',
+  'mcp__drawing__read_elements',
+  'mcp__drawing__get_operation',
+  'mcp__drawing__render_snapshot',
   'read',
   'read_image',
   'grep',

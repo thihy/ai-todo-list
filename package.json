@@ -1,6 +1,6 @@
 {
   "name": "todo-list",
-  "version": "1.0.0-rc16",
+  "version": "1.0.0-rc20",
   "private": true,
   "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
   "appId": "com.todolist.app",
@@ -41,6 +41,7 @@
     "@earendil-works/pi-coding-agent": "0.85.1",
     "@excalidraw/excalidraw": "^0.18.0",
     "@microsoft/mxc-sdk": "1.0.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@shikijs/langs": "^4.4.3",
     "anser": "^2.3.5",
     "better-sqlite3": "^13.0.3",

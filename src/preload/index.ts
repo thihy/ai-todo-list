@@ -64,6 +64,8 @@ const APP_EVENTS: AppEvent[] = [
   // 官方 convertToExcalidrawElements 转换后 updateScene 应用。
   'app:drawing-apply',
   'app:drawing-export',
+  'app:drawing-context',
+  'app:drawing-engine',
   'ai:stream',
   'ai:permission-request',
 
@@ -140,6 +142,8 @@ const api: TodoListApi = {
   drawing: {
     export: (id) => invoke('drawing.export', { id }),
     exported: (payload) => invoke('drawing.exported', payload),
+    contextResult: (payload) => invoke('drawing.contextResult', payload),
+    engineResult: (payload) => invoke('drawing.engineResult', payload),
     list: (todoId) => invoke('drawing.list', { todoId }),
     read: (id) => invoke('drawing.read', { id }),
     save: (todoId, scene, id, title) =>
@@ -184,6 +188,7 @@ const api: TodoListApi = {
     compactConfigure: (patch) => invoke('app.compactConfigure', patch),
     compactMenu: () => invoke('app.compactMenu', undefined),
     compactTaskMenu: (todoId) => invoke('app.compactTaskMenu', { todoId }),
+    compactProgress: (todoId) => invoke('app.compactProgress', { todoId }),
     popupMenu: () => invoke('app.popupMenu', undefined as never),
     popupMenuCategory: (category: string) => invoke('app.popupMenuCategory', { category }),
     pickFile: () => invoke('app.pickFile', undefined as never),

@@ -1,6 +1,7 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
+import { excalidrawNativeActionsPlugin } from './build/excalidraw-native-actions';
 
 // Keep SDK and native dependencies external for runtime module resolution.
 export default defineConfig({
@@ -45,7 +46,8 @@ export default defineConfig({
         '@renderer': resolve('src/renderer'),
       },
     },
-    plugins: [react()],
+    plugins: [excalidrawNativeActionsPlugin(), react()],
+    optimizeDeps: { exclude: ['@excalidraw/excalidraw'] },
     server: {
       port: 8001,
       strictPort: true,

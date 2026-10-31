@@ -27,6 +27,8 @@ import { SdkSessionStorage } from './sdk-session-storage';
 import { importedEvents } from './legacy-transcripts';
 import { restoreHistoricalConversations } from './restore-conversations';
 import { reviewAutoTool } from './auto-review';
+import { createDrawingAgentContext } from '../drawing/agent-context';
+import { connectDrawingTools } from './sdk-drawing-tools';
 
 export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> {
   const root = join(deps.attachmentsDir, '..', 'pi-sdk');
@@ -42,6 +44,16 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
   const sessions = new Map<string, Promise<AgentSession>>();
   const active = new Map<string, { invocationId: string; controller: AbortController; done: Promise<void>; prompt: string; extraInput: number; extraOutput: number; denied: Set<string>; policyDenied: Map<string, string> }>();
   const presets = new Map<string, string>();
+  const drawingContexts = new Map<string, ReturnType<typeof createDrawingAgentContext>>();
+  let drawingTools: ReturnType<typeof connectDrawingTools> | undefined;
+  const ensureDrawingTools = () => {
+    if (!deps.drawingCanvasHost) return undefined;
+    if (!drawingTools) {
+      drawingTools = connectDrawingTools({ host: deps.drawingCanvasHost, drawings: deps.drawings });
+      drawingTools.catch(() => { drawingTools = undefined; });
+    }
+    return drawingTools;
+  };
   const jobs = new BackgroundJobRegistry(async job => {
     const pending = sessions.get(job.ownerSession);
     if (job.status === 'killed' || !pending) return;
@@ -119,6 +131,8 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
           async waterfall(_name: string, request: unknown) { return handleUserApprovalRequest(request as Parameters<typeof handleUserApprovalRequest>[0]); },
         };
         const tools = createSdkDomainTools(deps, services, { agent }, approve, async (blocks, signal) => piToolContent(blocks as never, images as never, signal));
+        const drawingMcp = await ensureDrawingTools();
+        if (drawingMcp) tools.push(...drawingMcp.tools(approve, () => !!deps.getEndpoint()?.supportsImageInput));
         tools.push(...createWebTools());
         tools.push(...createBackgroundTools(jobs, id));
         tools.push({ name: 'todo_write', label: '更新执行计划', description: 'Maintain the assistant internal execution checklist. This does not create or modify user tasks.', parameters: Type.Object({ todos: Type.Array(Type.Object({ content: Type.String(), status: Type.Union([Type.Literal('pending'), Type.Literal('in_progress'), Type.Literal('completed')]) })) }), execute: async (_callId, args) => {
@@ -167,7 +181,17 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
           const skill = skills().find(value => value.name === (args as { name: string }).name); if (!skill) throw new Error('未知技能，请先调用 skill_list');
           return { content: [{ type: 'text', text: await readFile(skill.filePath, 'utf8') }], details: { name: skill.name, path: skill.filePath } };
         } });
-        const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona, tools, sessionManager, skillCatalog: skills });
+        const drawingContext = deps.drawingCanvasHost ? createDrawingAgentContext(deps.drawingCanvasHost, id => deps.drawings.get(id)?.todoId) : undefined;
+        const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona, tools, sessionManager, skillCatalog: skills,
+          extensions: drawingContext ? [pi => {
+            pi.on('context', async event => {
+              const content = await drawingContext.read();
+              if (content) return { messages: [...event.messages, { role: 'custom' as const, customType: 'todo-live-drawing', content, display: false, timestamp: Date.now() }] };
+              return undefined;
+            });
+          }] : [],
+        });
+        if (drawingContext) drawingContexts.set(id, drawingContext);
         return created.session;
       })();
       sessions.set(id, pending);
@@ -181,6 +205,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
     commandCatalog: async () => [{ name: 'help', description: '查看命令' }, { name: 'skills', description: '查看技能' }, { name: 'compact', description: '压缩模型上下文' }, { name: 'automations', description: '查看自动化' }],
     async runTurn(options) {
       const { conversationId: id, signal, onEvent, invocationId } = options;
+      const drawingTarget = deps.conversations.get(id)?.automationId ? undefined : deps.drawingCanvasHost?.activeTarget();
       while (active.has(id)) await active.get(id)!.done;
       const controller = new AbortController(); let release!: () => void;
       active.set(id, { invocationId, controller, done: new Promise<void>(resolve => { release = resolve; }), prompt: options.prompt, extraInput: 0, extraOutput: 0, denied: new Set(), policyDenied: new Map() });
@@ -192,6 +217,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
       controller.signal.addEventListener('abort', abortSession, { once: true });
       try {
         session = await ensureSession(id); controller.signal.throwIfAborted();
+        drawingContexts.get(id)?.bind(drawingTarget);
         const endpoint = deps.getEndpoint(); if (!endpoint) throw new Error('模型未配置');
         const configuration = createPiModel(endpoint, deps.settings.get().userAgent);
         session.modelRuntime.registerProvider('todo-list', { baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey || 'local', api: configuration.model.api, models: [configuration.model], streamSimple: configuration.streamFn });
@@ -238,7 +264,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
         }
         const extra = active.get(id)!;
         return { content, tokensIn: tokensIn + extra.extraInput, tokensOut: tokensOut + extra.extraOutput };
-      } finally { off?.(); signal?.removeEventListener('abort', abort); controller.signal.removeEventListener('abort', abortSession); drainPendingForConversation(id); active.delete(id); release(); }
+      } finally { drawingContexts.get(id)?.bind(undefined); off?.(); signal?.removeEventListener('abort', abort); controller.signal.removeEventListener('abort', abortSession); drainPendingForConversation(id); active.delete(id); release(); }
     },
     async cancel(id, invocationId) {
       const running = active.get(id);
@@ -254,13 +280,16 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
       const current = sessions.get(id); const entries = current ? (await current).sessionManager.getEntries() : (await storage.get(id)).getEntries();
       return foldHistory(importedEvents(entries, piHistoryEvents));
     },
-    async disposeConversation(id) { await runtime.cancel(id); const current = sessions.get(id); if (current) (await current).dispose(); sessions.delete(id); await storage.forget(id); await jobs.removeConversation(id); presets.delete(id); },
+    async disposeConversation(id) { await runtime.cancel(id); const current = sessions.get(id); if (current) (await current).dispose(); sessions.delete(id); drawingContexts.get(id)?.dispose(); drawingContexts.delete(id); await storage.forget(id); await jobs.removeConversation(id); presets.delete(id); },
     async removeSession(id) { await runtime.disposeConversation(id); await storage.remove(id); return { removed: true }; },
     permissionPresetCatalog: () => ({ defaultPreset: 'auto', options: [{ value: 'auto', name: 'Auto' }, { value: 'read-only', name: '只读' }, { value: 'workspace-write', name: '工作区读写' }, { value: 'danger-full-access', name: '完全访问' }] }),
     currentPermissionPreset: id => currentPreset(id),
     applyPermissionPreset(id, preset) { presets.set(id, preset); return true; },
     pinPermissionPreset() { return true; },
-    async dispose() { await Promise.all([...sessions.keys()].map(id => runtime.disposeConversation(id))); cancelAllPending(); },
+    async dispose() {
+      try { await Promise.all([...sessions.keys()].map(id => runtime.disposeConversation(id))); }
+      finally { cancelAllPending(); await (await drawingTools)?.dispose(); drawingTools = undefined; }
+    },
   };
   return runtime;
 }

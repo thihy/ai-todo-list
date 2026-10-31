@@ -8,6 +8,7 @@ export default defineConfig({
     maxWorkers: process.platform === 'win32' ? 4 : undefined,
     minWorkers: 1,
     include: ['tests/unit/**/*.spec.ts', 'tests/unit/**/*.spec.tsx'],
+    server: { deps: { inline: ['@excalidraw/excalidraw', 'roughjs'] } },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],

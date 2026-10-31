@@ -31,6 +31,9 @@ export interface MinimalExcalidrawApi {
   getSceneElements(): unknown[];
   getAppState(): Record<string, unknown>;
   getFiles?(): Record<string, unknown>;
+  onChange?(callback: () => void): () => void;
+  getNativeActions?(): import('../../shared/drawing-engine').NativeDrawingAction[];
+  executeNativeAction?(name: string, value?: unknown): Promise<import('../../shared/drawing-engine').NativeDrawingActionResult>;
   addFiles?(files: unknown[]): void;
   scrollToContent?(elements: unknown[], opts?: Record<string, unknown>): void;
 }
@@ -54,6 +57,7 @@ export async function applySkeletonBatch(opts: {
   skeletons: DrawingSkeleton[];
   save: SceneSaver;
   scrollToContent?: boolean;
+  beforeApply?: () => void;
 }): Promise<{ ok: boolean; error?: string }> {
   const { api, drawingId, skeletons, save, scrollToContent } = opts;
   try {
@@ -96,6 +100,7 @@ export async function applySkeletonBatch(opts: {
 
     const merged = [...existing, ...(created as unknown[])];
 
+    opts.beforeApply?.();
     api.updateScene(
       { elements: merged, collaborators: new Map(), captureUpdate: CaptureUpdateAction.NEVER },
     );

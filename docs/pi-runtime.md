@@ -12,6 +12,11 @@ tools. `src/main/ai/runtime.ts` exposes the application interface;
   discovered from the user's unrelated CLI configuration.
 - `sdk-domain-tools.ts` adapts the application's task, document, drawing,
   attachment and automation operations into SDK custom tools.
+- `sdk-drawing-tools.ts` discovers the rc20 live drawing tools through the
+  official MCP client and the authenticated loopback server. Pi's context hook
+  refreshes a pinned editor before each model step using ephemeral messages;
+  canvas snapshots never enter conversation history. Read-only policy, native
+  actions, annotation queues and text-only image diagnostics remain supported.
 - `interactions.ts` owns Electron approval and question requests, including
   cancellation, timeouts and per-conversation cleanup.
 - `sdk-tools.ts` supplies Pi's filesystem, search and platform shell tools.

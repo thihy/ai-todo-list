@@ -555,6 +555,7 @@ export interface IpcRegistry {
   'app.compactConfigure': IpcChannel<{ enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }, IpcResult<import('./compact-preferences').CompactPreferences>>;
   'app.compactMenu': IpcChannel<undefined, IpcResult<void>>;
   'app.compactTaskMenu': IpcChannel<{ todoId: string }, IpcResult<import('./compact-task-menu').CompactTaskAction>>;
+  'app.compactProgress': IpcChannel<{ todoId: string }, IpcResult<void>>;
   'todo.list': IpcChannel<TodoListReq, IpcResult<Todo[]>>;
   'todo.get': IpcChannel<TodoGetReq, IpcResult<Todo | null>>;
   'todo.create': IpcChannel<TodoCreateReq, IpcResult<{ id: ULID; todo: Todo }>>;
@@ -605,6 +606,8 @@ export interface IpcRegistry {
   'drawing.canvasGone': IpcChannel<DrawingCanvasGoneReq, IpcResult<void>>;
   'drawing.applied': IpcChannel<DrawingAppliedReq, IpcResult<void>>;
   'drawing.exported': IpcChannel<DrawingExportResult, IpcResult<void>>;
+  'drawing.contextResult': IpcChannel<import('./drawing-engine').DrawingContextResult, IpcResult<void>>;
+  'drawing.engineResult': IpcChannel<import('./drawing-engine').DrawingEngineResult, IpcResult<void>>;
   'drawing.export': IpcChannel<DrawingReadReq, IpcResult<DrawingExportResult>>;
 
   'inbox.attach': IpcChannel<InboxAttachReq, IpcResult<InboxAttachment>>;

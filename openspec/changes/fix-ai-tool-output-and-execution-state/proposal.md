@@ -6,6 +6,7 @@ Tool rows conflate empty output and absent result records. Renderer-only executi
 - Localize todo_write as the AI execution plan, separate from user tasks.
 - Add revisioned main execution snapshots, scoped background-job status and acknowledged cancellation; recover status after reload.
 - Show active floating subtasks independently of completed parents.
+- Replace the clipped floating task overlay menu with a complete native context menu.
 
 # Capabilities
 ## New Capabilities

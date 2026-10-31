@@ -19,7 +19,8 @@ describe('SDK business tools', () => {
   });
   it('registers the existing business tools and uses repository-created task ids', async () => {
     const { tools, create } = fixture();
-    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['todo_create', 'todo_update', 'todo_search', 'drawing_save', 'app_currentContext', 'automation_save']));
+    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['todo_create', 'todo_update', 'todo_search', 'drawing_list', 'drawing_render', 'app_currentContext', 'automation_save']));
+    expect(tools.map(tool => tool.name)).not.toEqual(expect.arrayContaining(['drawing_save']));
     const tool = tools.find(tool => tool.name === 'todo_create')!;
     const result = await tool.execute('call', { title: '测试' }, new AbortController().signal, undefined, {} as never);
     expect(create).toHaveBeenCalledOnce();

@@ -125,7 +125,8 @@ let runtimePromise: Promise<AIRuntime | null> | null = null;
 let resolvedRuntime: AIRuntime | null = null;
 
 // Approval and path policy shared by native SDK tools.
-const PRE_APPROVE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'bash', 'pwsh', 'skill_install', 'automation_remove']);
+const DRAWING_MCP_MUTATIONS = new Set(['mcp__drawing__apply_operations', 'mcp__drawing__restore_checkpoint', 'mcp__drawing__execute_action']);
+const PRE_APPROVE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'bash', 'pwsh', 'skill_install', 'automation_remove', ...DRAWING_MCP_MUTATIONS]);
 const READ_CLASS_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob']);
 
 export const WORKSPACE_MUTATION_DENY_REASON =
@@ -181,6 +182,9 @@ export async function handlePreExecute(
   },
 ): Promise<PreToolDecision> {
   const { name: toolName, arguments: args } = exec;
+  if (DRAWING_MCP_MUTATIONS.has(toolName) && deps.currentPreset(exec) === 'read-only') {
+    return { kind: 'deny', reason: '当前为只读权限，不能修改或撤销绘图。请由用户切换权限后再操作。' };
+  }
   // 0. workspace 黑名单 —— 永远 deny,不论 preset/sandbox 是否开启。
   //    必须放在 sandbox / approval gate 之前,因为我们不希望这条策略
   //    被任何后续层(danger-full-access、auto 插件、用户一次审批)绕过。

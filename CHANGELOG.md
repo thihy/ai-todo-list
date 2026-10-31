@@ -4,6 +4,58 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc20] - 2026-10-31
+
+### Added
+
+- Offer a selection-anchored AI annotation composer, persistent per-drawing drafts and one batch submission through the assistant's ordinary-chat queue.
+- Expose all 93 actions registered by Excalidraw 0.18.1 through native action discovery/execution, with typed form guidance, permissions, revision checks, deduplication and actual-state persistence.
+- Open floating-task progress entry in a separate opaque window beside the task list, with usable minimum size and explicit save/cancel.
+
+### Fixed
+
+- Remove model-facing drawing_read and full-scene drawing_save tools; prohibit file/JSON fallback for drawing assistance.
+- Support validated bound-text container IDs and horizontal/vertical alignment through official conversion and bindings.
+- Wait for the target selection to commit before native actions, and await native paste/image/clipboard work before acknowledging completion. Failed clipboard copy cannot delete a cut selection.
+- Keep nonserializable file-picker handles out of persisted drawing preferences and reject old-editor saves after the canvas closes.
+- Preserve external request order during cold startup, retain annotation drafts on failed admission and queue batches while AI is busy.
+- Do not display a stopping banner for an empty conversation.
+
+## [1.0.0-rc19] - 2026-10-31
+
+### Added
+
+- Connect the embedded Excalidraw engine to DSH through the native MCP client and an authenticated local SDK Streamable HTTP server.
+- Read live selection and unsaved elements; incrementally edit shapes and labels, connect existing nodes, inspect PNG snapshots and query operation outcomes.
+- Synchronize manual text, style, geometry and selection changes into scoped DSH context before each model step, with editor-instance isolation and no extra AI turns.
+- Add a visible AI-edit revert action with bounded checkpoints, scene-version conflict detection and durable save acknowledgement.
+
+### Fixed
+
+- Reject stale or invalid drawing batches before any mutation, and retain duplicate/late acknowledgements without replaying edits.
+- Preserve pending manual autosave when an AI edit is rejected; keep unrelated elements, viewport and selection intact.
+- Keep drawing action buttons above the interactive canvas and reachable in narrow layouts.
+- Apply read-only, Auto and full-access policy to native drawing MCP tools, with localized summaries and readable recoverable errors.
+
+## [1.0.0-rc18] - 2026-10-31
+
+### Added
+
+- Add an internal live drawing context bridge that reads unsaved elements, selected element IDs, viewport and a scene revision from the mounted Excalidraw editor.
+- Route context requests to a single registered renderer and verify the responding renderer and drawing; report unavailable canvases and timeouts explicitly.
+
+This release provides the context-query foundation. The DSH-to-MCP drawing transport, incremental edits and revert interaction remain in development.
+
+## [1.0.0-rc17] - 2026-10-31
+
+### Fixed
+
+- Prevent delayed history responses from erasing live AI output; reconcile running state with the native agent and owned background jobs after reload.
+- Wait for actual cancellation and persisted session events before reporting completion or loading history.
+- Distinguish empty tool output, missing result records and interruptions; expose diagnostics for missing results and label background shell dispatches honestly.
+- Show the native `todo_write` tool as “更新执行计划” with step progress.
+- Include active subtasks and grandchildren in floating tasks, and use a native task context menu that remains complete at minimum window height.
+
 ## [1.0.0-rc16] - 2026-10-31
 
 ### Added

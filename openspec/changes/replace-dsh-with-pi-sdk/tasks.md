@@ -32,3 +32,14 @@
   timeout, cancellation, detached descendant termination and temp cleanup.
 - Strict OpenSpec validation passed. Paid/live-provider suites were not run;
   model integration used deterministic local protocol servers.
+
+## Integration with main rc20 (2026-11-01)
+
+- [x] Commit the remaining compact-window work and reconcile with main's newer
+  native menus, independent progress editor and queued annotation admission.
+- [x] Retain main's live drawing MCP, native actions and batch annotations using
+  Pi tools and the official MCP client, with ephemeral per-step canvas context.
+- [x] Preserve structured conflict errors, image/text fallback, read-only denial,
+  operation deduplication, manual-edit detection and the existing drawing store.
+- [x] Verify typecheck, build, 874 unit tests (4 skipped) and 28 deterministic
+  Electron cases, including the focused MCP rerun after error/selection fixes.

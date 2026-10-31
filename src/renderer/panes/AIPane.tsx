@@ -542,10 +542,11 @@ export const AIPane: React.FC<{
     if (aiStartup.status !== 'ready') return;
     if (!currentId) return;
     if (historyLoaded.has(currentId)) return;
+    if (activeStreamRef.current?.conversationId === currentId) return;
     let alive = true;
     (async () => {
       const res = await window.todoList.conversation.history(currentId);
-      if (!alive) return;
+      if (!alive || activeStreamRef.current?.conversationId === currentId) return;
       if (res.ok) {
         const turns = res.data.turns.map(historyToTurn);
         setTurnsByConv((prev) => ({ ...prev, [currentId]: turns }));
@@ -553,7 +554,7 @@ export const AIPane: React.FC<{
       }
     })();
     return () => { alive = false; };
-  }, [currentId, historyLoaded, aiStartup.status]);
+  }, [currentId, historyLoaded, aiStartup.status, streamingConvId, streamingTurnId]);
 
   useEffect(() => {
     if (!streamingTurnId || !streamingConvId) return;
@@ -1131,6 +1132,8 @@ export const AIPane: React.FC<{
     }
   };
 
+  // Keep projecting late tool results during cancellation. Only settle
+  // locally after main acknowledges that the invocation and jobs stopped.
   const stop = async (): Promise<void> => {
     const conv = backendBusy ? currentId : streamingConvId;
     const turnId = conv === streamingConvId ? streamingTurnId : backendInvocations[0]?.invocationId;
@@ -1148,11 +1151,8 @@ export const AIPane: React.FC<{
     dispatchLockRef.current = null;
     activeStreamRef.current = null;
 
-    // 1) Settle the OLD turn right now. We don't have access to a
-    //    fresh projection after Stop (the useEffect bailed), so we
-    //    use the LAST projected blocks we already have and flip any
-    //    tool block that's still `'running'` / `'missing-result'` to
-    //    `'stopped'` so the user sees the cancel was applied.
+    // Settle this invocation after the backend acknowledgement, preserving
+    // any result records received while cancellation was in progress.
     if (turnId) {
       setTurnsByConv((prev) => {
         const list = prev[conv] ?? [];
@@ -1182,13 +1182,10 @@ export const AIPane: React.FC<{
     //    the UI to a sensible final state.
     setActiveStream((current) => current?.invocationId === turnId ? null : current);
 
-    // 3) Clear any HITL mirrors synchronously so runSubmit's gate
-    //    (which checks activeApproval / activeQuestion) releases
-    //    before the main-side cancel IPC round-trip completes.
+    // Clear any remaining HITL mirrors after confirmed cancellation.
     setActiveApproval((request) => request?.convId === conv ? null : request);
     setActiveQuestion((request) => request?.convId === conv ? null : request);
 
-    // 4) Tell main to actually stop the agent.
     void refreshList();
   };
 
@@ -1249,7 +1246,7 @@ export const AIPane: React.FC<{
       activeQuestion?.convId === currentId ||
       activeApproval?.convId === currentId ||
       needsAiSetup
-    ) return;
+    ) { override?.onRejected?.('AI 助手尚未就绪或正在等待交互，请先处理助手提示；标注已保留。'); return; }
     const dispatchToken = Symbol('submit');
     dispatchLockRef.current = { token: dispatchToken, conversationId: targetId ?? currentId };
     try {
@@ -1393,6 +1390,7 @@ export const AIPane: React.FC<{
     // (convId resolved, message added). Invalid submits (empty / blocked /
     // AI-not-configured) bailed out earlier, so this is safe.
     requestFollow(convId);
+    override?.onAdmitted?.();
     const res = await window.todoList.ai.ask({ prompt: finalWire, conversationId: convId, invocationId: id, retryGroupId, history: priorTurns, tools: undefined, intent: userIntent })
       .catch((err: unknown) => ({ ok: false as const, message: err instanceof Error ? err.message : String(err) }));
     if (!res.ok && activeStreamRef.current?.invocationId === id) setQueuePaused((previous) => ({ ...previous, [convId!]: true }));
@@ -1478,7 +1476,9 @@ export const AIPane: React.FC<{
       window.dispatchEvent(new CustomEvent('assistant:capability', { detail: input.trim().slice(1) }));
       setInput(''); return;
     }
-    if (admissionLockRef.current || composerBlock || showAiRetryBanner) return;
+    if (admissionLockRef.current || composerBlock || showAiRetryBanner || needsAiSetup) {
+      override?.onRejected?.('AI 助手当前无法接收，请先配置模型或处理助手提示；标注已保留。'); return;
+    }
     admissionLockRef.current = true;
     const draft = input;
     const target = currentIdRef.current;
@@ -1496,7 +1496,7 @@ export const AIPane: React.FC<{
         // Release input admission while the response streams; dispatch has its
         // own synchronous lock, so subsequent sends can enter the queue.
         admissionLockRef.current = false;
-        await runSubmit({ prompt, images: attached, intent: override?.intent }, undefined, target ?? undefined);
+        await runSubmit({ prompt, images: attached, intent: override?.intent, onAdmitted: override?.onAdmitted, onRejected: override?.onRejected }, undefined, target ?? undefined);
         return;
       }
       if (mode === 'steer' && !prompt.startsWith('/') && active?.conversationId === target && !override?.intent) {
@@ -1512,11 +1512,13 @@ export const AIPane: React.FC<{
         }
       } else {
         updateQueue((items) => [...items, message]);
+        override?.onAdmitted?.();
         setQueueNotice('');
       }
       if (!override) { setInput((value) => value === draft ? '' : value); setAttachments((items) => items.filter((item) => !attached.some((sent) => sent.path === item.path))); }
     } catch (error) {
       setQueueNotice(error instanceof Error ? error.message : '发送失败，草稿已保留');
+      override?.onRejected?.(error instanceof Error ? error.message : '发送失败，标注已保留');
       if (!override && currentIdRef.current === target) {
         setInput((value) => value || draft);
         setAttachments((items) => [...items, ...capturedAttachments.filter((item) => !items.some((other) => other.path === item.path))]);
@@ -1565,31 +1567,38 @@ export const AIPane: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, turnsByConv, streamingConvId, streamingTurnId, activeQuestion, activeApproval]);
 
-  const [pendingExternalSubmit, setPendingExternalSubmit] =
-    useState<ExternalAiSubmitDetail | null>(null);
+  // App queues AI-create requests while opening/lazy-loading this panel, so
+  // submissions are not lost when the panel was collapsed at send time.
+  //
+  // During cold boot keep requests in App's ordered queue until admission.
+  const handledExternalSubmits = useRef(new WeakSet<ExternalAiSubmitDetail>());
+  const [externalAdmissionTick, setExternalAdmissionTick] = useState(0);
   useEffect(() => {
-    // 1) Drain queued request first when ai becomes ready.
-    if (aiStartup.status === 'ready' && pendingExternalSubmit) {
-      const queued = pendingExternalSubmit;
-      setPendingExternalSubmit(null);
-      void submitMessage('queue', queued);
-      return;
-    }
-    // 2) Otherwise pick up a fresh external submission from App.
-    if (!externalSubmit) return;
+    // App retains the whole queue while AI boots; a single local slot would
+    // overwrite earlier drawing batches or task requests during cold startup.
+    if (!externalSubmit || handledExternalSubmits.current.has(externalSubmit)) return;
     if (
       activeQuestion?.convId === currentId ||
       activeApproval?.convId === currentId
     ) return;
-    if (aiNotReady) {
-      setPendingExternalSubmit(externalSubmit);
+    if (aiStartup.status === 'failed' && externalSubmit.onRejected) {
+      handledExternalSubmits.current.add(externalSubmit);
       onExternalSubmitConsumed?.();
+      externalSubmit.onRejected('AI 助手启动失败，请重试启动后再次提交；标注已保留。');
       return;
     }
+    if (aiNotReady) return;
+    if (admissionLockRef.current) {
+      const timer = window.setTimeout(() => setExternalAdmissionTick(value => value + 1), 50);
+      return () => window.clearTimeout(timer);
+    }
+    if (needsAiSetup && !externalSubmit.onRejected) return;
+    handledExternalSubmits.current.add(externalSubmit);
     onExternalSubmitConsumed?.();
     void submitMessage('queue', externalSubmit);
+    return;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalSubmit, streamingTurnId, activeQuestion, activeApproval, currentId, aiNotReady, aiStartup.status, pendingExternalSubmit]);
+  }, [externalSubmit, streamingTurnId, activeQuestion, activeApproval, currentId, aiNotReady, aiStartup.status, needsAiSetup, externalAdmissionTick]);
 
   const permissionControl = <>
             {presetState !== null && (
@@ -2159,8 +2168,8 @@ export const AIPane: React.FC<{
           <span className="muted">当前回复结束后依次发送；停止或失败时暂停队列。</span>
         </div>
       )}
-      {(backendBusy || stoppingConversation === currentId) && <div className="aipane__queue-notice" role="status" aria-label="实际执行状态">
-        {stoppingConversation === currentId || backendInvocations.some(item => item.phase === 'stopping') || backendJobs.some(job => job.status === 'stopping') ? '正在停止，等待后台执行结束…' : backendJobs.length ? `后台正在执行…（${backendJobs.length} 个后台任务）` : '后台正在执行…'}
+      {(backendBusy || (currentId !== null && stoppingConversation === currentId)) && <div className="aipane__queue-notice" role="status" aria-label="实际执行状态">
+        {(currentId !== null && stoppingConversation === currentId) || backendInvocations.some(item => item.phase === 'stopping') || backendJobs.some(job => job.status === 'stopping') ? '正在停止，等待后台执行结束…' : backendJobs.length ? `后台正在执行…（${backendJobs.length} 个后台任务）` : '后台正在执行…'}
       </div>}
       {queueNotice && <div className="aipane__queue-notice" role="status">{queueNotice}</div>}
       {current !== null && (

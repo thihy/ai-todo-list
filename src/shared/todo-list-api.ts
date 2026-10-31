@@ -58,6 +58,8 @@ export type AppEvent =
   | 'app:tags-changed'
   | 'app:drawing-apply'
   | 'app:drawing-export'
+  | 'app:drawing-context'
+  | 'app:drawing-engine'
   | 'ai:stream'
   | 'ai:permission-request'
 
@@ -79,6 +81,8 @@ export type AppEvent =
 export type DataScope = 'todos' | 'content' | 'drawings' | 'conversations' | 'tags' | 'automations';
 
 export interface AppEventMap {
+  'app:drawing-context': import('./drawing-engine').DrawingContextRequest;
+  'app:drawing-engine': import('./drawing-engine').DrawingEngineCommand;
   'app:compact-interaction': { active: boolean; opacity: number; titleHovered: boolean };
   'app:todo-created': { id: string };
   'app:navigate': { route: string };
@@ -298,6 +302,8 @@ export interface TodoListApi {
      *  的 ok 依赖这个回执。 */
     applied(payload: DrawingAppliedPayload): Promise<IpcResponse<'drawing.applied'>>;
     exported(payload: DrawingExportResult): Promise<IpcResponse<'drawing.exported'>>;
+    contextResult(payload: import('./drawing-engine').DrawingContextResult): Promise<IpcResponse<'drawing.contextResult'>>;
+    engineResult(payload: import('./drawing-engine').DrawingEngineResult): Promise<IpcResponse<'drawing.engineResult'>>;
     export(id: string): Promise<IpcResponse<'drawing.export'>>;
   };
   link: {
@@ -336,6 +342,7 @@ export interface TodoListApi {
     compactConfigure(patch: { enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }): Promise<IpcResponse<'app.compactConfigure'>>;
     compactMenu(): Promise<IpcResponse<'app.compactMenu'>>;
     compactTaskMenu(todoId: string): Promise<IpcResponse<'app.compactTaskMenu'>>;
+    compactProgress(todoId: string): Promise<IpcResponse<'app.compactProgress'>>;
     /** Pop the native application menu at the cursor (title-bar 菜单 button). */
     popupMenu(): Promise<IpcResponse<'app.popupMenu'>>;
     /** Pop a single category's submenu (flat topbar buttons). */
