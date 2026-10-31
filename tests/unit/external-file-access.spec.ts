@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { handlePreExecute, manualReviewOnClassifierFailure } from '../../src/main/dsh/dsh-runtime';
-import { directoryList, validateFileAccessPatch } from '../../src/main/dsh/file-access';
-import { isWithinWorkspace } from '../../src/main/dsh/path-guard';
+import { handlePreExecute } from '../../src/main/ai/runtime';
+import { directoryList, validateFileAccessPatch } from '../../src/main/ai/file-access';
+import { isWithinWorkspace } from '../../src/main/ai/path-guard';
 
 const root = mkdtempSync(join(tmpdir(), 'external-access-'));
 const workspace = join(root, 'workspace');
@@ -19,18 +19,11 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 async function gate(preset: string, path: string, options = {}, name = 'read') {
   const next = vi.fn().mockResolvedValue({ kind: 'allow' });
   const result = await handlePreExecute({ name, arguments: { file_path: path, command: 'Get-Content outside.txt' } } as never, next,
-    { settings: { get: () => ({ dshWorkspaceDir: workspace, ...options }) }, currentPreset: () => preset });
+    { settings: { get: () => ({ aiWorkspaceDir: workspace, ...options }) }, currentPreset: () => preset });
   return { result, next };
 }
 
 describe('external file access', () => {
-  it('falls back to exact manual approval on Auto classifier outages, preserving real denials', () => {
-    expect(manualReviewOnClassifierFailure({ kind: 'deny', reason: '[auto-mode classifier unavailable; action denied] Invalid JSON' }).kind).toBe('ask');
-    const denied = { kind: 'deny' as const, reason: 'credential exfiltration forbidden' };
-    expect(manualReviewOnClassifierFailure(denied)).toBe(denied);
-    const allowed = { kind: 'allow' as const };
-    expect(manualReviewOnClassifierFailure(allowed)).toBe(allowed);
-  });
   it('asks by default and honors an explicitly disabled external access policy', async () => {
     for (const preset of ['auto', 'read-only']) {
       expect((await gate(preset, secret)).result.kind).toBe('ask');

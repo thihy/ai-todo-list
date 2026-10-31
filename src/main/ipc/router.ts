@@ -26,7 +26,7 @@ export function register<C extends IpcChannelName>(
   }
   // Idempotent overwrite. The AI boot/retry path calls registerAiHandlers
   // on both cold boot and every user-driven retry; throwing on re-register
-  // made retries crash with `duplicate_channel` before warmupDshRuntime
+  // made retries crash with `duplicate_channel` before warmupAIRuntime
   // ever ran. The isKnownChannel guard above still catches typos.
   handlers.set(channel, handler as unknown as Handler<IpcChannelName>);
 }

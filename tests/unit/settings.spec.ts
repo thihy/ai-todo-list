@@ -1,7 +1,7 @@
 // Settings store round-trip with redaction of API key.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SettingsStore } from '../../src/main/settings/store';
@@ -15,6 +15,27 @@ beforeEach(() => {
 });
 
 describe('SettingsStore', () => {
+  it('adopts a former workspace setting without retaining the former config key', () => {
+    const workspace = join(dir, 'existing-work');
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ dshWorkspaceDir: workspace }));
+    const migrated = new SettingsStore(dir);
+    expect(migrated.getAIWorkspaceDir()).toBe(workspace);
+    expect(migrated.publicView().aiWorkspaceDir).toBe(workspace);
+    migrated.patch({ streaming: false });
+    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    expect(saved.aiWorkspaceDir).toBe(workspace); expect(saved).not.toHaveProperty('dshWorkspaceDir');
+  });
+  it('keeps existing workspace files in place while new installations use the application directory', () => {
+    const dataDir = join(dir, 'data');
+    store.patch({ dataDir });
+    expect(store.getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
+    const legacy = join(dataDir, 'dsh_workspace'); mkdirSync(legacy, { recursive: true });
+    expect(store.getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
+    writeFileSync(join(legacy, 'keep.txt'), 'original');
+    expect(new SettingsStore(dir).getAIWorkspaceDir()).toBe(legacy);
+    expect(readFileSync(join(legacy, 'keep.txt'), 'utf8')).toBe('original');
+    expect(existsSync(join(dataDir, 'ai-workspace'))).toBe(false);
+  });
   it('persists compact size, placement, floating preference and opacity', () => {
     store.patch({ compactWindow: { enabled: false, opacity: .6, alwaysOnTop: false, manualSize: true,
       bounds: { x: -250, y: 100, width: 300, height: 200 } } });

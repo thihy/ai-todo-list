@@ -113,7 +113,7 @@ export function buildDiagnosticsBundle(opts: {
       todosBytes: dirSize(join(dataDir, 'todos')),
       drawingsBytes: dirSize(join(dataDir, 'drawings')),
       attachmentsBytes: dirSize(join(dataDir, 'attachments')),
-      dshSessionsBytes: dirSize(join(dataDir, 'dsh-sessions')),
+      aiSessionsBytes: dirSize(join(dataDir, 'pi-sdk', 'sessions')),
     },
     sdkBridgeEnabled: v.sdkBridge.enabled,
     recentLogs: logTail,

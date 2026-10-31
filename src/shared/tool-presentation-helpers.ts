@@ -1,33 +1,5 @@
-// Tool-result projection for DSH fs / shell tools. Maps the raw envelope that
-// `dsh-tool-fs` / `dsh-tool-bash` / `dsh-tool-pwsh` / `dsh-tool-fs-search`
-// return to the UI's ToolResultView shape — so `presentToolResult` can route
-// read → ReadBlock, write/edit → DiffBlock, grep/glob → SearchBlock,
-// bash/pwsh → TerminalBlock without falling back to JsonBlock.
-//
-// Each helper tolerates malformed envelopes: a missing field returns a minimal
-// shape that the UI primitive renders without crashing. The renderer would
-// still display something useful; we never throw out of `presentToolResult`.
-// (See OPENSPEC §ai-assistant Filesystem and shell tools registered with DSH.)
-//
-// Wire shapes observed in practice (DSH 0.1.5-rc.2):
-//   read      → { output: string }  (text already formatted as "<line>│<text>")
-//   read_image→ { base64, mime }
-//   grep      → { output: string }  (text formatted "<path>:<line>:<text>")
-//   glob      → string[] | { files: string[] }
-//   write     → { ok: true, file_path, bytesWritten }
-//   edit      → { ok: true, file_path, ... }
-//   bash      → { output: string, exitCode, ... } (output is the combined stdout+stderr)
-//   pwsh      → same as bash
-//
-// We avoid a hard dependency on the tool package's return type by accepting
-// `unknown` and doing best-effort field reads.
+import type { ToolResultView, ReadFileLine, FileDiff } from './tool-types';
 
-import type { ToolResultView, ReadFileLine, FileDiff } from '@deepseek-ai/dsh-tools';
-
-// ─── read / read_image ─────────────────────────────────────────────────────
-
-/** Parse a DSH read-tool result envelope (or shape string with optional line-number
- *  prefix) into a ReadBlock payload. */
 export function readResultToView(_args: unknown, result: unknown): ToolResultView {
   const path = stringField(result, 'file_path')
     ?? stringField(result, 'path')
@@ -51,8 +23,6 @@ export function readResultToView(_args: unknown, result: unknown): ToolResultVie
   };
 }
 
-/** DSH read prints lines as "<number>│<text>" (a vertical bar separator); we
- *  split on the first occurrence so `<text>` is allowed to contain bars. */
 function parseNumberedLines(output: string): ReadFileLine[] {
   const lines: ReadFileLine[] = [];
   for (const raw of output.split(/\r?\n/)) {
@@ -70,10 +40,6 @@ function parseNumberedLines(output: string): ReadFileLine[] {
   return lines;
 }
 
-// ─── write / edit ──────────────────────────────────────────────────────────
-
-/** Parse a DSH write/edit tool result into a DiffBlock payload. The old/new
- *  text comes from the args (write) or from result.oldText/newText (edit). */
 export function writeEditToView(toolName: 'write' | 'edit', args: unknown, result: unknown): ToolResultView {
   const filePath = stringField(args, 'file_path')
     ?? stringField(result, 'file_path')
@@ -82,10 +48,7 @@ export function writeEditToView(toolName: 'write' | 'edit', args: unknown, resul
   const newText = toolName === 'write'
     ? stringField(args, 'content') ?? ''
     : stringField(result, 'newText') ?? stringField(args, 'new_string') ?? stringField(args, 'new_text') ?? '';
-  // DSH write / edit both run under host approval — we don't have the old
-  // text handy on the wire (the tools return success envelopes). Render as
-  // a single all-additions diff so the user sees what landed. DiffBlock
-  // accepts `oldText: null` and treats the whole new content as a replace.
+
   const oldText = stringField(result, 'oldText')
     ?? (toolName === 'edit' ? stringField(args, 'old_string') ?? stringField(args, 'old_text') ?? null : null);
   const diff: FileDiff = { path: filePath, oldText, newText };
@@ -96,11 +59,6 @@ export function writeEditToView(toolName: 'write' | 'edit', args: unknown, resul
   };
 }
 
-// ─── grep ──────────────────────────────────────────────────────────────────
-
-/** Parse a DSH grep result envelope into a SearchMatchesResultView payload
- *  (`shape: 'matches'`, matches grouped by file). DSH grep text format:
- *  "<file>:<line>:<text>" per match. */
 export function grepResultToView(args: unknown, result: unknown): ToolResultView {
   const pattern = stringField(args, 'pattern') ?? '';
   const path = stringField(args, 'path') ?? '';
@@ -142,11 +100,6 @@ export function grepResultToView(args: unknown, result: unknown): ToolResultView
   };
 }
 
-// ─── glob ──────────────────────────────────────────────────────────────────
-
-/** Parse a DSH glob result envelope into a SearchPathsResultView payload
- *  (`shape: 'paths'`, a flat path list — DSH unpack end expects this for the
- *  discovery primitive). */
 export function globResultToView(args: unknown, result: unknown): ToolResultView {
   const pattern = stringField(args, 'pattern') ?? '';
   // Two shapes observed: array of strings, or { files: string[] }.
@@ -165,12 +118,6 @@ export function globResultToView(args: unknown, result: unknown): ToolResultView
   };
 }
 
-// ─── bash / pwsh ───────────────────────────────────────────────────────────
-
-/** Parse a DSH bash/pwsh result envelope into a TerminalResultView payload.
- *  DSH's TerminalResultView has a single `output` field (stdout+stderr
- *  merged as the tool chooses to combine them); we also forward `exitCode`
- *  so the UI primitive can show the exit-status chip. */
 export function bashToView(toolName: 'bash' | 'pwsh', args: unknown, result: unknown): ToolResultView {
   const command = stringField(args, 'command') ?? stringField(args, 'script') ?? '';
   if (typeof result === 'string') {

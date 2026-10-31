@@ -1,40 +1,3 @@
-// ConversationRepo — CRUD for the `conversations` table.
-//
-// Each row is a user-visible AI thread (a "conversation"). The DB holds only
-// metadata (title, timestamps, archived flag). The full event log lives in
-// the dsh-session-persistence-jsonl backend (see resources/dsh/cordis.yml:
-// session-persistence). DB row ↔ JSONL file is keyed by id — the conversation
-// id IS the SessionId.
-//
-// Operations:
-//   list({includeArchived, limit, offset}) → rows sorted by updated_at DESC
-//   count(includeArchived=false) → total matching rows
-//   get(id) → row or undefined
-//   create({title?}) → new row with auto-generated title default
-//   rename(id, title) → updates title + bumps updated_at
-//   touch(id) → bumps updated_at (called after each AI turn)
-//   archive(id) → soft delete (archived = 1); JSONL is NOT touched
-//   unarchive(id) → restore an archived conversation
-//   delete(id) → hard delete one DB row; caller responsible for JSONL
-//   deleteMany(ids) → hard delete many DB rows; caller responsible for JSONL
-//   sweep(maxCount) → when active count > max, hard delete the oldest
-//                     unarchived rows down to the cap. Caller responsible
-//                     for any leaked JSONL (sweep is a pure DB op).
-//   setPermissionPreset(id, preset) → store the user's permission-preset
-//                     choice (v20). Does not bump updated_at.
-//
-// Notes:
-// - updated_at is bumped on every state mutation so the sidebar can sort
-//   "most recent first" without scanning JSONL files for mtime.
-// - archived ≠ deleted: the JSONL is preserved across archive, and the
-//   conversation can still be loaded by id (e.g. via `unarchive`). The
-//   sidebar hides archived rows by default.
-// - delete / deleteMany / sweep are all "DB-only" — the on-disk JSONL is
-//   not touched. The single `ai.conversation.delete` handler runs the
-//   JSONL cleanup pass; for batch + sweep the renderer is expected to
-//   accept that leaked JSONL will be picked up by the next backup pass
-//   or by `Settings → 数据 → 数据备份` snapshots. Keeping the sweep path
-//   pure-DB avoids a runtime-boot dependency on the create handler.
 import type Database from 'better-sqlite3';
 import { newId } from './schema';
 
@@ -61,11 +24,7 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   archived: boolean;
-  /** 用户为这条会话选的权限预设（read-only / workspace-write / auto /
-   *  danger-full-access）。null = 从未显式选过 → 走 cordis.yml 的
-   *  defaultPreset。见 schema.ts v20 migration 的注释：这一列是「用户
-   *  意图」，DSH session 的 permission/preset 事件才是「实际生效」，
-   *  两者在首轮 ensureAgent() 时对齐。 */
+
   permissionPreset: string | null;
 }
 
@@ -165,6 +124,13 @@ export class ConversationRepo {
     return res.changes > 0;
   }
 
+  /** Restore an actual transcript identity; never replace an existing user row. */
+  restoreFromHistory(input: { id: string; title: string; createdAt: number }): boolean {
+    if (!input.id || !input.title.trim() || !Number.isFinite(input.createdAt) || input.createdAt < 0) throw new Error('Invalid historical conversation metadata');
+    return this.db.prepare('INSERT OR IGNORE INTO conversations(id, title, created_at, updated_at, archived) VALUES (?, ?, ?, ?, 0)')
+      .run(input.id, input.title.trim(), Math.trunc(input.createdAt), Math.trunc(input.createdAt)).changes > 0;
+  }
+
   /** Bump updated_at — called when a new turn lands on this conversation. */
   touch(id: string): void {
     this.db
@@ -172,17 +138,6 @@ export class ConversationRepo {
       .run(Date.now(), id);
   }
 
-  /**
-   * Persist the user's permission-preset choice for this conversation.
-   *
-   * Deliberately does NOT bump updated_at: switching the preset is a
-   * configuration act, not a content mutation, so it must not reorder the
-   * sidebar (same rationale as `todo.setSelectedDoc` / the v18 migration).
-   *
-   * `preset === null` clears the choice back to "never explicitly selected"
-   * → the next turn falls back to the cordis.yml defaultPreset. Returns
-   * whether a row actually changed (false for unknown id / archived row).
-   */
   setPermissionPreset(id: string, preset: string | null): boolean {
     const res = this.db
       .prepare('UPDATE conversations SET permission_preset = ? WHERE id = ?')
@@ -204,13 +159,6 @@ export class ConversationRepo {
     return res.changes > 0;
   }
 
-  /**
-   * Hard delete the DB row. Does NOT touch the on-disk JSONL — that's the
-   * persistence backend's job (and out of scope here: the JSONL backend
-   * exposes no per-id delete; if we need it, future work can walk the
-   * <DSH_SESSIONS_ROOT>/<project>/<id>/ dir and rm it). For now "delete"
-   * in the UI should call `archive()` instead.
-   */
   delete(id: string): boolean {
     const res = this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
     return res.changes > 0;

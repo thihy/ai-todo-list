@@ -66,11 +66,7 @@ const APP_EVENTS: AppEvent[] = [
   'app:drawing-export',
   'ai:stream',
   'ai:permission-request',
-  // L4-G: human-in-the-loop events. The main-process waterfall listener
-  // pushes these when a DSH tool calls ask_user_question / a guarded
-  // tool needs binary approval. The renderer renders the matching
-  // inline card and posts the answer back via aiUserQuestion.answer /
-  // aiUserApproval.answer (defined below on the TodoListApi object).
+
   'ai:user-question-request',
   'ai:user-question-timeout',
   'ai:user-question-cancelled',
@@ -229,19 +225,13 @@ const api: TodoListApi = {
      *  expected to call this on boot, after `app:data-changed`,
      *  and when the user opens the 健康 pane. */
     healthCheck: () => invoke('app.health.check', undefined as never),
-    /** REL-01 MVP-1 — create a hot-backup snapshot of the data dir
-     *  (SQLite + todos/ + drawings/ + attachments/) into a fresh
-     *  subfolder under the user-chosen `destDir`. DSH session logs
-     *  are excluded; see docs/architecture.md §11 for the rationale.
-     *  Returns the backup path + redacted manifest. */
+
     backupCreate: (destDir: string) =>
       invoke('app.backup.create', { destDir }),
     /** REL-01 MVP-1 — native folder picker for backup destination.
      *  Returns `{ canceled: true }` on dismiss. */
     backupChooseDest: () => invoke('app.backup.chooseDest', undefined as never),
-    /** STARTUP-AI-ASYNC-002 — renderer → main handshake signalling
-     *  first paint. Main uses it to defer the DSH cold-boot until
-     *  after the splash is gone. Idempotent on the main side. */
+
     rendererReady: () => invoke('app.renderer.ready', undefined as never),
     /** Auto-updater (electron-updater → GitCode releases feed).
      *  `updaterStatus` reads the latest known feed state without
@@ -267,6 +257,7 @@ const api: TodoListApi = {
     cancel: (conversationId, invocationId) =>
       invoke('ai.cancel', { conversationId, invocationId }),
     ask: (req) => invoke('ai.ask', req),
+    execution: (conversationId) => invoke('ai.execution', { conversationId }),
     steer: (req) => invoke('ai.steer', req),
     parseCapturePreview: (text) => invoke('ai.parseCapturePreview', { text }),
     suggestTags: (req) => invoke('ai.suggestTags', req),
@@ -283,10 +274,7 @@ const api: TodoListApi = {
     confirmDeleteMany: (count, titles) => invoke('ai.conversation.confirmDeleteMany', { count, titles: titles ?? [] }),
     history: (id) => invoke('ai.conversation.history', { id }),
   },
-  // L4-G: human-in-the-loop answerer. The pending waterfall promise
-  // in dsh-runtime.ts is resolved by whichever renderer window posts
-  // first (other windows still receive the request event for
-  // multi-window consistency, but the answerer only fires once).
+
   aiUserQuestion: {
     answer: (reqId, answers) => invoke('ai.userQuestion.answer', { reqId, answers }),
   },
@@ -299,10 +287,7 @@ const api: TodoListApi = {
     listGranted: (req) => invoke('ai.tools.listGranted', req ?? {}),
     revoke: (req) => invoke('ai.tools.revoke', req),
   },
-  // 会话级权限预设。get 同时返回「运行时真相」(current) 和「用户意图」
-  // (stored)，UI 优先显示 stored —— 新对话还没有 DSH session，current
-  // 只能是 defaultPreset，而 stored 才是用户点过的值。draft 新对话传空
-  // 对象（行还没建），只取选项表。
+
   aiPermissionPreset: {
     get: (req?: { conversationId?: string }) => invoke('ai.permissionPreset.get', req ?? {}),
     set: (req) => invoke('ai.permissionPreset.set', req),

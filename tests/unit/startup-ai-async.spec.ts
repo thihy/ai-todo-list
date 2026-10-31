@@ -10,17 +10,17 @@
 //      resolves with `{ accepted: true }` — the IPC layer never
 //      refuses the signal (duplicate / reload are idempotent
 //      no-ops on the main side).
-//   3. `peekDshRuntime()` is a SYNCHRONOUS, non-triggering probe.
+//   3. `peekAIRuntime()` is a SYNCHRONOUS, non-triggering probe.
 //      Calling it before the boot resolves returns `null`; after
 //      a successful boot it returns the runtime; after a failed
 //      boot it returns `null` (NOT a stale promise). This is the
 //      foundation that lets `ai.ask` short-circuit during cold-
 //      boot without accidentally kicking off a second
-//      `getDshRuntime()`.
+//      `getAIRuntime()`.
 //   4. The splash gate is `core.status === 'ready'` ALONE — a
 //      snapshot with `core=ready + ai=loading` is a valid mount
-//      trigger. Under STARTUP-DSH-001 that combination blocked
-//      the splash for the entire DSH cold-boot window.
+//      trigger. Under STARTUP-AI-001 that combination blocked
+//      the splash for the entire AI cold-boot window.
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { isKnownChannel } from '../../src/shared/channels';
@@ -42,8 +42,8 @@ describe('STARTUP-AI-ASYNC-002 — channel allowlist', () => {
   });
 });
 
-describe('STARTUP-AI-ASYNC-002 — peekDshRuntime (read-only probe)', () => {
-  // The probe lives in dsh-runtime.ts but the STARTUP-DSH-001
+describe('STARTUP-AI-ASYNC-002 — peekAIRuntime (read-only probe)', () => {
+  // The probe lives in runtime.ts but the STARTUP-AI-001
   // test mocks the whole module. For these assertions we import
   // the real module so we exercise its public surface (sync
   // function, null/object return).
@@ -53,22 +53,22 @@ describe('STARTUP-AI-ASYNC-002 — peekDshRuntime (read-only probe)', () => {
     // return value, not its identity across renders.
   });
 
-  it('peekDshRuntime is exported as a function from dsh-runtime', async () => {
-    const mod = await import('../../src/main/dsh/dsh-runtime');
-    expect(typeof mod.peekDshRuntime).toBe('function');
+  it('peekAIRuntime is exported as a function from runtime', async () => {
+    const mod = await import('../../src/main/ai/runtime');
+    expect(typeof mod.peekAIRuntime).toBe('function');
   });
 
-  it('peekDshRuntime is synchronous — does not return a Promise', async () => {
-    const { peekDshRuntime } = await import('../../src/main/dsh/dsh-runtime');
+  it('peekAIRuntime is synchronous — does not return a Promise', async () => {
+    const { peekAIRuntime } = await import('../../src/main/ai/runtime');
     // The probe MUST be sync. If someone refactors it into an
     // async function it would break the contract that lets
     // ai.ask / ai.conversation.history short-circuit without
     // triggering a boot. Returning a Promise would defeat the
     // whole point (callers can't `await` before deciding what to
     // do).
-    const result = peekDshRuntime();
+    const result = peekAIRuntime();
     expect(result).not.toBeInstanceOf(Promise);
-    // And it must be either null or an object — the DshRuntime
+    // And it must be either null or an object — the AIRuntime
     // interface (or null when no boot has run).
     expect(result === null || typeof result === 'object').toBe(true);
   });
@@ -94,7 +94,7 @@ describe('STARTUP-AI-ASYNC-002 — splash gate semantics', () => {
       },
       ai: {
         // Crucial: AI is still LOADING, not yet ready. Under
-        // STARTUP-DSH-001 this would have blocked the splash;
+        // STARTUP-AI-001 this would have blocked the splash;
         // under STARTUP-AI-ASYNC-002 it's a normal mount-trigger.
         status: 'loading',
         phase: 'ai-loading',

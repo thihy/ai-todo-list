@@ -1,20 +1,3 @@
-// 画布握手与 apply 派发（B 版「让用户看着 AI 画」）。
-//
-// 为什么要这一层：Excalidraw 的官方转换函数 convertToExcalidrawElements
-// 只能在**渲染进程**跑 —— @excalidraw/excalidraw 的运行时入口是浏览器
-// bundle，main 里 import 直接失败（roughjs 解析不了）。而 DSH 工具全部在
-// main。所以「算骨架」在 main，「转换 + 应用」必须回到渲染进程。
-//
-// 于是需要一个跨进程的请求/应答：main 发 apply，等渲染进程回执，超时兜底。
-// 这个模块只管编排，不碰 Electron —— 窗口广播和 IPC 注册都由调用方注入，
-// 这样它能直接单测，不用起 Electron。
-//
-// 生命周期：
-//   渲染进程挂载画布 → canvasReady(drawingId) → 登记进 live set
-//   main 调 applyToCanvas() → 若画布不在 live set，先要求导航并等待就绪
-//                            → 发 apply → 等 applied 回执 → 返回结果
-//   渲染进程卸载画布 → canvasGone(drawingId) → 从 live set 移除
-
 import { randomUUID } from 'node:crypto';
 import type {
   DrawingApplyPayload,

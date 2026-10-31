@@ -76,8 +76,8 @@ describe('mutatingScopes —— 绘图工具的作用域扇出', () => {
     expect(mutatingScopes('content.writeBody')).toEqual([]);
   });
 
-  it('DSH 自带的 fs / shell 工具不推任何 scope', () => {
-    // 它们改的是 dsh_workspace 下的文件，不在我们的 store 里。
+  it('AI 自带的 fs / shell 工具不推任何 scope', () => {
+    // 它们改的是 ai-workspace 下的文件，不在我们的 store 里。
     for (const name of ['read', 'write', 'edit', 'bash', 'pwsh', 'grep', 'glob']) {
       expect(mutatingScopes(name)).toEqual([]);
     }

@@ -1,22 +1,11 @@
-// IPC handlers for AI channels.
-// ai.ask streams events via 'ai:stream'; ai.health / ai.models / ai.cancel
-// (and ai.conversation.*) are non-streaming.
-//
-// L2 multi-conversation architecture:
-//   - Each user-controlled conversation maps 1:1 to a DSH SessionId (persisted
-//     by dsh-session-persistence-jsonl) and to a cached agent handle in
-//     src/main/dsh/dsh-runtime.ts.
-//   - ai.ask REQUIRES conversationId; main validates the row exists in the
-//     conversations table (DB v3) before touching the runtime.
-//   - ai.conversation.* handle the user-facing CRUD + history load.
-
 import { register, okResult, failResult } from './router';
 import type { AIAskReq, AIAskRes, IpcResult } from '../../shared/ipc-schema';
 import { observeAiCreatedTasks, notifyAiCreatedTask } from '../notification/ai-created-tasks';
-import type { DshHandle } from '../dsh/types';
-import { resolveEndpoint, healthCheck } from '../dsh/endpoints';
-import { getDshRuntime, peekDshRuntime, answerUserQuestion, answerUserApproval, revokeSessionTool, listSessionGranted, type DshRuntimeDeps } from '../dsh/dsh-runtime';
-import { costForUsage } from '../dsh/pricing';
+import { AIExecutionRegistry } from '../ai/execution-state';
+import type { AIService } from '../ai/types';
+import { resolveEndpoint, healthCheck } from '../ai/endpoints';
+import { getAIRuntime, peekAIRuntime, answerUserQuestion, answerUserApproval, revokeSessionTool, listSessionGranted, type AIRuntimeDeps } from '../ai/runtime';
+import { costForUsage } from '../ai/pricing';
 import type { SettingsStore } from '../settings/store';
 import { BrowserWindow, dialog } from 'electron';
 import { getDrawingCanvasHost } from './drawing-canvas-handlers';
@@ -32,7 +21,7 @@ import type Database from 'better-sqlite3';
 
 interface HandlerDeps {
   getMainWindow?: () => BrowserWindow | null;
-  dsh: DshHandle;
+  aiService: AIService;
   settings: SettingsStore;
   repo: TodoRepo;
   conversations: ConversationRepo;
@@ -51,16 +40,17 @@ interface HandlerDeps {
 }
 
 let deps: HandlerDeps | null = null;
+const executions = new AIExecutionRegistry();
 
 /** Shared request entry for interactive chat and scheduled instructions. */
 export let askAi: (req: AIAskReq) => Promise<IpcResult<AIAskRes>> = async () => failResult('ai_not_ready', 'AI 尚未就绪');
 
-/** L4-H: build the DshRuntimeDeps from the current bound `deps`. Used by
+/** L4-H: build the AIRuntimeDeps from the current bound `deps`. Used by
  *  every `ai.*` and `ai.conversation.*` handler that needs the runtime,
  *  so we don't have to spell out the 9-field object literal at every call
- *  site. The runtime is single-instance (see dsh-runtime.ts:runtimePromise)
+ *  site. The runtime is single-instance (see aiService-runtime.ts:runtimePromise)
  *  so the cost of constructing the closure on every call is negligible. */
-function buildRuntimeDeps(): DshRuntimeDeps | null {
+function buildRuntimeDeps(): AIRuntimeDeps | null {
   if (!deps) return null;
   return {
     getEndpoint: () => resolveEndpoint(deps!.settings.get()),
@@ -75,46 +65,49 @@ function buildRuntimeDeps(): DshRuntimeDeps | null {
   };
 }
 
-export function registerAiHandlers(dsh: DshHandle): void {
-  // The remaining deps are pulled in lazily because the IPC router is wired before
-  // DSH is initialised in bootstrap(). They live on globals set in main/index.ts.
-  // We bind a thin wrapper that re-fetches the deps on each call.
+export function registerAiHandlers(aiService: AIService): void {
+  register('ai.execution', (_event, req) => okResult({ ...executions.snapshot(req.conversationId), agentRunning: peekAIRuntime()?.isConversationRunning?.(req.conversationId) ?? false, jobs: peekAIRuntime()?.backgroundJobs?.(req.conversationId) ?? [] }));
 
   register('ai.health', async () => {
     try {
-      if (!deps) return okResult({ ok: false, mode: dsh.health().mode, error: 'not_ready' });
+      if (!deps) return okResult({ ok: false, mode: aiService.health().mode, error: 'not_ready' });
       const s = deps.settings.get();
       const ep = resolveEndpoint(s);
       // Ollama (local) has no API key but is still reachable — treat a resolved
       // endpoint as sufficient. Shim / unconfigured custom → no_api_key.
-      if (!ep) return okResult({ ok: false, mode: dsh.health().mode, error: 'no_api_key' });
+      if (!ep) return okResult({ ok: false, mode: aiService.health().mode, error: 'no_api_key' });
       if (ep.protocol !== 'openai' || s.provider !== 'ollama') {
-        if (!ep.apiKey) return okResult({ ok: false, mode: dsh.health().mode, error: 'no_api_key' });
+        if (!ep.apiKey) return okResult({ ok: false, mode: aiService.health().mode, error: 'no_api_key' });
       }
       const hc = await healthCheck(ep);
       if (hc.ok) deps.settings.recordHeartbeat();
-      return okResult({ ok: hc.ok, mode: dsh.health().mode, latencyMs: hc.latencyMs, error: hc.error });
+      return okResult({ ok: hc.ok, mode: aiService.health().mode, latencyMs: hc.latencyMs, error: hc.error });
     } catch (err) {
       return failResult('health_failed', (err as Error).message);
     }
   });
 
-  register('ai.models', () => Promise.resolve(okResult({ models: dsh.models() })));
+  register('ai.models', () => Promise.resolve(okResult({ models: aiService.models() })));
 
   register('ai.cancel', async (_e, req) => {
     // L2: cancel by conversationId. The runtime aborts the in-flight turn on
     // the cached agent for that conversation; no-op if no agent is alive.
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
-    // STARTUP-AI-ASYNC-002: short-circuit on `peekDshRuntime` instead of
-    // calling `getDshRuntime` — cancel during cold-boot would otherwise
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
+    // STARTUP-AI-ASYNC-002: short-circuit on `peekAIRuntime` instead of
+    // calling `getAIRuntime` — cancel during cold-boot would otherwise
     // trigger a second boot path. The renderer UI already blocks cancel
     // while ai.status is loading, so this code path is only reached for
     // a stale renderer / RPC race.
-    if (!peekDshRuntime()) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!peekAIRuntime()) return failResult('ai_not_ready', 'AI not initialised');
     if (!req.conversationId) return failResult('no_conversation_id', 'conversationId required');
+    if (req.invocationId && !executions.snapshot(req.conversationId).invocations.some(item => item.invocationId === req.invocationId)
+      && !peekAIRuntime()?.backgroundJobs?.(req.conversationId).some(job => job.invocationId === req.invocationId && ['running', 'stopping'].includes(job.status))) {
+      return okResult({ ok: true }); // A late Stop must not cancel a replacement turn.
+    }
     try {
-      const runtime = await getDshRuntime(buildRuntimeDeps()!);
-      if (runtime) await runtime.cancel(req.conversationId);
+      const runtime = await getAIRuntime(buildRuntimeDeps()!);
+      executions.stopping(req.conversationId, req.invocationId);
+      if (runtime) await runtime.cancel(req.conversationId, req.invocationId);
       return okResult({ ok: true });
     } catch (err) {
       return failResult('cancel_failed', (err as Error).message);
@@ -126,11 +119,11 @@ export function registerAiHandlers(dsh: DshHandle): void {
     if (!req || typeof req.prompt !== 'string' || !req.prompt.trim() || req.prompt.length > 1_000_000 || typeof req.conversationId !== 'string' || typeof req.invocationId !== 'string') {
       return failResult('bad_request', '引导消息参数无效');
     }
-    if (!deps || !peekDshRuntime()) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps || !peekAIRuntime()) return failResult('ai_not_ready', 'AI not initialised');
     const conv = deps.conversations.get(req.conversationId);
     if (!conv || conv.archived) return failResult('unknown_conversation', '对话不可用');
     try {
-      const accepted = await peekDshRuntime()!.steer(req.conversationId, req.invocationId, req.prompt);
+      const accepted = await peekAIRuntime()!.steer(req.conversationId, req.invocationId, req.prompt);
       return okResult({ accepted });
     } catch {
       return failResult('steer_failed', '引导消息未提交，请重试');
@@ -141,7 +134,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
     if (req.retryGroupId !== undefined && (typeof req.retryGroupId !== 'string' || !req.retryGroupId || req.retryGroupId.length > 128)) {
       return failResult('bad_request', 'Invalid retry group');
     }
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     if (!req.conversationId) {
       return failResult('no_conversation_id', 'conversationId required (call ai.conversation.create first)');
     }
@@ -190,7 +183,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
     send({ type: 'start', invocationId });
 
     // L4-E: model id for pricing is resolved from the same endpoint the runtime
-    // will use; pricing lives in ../dsh/pricing.ts and is null for unknown
+    // will use; pricing lives in ../ai/pricing.ts and is null for unknown
     // models (costUsd collapses to 0 — never fabricated).
     const pricingModel = ep.model ?? 'deepseek-chat';
     // Narrowed local: the early `if (!deps)` guards above have already proven
@@ -209,33 +202,14 @@ export function registerAiHandlers(dsh: DshHandle): void {
       },
     });
 
-    // DSH agent-loop path is the SOLE AI path (tool-calling). There is no
-    // text-only client.ts fallback: if the runtime did not boot, surface the
-    // error to the renderer instead of silently degrading. A null runtime means
-    // DSH boot failed (see dsh-runtime.ts getDshRuntime — it logs the cause).
-    //
-    // STARTUP-AI-ASYNC-002: use the synchronous peek so this handler does
-    // NOT trigger a fresh boot when the renderer calls ai.ask while the
-    // splash-gated cold-boot is still in flight. The renderer UI blocks
-    // submit while ai.status === 'loading' (see AIPane); this is the
-    // defence-in-depth gate so a stale event / hot-key / external API
-    // caller can't accidentally wake up a 22 s boot path. If peek says
-    // null we return `ai_not_ready`; the renderer sees it as a transient
-    // error and can surface "AI 仍在启动，请稍候".
-    const peeked = peekDshRuntime();
-    if (!peeked) return failResult('ai_not_ready', 'DSH still booting — try again once the AI panel shows ready');
+    const peeked = peekAIRuntime();
+    if (!peeked) return failResult('ai_not_ready', 'AI still booting — try again once the AI panel shows ready');
     const runtime = peeked;
 
-    // L4-E: running cost for this turn. Updated after runTurn resolves,
-    // using the tokens the runtime accumulated from the raw DSH event stream.
     let costUsd: number;
-    // L5-A: the wire is now raw DSH session events (passthrough), not a
-    // synthesized toolCall blob. Renderer owns the tool/call ↔ tool/result
-    // merge (useAiStream), so this layer no longer keeps a `liveCallMeta`
-    // map. The only main-side side effect is `app:data-changed` —
-    // broadcasts fire from `tool/call` (we know the toolName there) so
-    // we don't need to wait for the matching result.
 
+    const finishExecution = executions.begin(req.conversationId, invocationId);
+    broadcastDataChanged('conversations');
     try {
       const turnResult = await runtime.runTurn({
         prompt: req.prompt,
@@ -244,10 +218,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
         intent,
         retryGroupId: req.retryGroupId,
         onEvent: (e) => {
-          // 透传：所有 DSH 事件原样发给渲染端。渲染端 useAiStream 负责把
-          // assistant/chunk 转成 token/reasoning、把 tool/call + tool/result
-          // 合并成 toolCall 事件。mutating-scope 检测从 result 阶段挪到
-          // call 阶段（toolName 已知），少一次合并查表。
+
           send({ type: 'sessionEvent', invocationId, event: e });
           observeCreatedTasks(e);
           if (e?.type === 'tool/call') {
@@ -272,7 +243,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
         },
       });
 
-      // L4-E：算价格并广播 settings-changed。当 dsh-runtime 不再合成 'done'
+      // L4-E：算价格并广播 settings-changed。当 aiService-runtime 不再合成 'done'
       // 事件，价格计算从流事件挪到 runTurn resolve 之后，依赖其返回的
       // tokensIn / tokensOut / content 三个值。
       costUsd = costForUsage(pricingModel, {
@@ -295,18 +266,14 @@ export function registerAiHandlers(dsh: DshHandle): void {
       // can re-list when it next focuses the conversation list).
       deps.conversations.touch(req.conversationId);
 
-      // L3-D auto-rename is now handled by the DSH session-title service
-      // (mounted via @deepseek-ai/dsh-session-title + the
-      // @deepseek-ai/dsh-session-title-first-prompt-llm provider in
-      // resources/dsh/cordis.yml). dsh-runtime.ts bridges the resulting
-      // `session/title` events back into the conversations table; see the
-      // permanent listener at the top of bootDsh().
-
       return okResult({ invocationId, costUsd, tokensOut: turnResult.tokensOut, content: turnResult.content });
     } catch (err) {
       const message = (err as Error).message;
       send({ type: 'error', invocationId, message });
       return failResult('invoke_failed', message);
+    } finally {
+      finishExecution();
+      broadcastDataChanged('conversations');
     }
   };
   register('ai.ask', (_e, req) => askAi(req));
@@ -314,22 +281,9 @@ export function registerAiHandlers(dsh: DshHandle): void {
   // ----- ai.conversation.* -----
 
   register('ai.conversation.list', async (_e, req) => {
-    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'DSH not initialised'));
+    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'AI not initialised'));
     try {
-      // STARTUP-DSH-001: list is now a pure SQLite metadata scan. The
-      // previous implementation enriched every row with `loadHistory()`,
-      // which spawned one JSONL read per conversation. On a workspace
-      // with N sessions (including L3-C orphans that existed before the
-      // DB row existed), the first ai.conversation.list() after splash
-      // could scan every session log — blocking the AI pane and, on
-      // Windows, tripping "Application Not Responding". The renderer
-      // already declares `lastMessagePreview` / `messageCount` as
-      // optional; until they're re-introduced via a dedicated per-row
-      // hydration endpoint, they're simply absent. The history menu
-      // already hides both when either is missing.
-      //
-      // 「显示更多」分页：limit/offset 由 ConversationRepo 内部夹紧；返回
-      // total + remaining 让渲染端判断是否还有可加载页。
+
       const includeArchived = req?.includeArchived === true;
       const offset = req?.offset ?? 0;
       const total = deps.conversations.count(includeArchived);
@@ -346,7 +300,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.conversation.create', async (_e, req) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     try {
       const conv = deps.conversations.create({ title: req?.title });
       // 容量上限：创建后立即按 updated_at ASC 删最老的，直到未归档数 ≤ 上限。
@@ -381,7 +335,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.conversation.rename', (_e, req) => {
-    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'DSH not initialised'));
+    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'AI not initialised'));
     if (!req?.id) return Promise.resolve(failResult('no_conversation_id', 'id required'));
     try {
       const ok = deps.conversations.rename(req.id, req.title);
@@ -394,7 +348,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.conversation.archive', (_e, req) => {
-    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'DSH not initialised'));
+    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'AI not initialised'));
     if (!req?.id) return Promise.resolve(failResult('no_conversation_id', 'id required'));
     try {
       const ok = deps.conversations.archive(req.id);
@@ -405,7 +359,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.conversation.unarchive', (_e, req) => {
-    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'DSH not initialised'));
+    if (!deps) return Promise.resolve(failResult('ai_not_ready', 'AI not initialised'));
     if (!req?.id) return Promise.resolve(failResult('no_conversation_id', 'id required'));
     try {
       const ok = deps.conversations.unarchive(req.id);
@@ -416,22 +370,17 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.conversation.delete', async (_e, req) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     if (!req?.id) return failResult('no_conversation_id', 'id required');
     try {
       const deleted = deps.conversations.delete(req.id);
       // Best-effort: dispose the runtime's cached agent for this conversation
       // so we don't keep an idle handle on a deleted row.
       try {
-        const runtime = await getDshRuntime(buildRuntimeDeps()!);
+        const runtime = await getAIRuntime(buildRuntimeDeps()!);
         if (runtime) {
           await runtime.disposeConversation(req.id);
-          // L3-G: also drop the on-disk JSONL log so a deleted conversation
-          // doesn't leave a ghost under <DSH_SESSIONS_ROOT>. This is the
-          // "and cleans JSONL" half of the L3-G contract. The previous
-          // implementation left the log for later cleanup via Settings →
-          // Data Directory; that was confusing — the user explicitly chose
-          // delete, so honor it.
+
           const r = await runtime.removeSession(req.id);
           if (r.removed) logger.info(`conversation delete: also removed JSONL for ${req.id}`);
         }
@@ -479,19 +428,9 @@ export function registerAiHandlers(dsh: DshHandle): void {
     }
   });
 
-  // ----- 权限预设（会话级沙箱模式 + 审批策略） -----
-  //
-  // 双层模型：conversations.permission_preset 是「用户意图」，DSH session
-  // 的 permission/preset 事件是「运行时真相」。会话首轮才懒创建，所以新对话
-  // 的选择只能先落库，等 ensureAgent() 建出 session 时由
-  // runtime.pinPermissionPreset() 补上。见 schema.ts v20 migration 注释。
-  //
-  // DSH 未 boot 时 catalog 返回 null —— 渲染端据此隐藏选择器，而不是显示
-  // 一个点了没反应的控件。
-
   register('ai.permissionPreset.get', async (_e, req) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
-    const rt = peekDshRuntime();
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
+    const rt = peekAIRuntime();
     const catalog = rt?.permissionPresetCatalog() ?? null;
     // 无 conversationId = draft 新对话（行还没建）。只回选项表 + 默认值，
     // 让 UI 能先把选择器渲染出来。见 AIPermissionPresetGetReq 的注释。
@@ -508,8 +447,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
     if (!conv) return failResult('unknown_conversation', `no conversation row for ${req.conversationId}`);
     const stored = conv.permissionPreset ?? null;
     const current = rt?.currentPermissionPreset(req.conversationId) ?? null;
-    // 未选过 → 用 DSH 的 defaultPreset 兜底；DSH 也没起来就报 'auto'
-    // （cordis.yml 的实际配置值），让 UI 至少有个可显示的状态。
+
     const effective = stored ?? current ?? catalog?.defaultPreset ?? 'auto';
     return okResult({
       current,
@@ -521,14 +459,13 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.permissionPreset.set', async (_e, req) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     if (!req?.conversationId) return failResult('bad_request', 'conversationId required');
     if (!req?.preset) return failResult('bad_request', 'preset required');
     const conv = deps.conversations.get(req.conversationId);
     if (!conv) return failResult('unknown_conversation', `no conversation row for ${req.conversationId}`);
-    // 预设名必须是 DSH 表里的真项 —— 拒绝 'custom'（派生伪预设，用户没法
-    // "选"它）和任何拼写错误，避免把一个 DSH 侧会 throw 的值写进 DB。
-    const rt = peekDshRuntime();
+
+    const rt = peekAIRuntime();
     const catalog = rt?.permissionPresetCatalog() ?? null;
     if (catalog && !catalog.options.some((o) => o.value === req.preset)) {
       return failResult('unknown_preset', `unknown preset "${req.preset}"`);
@@ -572,7 +509,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   // 上限 200：超过会 fail('too_many')，避免一次发起的 IPC 太大撑爆内存
   // 或锁太久 DB。
   register('ai.conversation.deleteMany', async (_e, req) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     if (!Array.isArray(req?.ids) || req.ids.length === 0) {
       return failResult('bad_request', 'ids required');
     }
@@ -584,7 +521,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
       // JSONL 清理：参考 ai.conversation.delete 的 L3-G 模式。
       // 整体 wrap 在 try 里，runtime 不可用或 per-id 失败都不影响 DB 删除。
       try {
-        const runtime = await getDshRuntime(buildRuntimeDeps()!);
+        const runtime = await getAIRuntime(buildRuntimeDeps()!);
         if (runtime) {
           for (const id of req.ids) {
             try {
@@ -647,7 +584,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.conversation.history', async (_e, req) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     if (!req?.id) return failResult('no_conversation_id', 'id required');
     // STARTUP-AI-ASYNC-002 — synchronously peek; do NOT trigger a fresh
     // boot from this handler. AIPane gates its history effect on
@@ -656,8 +593,8 @@ export function registerAiHandlers(dsh: DshHandle): void {
     // once. Return `ai_not_ready` rather than empty turns so the
     // renderer's effect re-runs once ready flips true (empty turns
     // would silently become "loaded").
-    const peeked = peekDshRuntime();
-    if (!peeked) return failResult('ai_not_ready', 'DSH still booting');
+    const peeked = peekAIRuntime();
+    if (!peeked) return failResult('ai_not_ready', 'AI still booting');
     const runtime = peeked;
     try {
       const turns = await runtime.loadHistory({ conversationId: req.id });
@@ -667,18 +604,6 @@ export function registerAiHandlers(dsh: DshHandle): void {
     }
   });
 
-  // L4-G: human-in-the-loop answerers. The renderer posts here when the
-  // user clicks an option on a UserQuestionCard / makes a decision on a
-  // UserApprovalCard. We forward to the dsh-runtime answerer, which
-  // resolves the pending waterfall promise; the in-flight DSH tool call
-  // then receives the structured answer and proceeds.
-  //
-  // The runtime is single-handle-per-conversation, but multiple windows
-  // may receive the request event for visibility — the answerer only
-  // resolves the FIRST reply it sees (subsequent replies find no pending
-  // entry and return ok:false). This matches the semantics in the
-  // @deepseek-ai/dsh-user-questions upstream example, which is
-  // single-answerer by construction.
   register('ai.userQuestion.answer', (_e, req) => {
     const reqId = req?.reqId;
     const answers = req?.answers;
@@ -926,7 +851,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   register('ai.userApproval.grantSession', async () => failResult('tool_grants_disabled', '不再支持按工具名授权，请审批本次操作。'));
 
   register('ai.tools.listGranted', async (_e, req: { conversationId?: string }) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     const settings = deps.settings.get();
     const always = Object.entries(settings.aiGrantedTools)
       .filter(([, scope]) => scope === 'always')
@@ -936,7 +861,7 @@ export function registerAiHandlers(dsh: DshHandle): void {
   });
 
   register('ai.tools.revoke', async (_e, req: { toolName: string; scope: 'always' | 'session'; conversationId?: string }) => {
-    if (!deps) return failResult('ai_not_ready', 'DSH not initialised');
+    if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     if (!req?.toolName) return failResult('bad_request', 'toolName is required');
     if (req.scope === 'always') {
       const prev = deps.settings.get().aiGrantedTools;
@@ -966,25 +891,6 @@ export function bindAiDeps(d: HandlerDeps): void {
 
 export type { HandlerDeps };
 
-/** Map an AI tool name to the data scopes it mutates (empty = read-only/no
- *  refresh). The `conversations` scope is also updated by the DSH session-title
- *  listener in dsh-runtime.ts (it pushes app:data-changed directly), but we
- *  still keep the map here as the single source of truth so adding a new
- *  mutating tool is a one-line change.
- *
- *  为什么是数组而不是单个 scope：绘图同时住着**两个**订阅方，广播一个是不够的。
- *  - `drawings` —— useDrawings（绘图列表）+ useDrawing（打开中的画布场景）
- *  - `content`  —— useDocuments（tab 列表，它扫的是任务目录里的文件集合）
- *
- *  `drawing_save` 之前只广播 `drawings`，于是 AI 新建的绘图在 tab 列表里不出现
- *  —— 这正是 cb97bae 在 IPC 侧修过的同一个 bug（那边 drawing.save 广播的是
- *  `content`），AI 路径漏了。所以绘图类工具一律两个都推。
- *
- *  历史：早期版本用带点名字（`todo.create`），与 DSH tool registry（下划线
- *  名）脱节，case 永远 miss，所有 mutate 都走 default → 空数组 → 不广播。
- *  这是「ai.ask 后左栏不刷新」的根因之一（另一个根因是会话级 agent 在
- *  detach / resume 之间的 stream listener 链路，详见 attachLiveListener
- *  注释）。改名与 registerDomainTools 一一对应。 */
 export function mutatingScopes(name: string): DataScope[] {
   switch (name) {
     case 'todo_create':
@@ -1011,10 +917,7 @@ export function mutatingScopes(name: string): DataScope[] {
     case 'conversation_unarchive':
     case 'conversation_delete':
       return ['conversations'];
-    // DSH 自带的 fs / shell 工具（`write` / `edit` / `bash` / `pwsh` /
-    // `grep` / `glob` / `read` / `read_image`）一律返回空：它们修改
-    // 的是 dsh_workspace 下的文件，不在我们的 store；broadcast
-    // app:data-changed 渲染端无 handler，纯 no-op。还不如别推。
+
     case 'write':
     case 'edit':
     case 'bash':

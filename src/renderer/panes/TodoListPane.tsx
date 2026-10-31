@@ -1335,8 +1335,6 @@ const PlusGlyph: React.FC = () => (
   </svg>
 );
 
-
-
 // TodayGlyph lives in components/TodayGlyph.tsx — shared with TodoEditorPane.
 
 // Cancel — × glyph matching the 14×14 stroke family of PlusGlyph / TrashGlyph.

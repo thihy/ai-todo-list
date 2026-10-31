@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect } from 'vitest';
-import { AttachmentPreview, composerImageUrl } from '../../src/renderer/dsh/AttachmentPreview';
+import { AttachmentPreview, composerImageUrl } from '../../src/renderer/ai/AttachmentPreview';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

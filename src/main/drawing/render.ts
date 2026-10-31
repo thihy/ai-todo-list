@@ -1,4 +1,4 @@
-import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import type { ImageAttachmentStore as AttachmentStore, ImageAttachmentRef } from '../../shared/ai-content';
 import type { DrawingStore } from '../files/drawings';
 import type { DrawingCanvasHost } from './canvas-host';
 

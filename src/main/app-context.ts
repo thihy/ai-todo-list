@@ -1,21 +1,3 @@
-// App focus — the renderer pushes its "currently focused entity" here so the
-// AI can read it via the `app.currentContext` DSH tool. This is the bridge
-// between the renderer's UI state and the model's awareness of what's open.
-//
-// The focus is a *pointer*, not a permission: it tells the AI "this is what
-// the user is looking at right now" so its answers are grounded in real
-// context. Any actual writes still go through the domain tools (todo.* /
-// content.* / drawing.*) which have their own permission tier.
-//
-// State lives on the module (singleton) because:
-//  - the renderer is the only writer;
-//  - the AI runtime (in main) is the only reader;
-//  - main never spawns multiple BrowserWindows, so a per-window map would be
-//    overkill — the most recent focus wins, which matches user expectation
-//    (last-opened document is the one the AI should reference).
-//
-// Pure functions so this stays trivially testable.
-
 import type { ULID } from '../shared/todo-types';
 
 export type FocusKind =

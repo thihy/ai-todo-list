@@ -48,7 +48,7 @@ describe('ai/composer-inbox', () => {
 
   it('refuses traversal, unindexed files and non-raster content', async () => {
     initComposerInbox(rootDir);
-    writeFileSync(join(rootDir, 'dsh_workspace', 'inbox', 'orphan.png'), 'orphan');
+    writeFileSync(join(rootDir, 'ai-workspace', 'inbox', 'orphan.png'), 'orphan');
     expect(readComposerPreview(rootDir, 'orphan.png')).toBeNull();
     expect(readComposerPreview(rootDir, '../outside.png')).toBeNull();
     expect(readComposerPreview(rootDir, '..\\outside.png')).toBeNull();
@@ -62,7 +62,7 @@ describe('ai/composer-inbox', () => {
       writeFileSync(src, 'hello world');
       const result = await copyPathToInbox(rootDir, src, 'greeting.txt', 'text/plain', 'conv-1');
       // 返回 path 指向 inbox 目录，且包含 convId + ulid + basename
-      expect(result.path).toContain('dsh_workspace');
+      expect(result.path).toContain('ai-workspace');
       expect(result.path).toContain('inbox');
       expect(result.path).toContain('c-conv-1-');
       expect(result.path).toMatch(/greeting\.txt$/);
@@ -85,7 +85,7 @@ describe('ai/composer-inbox', () => {
       expect(result.path).toMatch(/c-draft-[A-Z0-9]+-shot\.png$/);
       // draft key 落到 listPathsForConv 拿不到（只查 'conv-1'），但
       // relinkDraft 能看到 —— 直接通过读 sidecar index 验证。
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       const idx = JSON.parse(readFileSync(idxPath, 'utf8'));
       expect(idx.conversations.draft).toContain(result.path);
     });
@@ -143,7 +143,7 @@ describe('ai/composer-inbox', () => {
       // listPathsForConv 查任意 id（包括 'draft' 本身）都能从 sidecar 拿。
       // 这里先断言 'draft' key 下有这条 —— 下一段再 relink 后该 key 应为空。
       expect(listPathsForConv(rootDir, 'draft')).toEqual([drafted.path]);
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       // 落地在 draft
       let idx = JSON.parse(readFileSync(idxPath, 'utf8'));
       expect(idx.conversations.draft).toContain(drafted.path);
@@ -160,7 +160,7 @@ describe('ai/composer-inbox', () => {
       const direct = await copyPathToInbox(rootDir, src, 'x.txt', 'text/plain', 'conv-direct');
       // 尝试把一个非 draft 的路径 relink —— 不应抛错，也不应清掉 conv-direct
       await relinkDraft(rootDir, 'conv-other', [direct.path]);
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       const idx = JSON.parse(readFileSync(idxPath, 'utf8'));
       expect(idx.conversations['conv-direct']).toContain(direct.path);
     });
@@ -170,7 +170,7 @@ describe('ai/composer-inbox', () => {
       writeFileSync(src, 'only');
       const r = await copyPathToInbox(rootDir, src, 'only.txt', 'text/plain', null);
       await relinkDraft(rootDir, 'conv-only', [r.path]);
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       const idx = JSON.parse(readFileSync(idxPath, 'utf8'));
       expect(idx.conversations.draft).toBeUndefined();
     });
@@ -224,7 +224,7 @@ describe('ai/composer-inbox', () => {
 
   describe('index robustness', () => {
     it('returns empty index when sidecar JSON is missing', async () => {
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       // 还没 initComposerInbox，连 sidecar 都没有；listPathsForConv 不应抛错
       expect(listPathsForConv(rootDir, 'conv-x')).toEqual([]);
       // initComposerInbox 只负责 mkdir inbox/；sidecar JSON 只在第一次
@@ -241,7 +241,7 @@ describe('ai/composer-inbox', () => {
 
     it('survives a corrupt sidecar JSON (treats as empty)', async () => {
       initComposerInbox(rootDir);
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       writeFileSync(idxPath, '<<not valid json>>');
       // 不抛错，返回空数组
       expect(listPathsForConv(rootDir, 'conv-z')).toEqual([]);
@@ -254,7 +254,7 @@ describe('ai/composer-inbox', () => {
 
     it('survives a sidecar JSON with the wrong version', async () => {
       initComposerInbox(rootDir);
-      const idxPath = join(rootDir, 'dsh_workspace', 'inbox', '.composer-index.json');
+      const idxPath = join(rootDir, 'ai-workspace', 'inbox', '.composer-index.json');
       writeFileSync(idxPath, JSON.stringify({ version: 99, conversations: { 'old': ['/tmp/whatever'] } }));
       // 版本不匹配 → 走空索引，'old' 那条就当丢了（best-effort）
       expect(listPathsForConv(rootDir, 'old')).toEqual([]);

@@ -2,7 +2,6 @@ import { getAutomationScheduler } from './service';
 import { installLocalSkill } from '../skills/install';
 import type { AutomationInput } from '../../shared/automation-types';
 
-/** Share scheduler semantics with UI; DSH owns tool dispatch and permissions. */
 export function assistantToolDefinitions() {
   return [
     { name: 'automation_list', description: 'List real automation definitions and recent runs. Query before editing or removing; never invent IDs.', parameters: {},
@@ -12,7 +11,7 @@ export function assistantToolDefinitions() {
       execute: async (args: { name: string; prompt: string; timezone: string; scheduleJson: string; enabled: boolean; permissionPreset?: AutomationInput['permissionPreset']; id?: string }) => getAutomationScheduler().save({ name: args.name, prompt: args.prompt, timezone: args.timezone, enabled: args.enabled, permissionPreset: args.permissionPreset, schedule: JSON.parse(args.scheduleJson) as AutomationInput['schedule'] }, args.id) },
     { name: 'automation_remove', description: 'Remove automation at the user request. Query automation_list for its real ID first.', parameters: { id: { type: 'string', required: true } },
       execute: async (args: { id: string }) => { getAutomationScheduler().remove(args.id); return { removed: true }; } },
-    { name: 'skill_install', description: 'Install a user-requested local Skill folder containing SKILL.md into ~/.agents/skills, without overwriting or executing scripts. source must be a real absolute user-supplied directory, never invented. DSH natively discovers and loads the result.', parameters: { source: { type: 'string', required: true } },
+    { name: 'skill_install', description: 'Install a user-requested local Skill folder containing SKILL.md into ~/.agents/skills, without overwriting or executing scripts. source must be a real absolute user-supplied directory, never invented. Pi natively discovers and loads the result.', parameters: { source: { type: 'string', required: true } },
       execute: async (args: { source: string }) => installLocalSkill(args.source) },
   ];
 }

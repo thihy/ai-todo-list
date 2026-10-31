@@ -5,7 +5,7 @@
 // between input/output weights is preserved.
 
 import { describe, it, expect } from 'vitest';
-import { pricingFor, costForUsage } from '../../src/main/dsh/pricing';
+import { pricingFor, costForUsage } from '../../src/main/ai/pricing';
 
 describe('pricingFor', () => {
   it('returns rates for the two first-party models', () => {

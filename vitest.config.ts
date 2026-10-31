@@ -4,8 +4,10 @@ import { resolve } from 'node:path';
 export default defineConfig({
   test: {
     environment: 'node',
+    // Real Windows filesystem, Git and MXC tests share host process/I/O capacity.
+    maxWorkers: process.platform === 'win32' ? 4 : undefined,
+    minWorkers: 1,
     include: ['tests/unit/**/*.spec.ts', 'tests/unit/**/*.spec.tsx'],
-    server: { deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives'] } },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],

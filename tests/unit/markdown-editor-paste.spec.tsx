@@ -31,7 +31,7 @@ type CapturedPathImages = {
   resolve: (value: string) => string | undefined;
 } | undefined;
 let captured: { text: string; resolved: Record<string, string | undefined> };
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('../../src/renderer/components/ai-ui', () => ({
   MarkdownText: ({
     text,
     pathImages,

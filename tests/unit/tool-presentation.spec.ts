@@ -1,11 +1,11 @@
 // Tool-presentation 投影单测（OPENSPEC §ai-assistant Filesystem and shell tools
-// registered with DSH）。
+// registered with AI）。
 //
 // 覆盖三类映射：
 //   1. presentToolResult 路由：read → ReadBlock / write → DiffBlock /
 //      bash → TerminalBlock（不投影会退化成 JsonBlock——plan O6 提到）
 //   2. helpers (readResultToView / writeEditToView / grepResultToView /
-//      globResultToView / bashToView) 解析 DSH 0.1.5-rc.2 wire 形状
+//      globResultToView / bashToView) 解析 AI 0.1.5-rc.2 wire 形状
 //   3. summarizeToolCall collapsed-row 摘要（file path / command / pattern）
 
 import { describe, it, expect } from 'vitest';
@@ -25,6 +25,7 @@ import {
 
 describe('assistant capability tool descriptions', () => {
   it.each([
+    ['todo_write', '更新执行计划', 'edit', {}],
     ['todo_metadata', '更新任务附加信息', 'edit', { id: 'real-id' }],
     ['skill', '使用技能', 'read', { name: 'example' }],
     ['skill_list', '查看技能清单', 'search', {}],
@@ -38,13 +39,14 @@ describe('assistant capability tool descriptions', () => {
     expect(presentToolResult(name as string, args, '失败原因', false)).toMatchObject({ title: `${title} — 失败` });
   });
   it('summarizes actual skill results and automation edit intent', () => {
+    expect(summarizeToolCall('todo_write', { todos: [{ content: '读取画布', status: 'completed' }, { content: '检查布局', status: 'in_progress' }] }, {}, true)).toBe('共 2 步，已完成 1 步；进行中：检查布局');
     expect(summarizeToolCall('skill_list', {}, [{ name: 'one' }, { name: 'two' }], true)).toBe('找到 2 项可用技能');
     expect(summarizeToolCall('automation_save', { id: 'real-id', name: '每日整理' }, {}, true)).toBe('更新：每日整理');
     expect(summarizeToolCall('todo_metadata', { id: 'real-id' }, { title: '备份文件' }, true)).toBe('备份文件');
   });
 });
 
-describe('actual DSH rendered result content', () => {
+describe('actual AI rendered result content', () => {
   it.each(['read', 'read_image', 'grep', 'glob'])('%s preserves its text envelope', name => {
     const text = '<path>C:\\work\\a.txt</path>\n<content>\n1: hello\n</content>';
     const result = recoverToolResultValue([{ type: 'text', text }], name);
@@ -81,7 +83,7 @@ describe('actual DSH rendered result content', () => {
 
 // ─── presentToolResult routing ──────────────────────────────────────────────
 
-describe('presentToolResult — DSH fs / shell routing', () => {
+describe('presentToolResult — AI fs / shell routing', () => {
   it('routes read → ReadBlock (card: "read")', () => {
     const view = presentToolResult(
       'read',
@@ -180,7 +182,7 @@ describe('presentToolResult — DSH fs / shell routing', () => {
 // ─── helpers — readResultToView ───────────────────────────────────────────
 
 describe('readResultToView', () => {
-  it('parses DSH numbered-line format "<num>│<text>" into ReadFileLine[]', () => {
+  it('parses AI numbered-line format "<num>│<text>" into ReadFileLine[]', () => {
     const view = readResultToView(
       { file_path: 'a.txt' },
       { output: '1│hello\n2│world' },

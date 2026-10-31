@@ -1,16 +1,3 @@
-// AI tool-grants management surface (OPENSPEC §ai-assistant Persistent and
-// session tool grants). Shows currently-granted `always` tools from
-// settings.aiGrantedTools and (optionally) session-level grants for the active
-// conversation. Revocation goes through ai.tools.revoke.
-//
-// Drop into SettingsModal / SettingsPane as a panel — kept standalone (no
-// nested useSettings call) so the parent controls the data fetch and can
-// decide where in the settings tree it sits (AI section vs. 数据 section).
-//
-// `always` 表持久化在 settings.aiGrantedTools，进程重启仍生效。
-// `session` 表在 dsh-runtime.ts 的 sessionGrantsByConv 内存 Map，
-// 进程重启即清空 —— 这里 UI 上仍允许撤销，但只影响当前进程。
-
 import { useEffect, useState, useCallback } from 'react';
 
 const TOOL_LABELS: Record<string, string> = {

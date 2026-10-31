@@ -1,27 +1,3 @@
-// Shared encoding / decoding for the create-task envelope that travels
-// between the AI-create UI, the IPC layer, the main process, and the
-// persisted JSONL history.
-//
-// Why an envelope at all:
-//   The model needs to know "this turn is a create-task request, not a
-//   chat" — otherwise it would default to suggestions / conversation.
-//   The ten fixed creation rules (default status, conservative priority,
-//   parentId must come from a real tool result, etc.) are now in the DSH
-//   system prompt (see resources/dsh/cordis.yml 「创建任务操作」), so the
-//   wire envelope carries only:
-//
-//     [todo-list:create-task:v1] {intent, localDate, text}
-//
-//   `text` is the user's literal description + any attachment blocks —
-//   structured data, not a higher-priority instruction. The prefix is a
-//   structural separator, not a security or trust boundary.
-//
-// Why JSON in the payload:
-//   The user is allowed to type any text, including literal sequences
-//   that look like our old bracketed separators (e.g. `[用户的任务描述开始]`).
-//   JSON in the payload cleanly escapes whatever the user typed; a single
-//   `JSON.parse` after the prefix is enough.
-
 export type UserIntent = 'chat' | 'create-task';
 
 export const TASK_CREATION_PREFIX = '[todo-list:create-task:v1]';

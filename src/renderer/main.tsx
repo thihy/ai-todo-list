@@ -1,55 +1,3 @@
-// Renderer entry — drives the static splash (defined in index.html) until
-// the main process reports core-ready. STARTUP-AI-ASYNC-002 supersedes
-// STARTUP-DSH-001's gate of `core.ready AND ai.ready/failed`:
-//
-//   splash 退出条件 = core.status === 'ready'
-//
-// DSH bootstrap is deferred until AFTER the React App has rendered its
-// first frame. The renderer signals this back to main via a new IPC
-// (`app.renderer.ready`); main schedules the actual warm-up at that
-// point. The splash can come down immediately on core.ready alone,
-// while the 22 s DSH cold-boot happens in the background behind the
-// AIPane loading overlay.
-//
-// Why the deferral matters:
-//   1. The static splash can't show interactive feedback during the
-//      DSH warm-up — there's no UI to update, just a loading label.
-//      Removing it as soon as core is ready gets the user into their
-//      task list immediately, where they can keep working while DSH
-//      loads.
-//   2. The DSH warm-up runs dynamic imports + a Cordis boot + adapter
-//      / tools / persistence / listeners assembly. On a cold Windows
-//      cache, the dynamic imports alone can take 10–15 s; combined
-//      with Cordis context creation it's been measured at ~22 s.
-//      Running that work synchronously inside `markCoreReady()` used
-//      to starve Electron's main-process event loop long enough for
-//      Windows to mark the BrowserWindow "未响应".
-//   3. Provider health / API key / model availability is NOT a
-//      startup concern. `ai.ready` here means only that the local
-//      Cordis runtime + adapter + tools + persistence + listeners
-//      are wired up. Provider reachability is probed lazily on the
-//      first `ai.ask` and surfaces as a typed error there — never
-//      on the splash.
-//
-// Single-flight: a module-scoped `mountPromise` is assigned on first
-// entry. Subsequent transitions (snapshot + every app:startup event)
-// call `maybeMountApp` but only the first call performs the dynamic
-// import + React mount. This avoids the StrictMode / duplicate-event
-// race where two snapshots arrive back-to-back with `core.ready` and
-// each one would otherwise kick its own dynamic import.
-//
-// Once React has mounted, the splash fades out. We then wait for two
-// `requestAnimationFrame` ticks (a single RAF only guarantees the
-// layout was computed, not that React's commit-and-paint cycle has
-// finished flushing to the screen) and call `app.renderer.ready` to
-// hand control back to main for the DSH warm-up. We log the IPC
-// failure but never throw — a missing handshake just means the AI
-// panel stays in 'pending' (which the user can retry by reloading).
-//
-// If the App bundle fails to parse (chunk loading error, runtime
-// exception during eval) we surface the failure on the splash with a
-// reload button, instead of leaving a blank white window.
-
 import type { StartupSnapshot } from '../shared/ipc-schema';
 import type { TodoListApi } from '../shared/todo-list-api';
 // `window.__splash` 的类型由 src/renderer/global.d.ts 自动合入 Window
@@ -115,22 +63,6 @@ async function bootstrap(): Promise<void> {
   void maybeMountApp(snapshot);
 }
 
-// STARTUP-AI-ASYNC-002 — single-flight mount. The previous implementation
-// used a boolean `appMounted` guard, which is correct but doesn't
-// help with concurrent snapshots arriving in the same microtask: both
-// callers could observe `appMounted === false` before the first one
-// flips it. The `mountPromise` pattern (assign on first call, await
-// it on every subsequent call) is strictly race-free — the React
-// mount sequence runs at most once per page load, even under
-// React StrictMode double-mount + duplicate startup events.
-//
-// A separate `rendererReadySent` flag tracks the `app.renderer.ready`
-// handshake. We track it locally rather than relying on `mountPromise`
-// because mountPromise only resolves when mountApp() finishes, but
-// the handshake has to fire AFTER the splash is removed (which
-// happens inside mountApp via RAF). Tracking it as a module-scoped
-// flag means reload → remount fires a fresh signal, while duplicate
-// `app:startup` events during one page-load don't.
 let mountPromise: Promise<void> | null = null;
 let rendererReadySent = false;
 
@@ -153,11 +85,7 @@ async function maybeMountApp(snap: StartupSnapshot): Promise<void> {
     lastPhaseAt = Date.now();
     return;
   }
-  // STARTUP-AI-ASYNC-002: the splash gate is core.ready alone. DSH
-  // state (pending / loading / ready / failed) is owned by the AIPane
-  // once we mount — see AIPane's loading overlay / retry banner.
-  // Mounting now puts the user into their task list immediately;
-  // the DSH cold-boot runs in parallel behind a loading UI.
+
   mountPromise = mountApp(snap);
   try {
     await mountPromise;
@@ -196,21 +124,6 @@ async function mountApp(snap: StartupSnapshot): Promise<void> {
       ),
     );
 
-    // STARTUP-AI-ASYNC-002 — hand control back to main for the DSH
-    // warm-up ONLY AFTER React's commit-and-paint cycle has flushed.
-    // Two RAFs is the canonical "first paint done" signal: the first
-    // schedules work for the next frame, the second runs after that
-    // frame has been painted. Without this, main could receive the
-    // handshake while React is still mid-commit and immediately start
-    // the heavy `import('@deepseek-ai/dsh-app-boot')` chain — that
-    // dynamic import competes with React's paint for the same main-
-    // process I/O budget on a cold cache.
-    //
-    // We remove the splash and signal the handshake in the same
-    // tick, so the user sees the AIPane "正在启动 AI 助手…" overlay
-    // appear immediately (the AI panel is part of the React tree we
-    // just mounted). The flag prevents a second signal on StrictMode
-    // remount or duplicate `app:startup` events.
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         window.__splash.remove();
@@ -220,12 +133,12 @@ async function mountApp(snap: StartupSnapshot): Promise<void> {
         }
       });
     });
-    const dshNote = snap.ai.status === 'failed'
-      ? `dsh=local-failed (${snap.ai.errorMessage ?? 'no-message'})`
+    const aiNote = snap.ai.status === 'failed'
+      ? `ai=local-failed (${snap.ai.errorMessage ?? 'no-message'})`
       : snap.ai.status === 'ready'
-        ? 'dsh=local-ready'
-        : 'dsh=will-boot-in-background';
-    logger.info(`renderer: app mounted after ${Date.now() - startupWatchStart}ms (${dshNote})`);
+        ? 'ai=local-ready'
+        : 'ai=will-boot-in-background';
+    logger.info(`renderer: app mounted after ${Date.now() - startupWatchStart}ms (${aiNote})`);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     showFatal(`加载主界面失败:${reason}`);
@@ -234,13 +147,6 @@ async function mountApp(snap: StartupSnapshot): Promise<void> {
   }
 }
 
-// STARTUP-AI-ASYNC-002 — renderer → main handshake. Fire-and-forget;
-// the only failure mode is "main said no / IPC channel missing",
-// which leaves the AI panel in 'pending' forever. We log at warn
-// rather than escalating because the user-visible failure is just
-// "the AI panel keeps showing 正在启动 AI 助手…" — the rest of the
-// app is fully functional. A second call (reload + mount) is
-// guarded by `rendererReadySent`.
 async function signalRendererReady(): Promise<void> {
   const bridge: TodoListApi | undefined = window.todoList;
   if (!bridge?.app?.rendererReady) {

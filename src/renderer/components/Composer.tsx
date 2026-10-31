@@ -24,7 +24,7 @@ interface PastedImage {
   name: string;
   mime: string;
   /** Composer 在 addBlob 时立即把字节流落盘到
-   *  <rootDir>/.todo-list/dsh_workspace/inbox/（带 convId 前缀），
+   *  <rootDir>/.todo-list/ai-workspace/inbox/（带 convId 前缀），
    *  写入成功后填这两个字段；submitAi 用它们代替 dataUrl 走 prompt，
    *  prompt 体积不随截图尺寸线性增长。失败时这两个字段保持 undefined，
    *  该 chip 在错误态下被移除。 */
@@ -39,12 +39,7 @@ export interface ExternalAiSubmitDetail {
   /** The literal text the user typed (no image references inline — those
    *  live in `images` and the AIPane renders them as image markdown). */
   prompt: string;
-  /** Images attached to this prompt as inbox paths. The bytes have
-   *  already been copied to <rootDir>/.todo-list/dsh_workspace/inbox/
-   *  by the time we get here; AIPane just needs the absolute path +
-   *  metadata so it can embed a `[attached: name (mime, size 字节)]\n<path>`
-   *  block in the wire prompt. The AI uses DSH `read_image` to stream
-   *  the file from disk — the prompt body stays tiny. */
+
   images: { name: string; mime: string; path: string; size: number }[];
   /** Explicit source contract: the receiver must wrap this as a task-create
    * request instead of treating it as ordinary assistant chat. */
@@ -132,7 +127,7 @@ export const Composer: React.FC<{
   }, [text, images, mode]);
 
   /** 把一个 Blob 加进 images（保留 preview 用的 object URL），并立刻
-   *  异步把它写到 dsh_workspace/inbox/。落盘成功后该 chip 标 `importedPath`，
+   *  异步把它写到 ai-workspace/inbox/。落盘成功后该 chip 标 `importedPath`，
    *  submit 时直接用这个 path 拼进 prompt —— 不再 inline dataUrl。
    *  失败时把 chip 移除 + 错误提示，避免用户在「看似有附件其实没有」的状态
    *  下提交。FileReader.readAsDataURL 阶段在 renderer（base64 编码）；base64

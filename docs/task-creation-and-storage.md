@@ -108,7 +108,7 @@ ordinary pasted text could otherwise be misclassified.
 
 ## 3. AI creation behavior
 
-The canonical fixed rules live in `resources/dsh/cordis.yml`, not in the
+The canonical fixed rules live in `resources/ai/system-prompt.md`, not in the
 renderer and not in user-authored text.
 
 The model must:
@@ -132,7 +132,7 @@ turn a chat line into a task row on its own initiative.
 ## 3.1 Intent triage in ordinary chat
 
 Before any tool call, every user turn is classified into exactly one bucket.
-The canonical text is `resources/dsh/cordis.yml` → `意图判断`.
+The canonical text is `resources/ai/system-prompt.md` → `意图判断`.
 
 | Bucket | Meaning | Action |
 | --- | --- | --- |
@@ -162,8 +162,8 @@ Three constraints hold in every bucket:
 
 The same contract is repeated in the `todo_create`, `todo_update`,
 `todo_search`, and `app_currentContext` descriptions in
-`src/main/dsh/dsh-runtime.ts`, and pinned by
-`tests/unit/dsh-persona-intent-triage.spec.ts`. Model-facing tool names are
+`src/main/ai/domain-tools.ts`, and pinned by
+`tests/unit/ai-persona-intent-triage.spec.ts`. Model-facing tool names are
 snake_case; the dotted `todo.*` spellings in this document refer to IPC
 channels and must not appear in the prompt.
 
@@ -291,8 +291,8 @@ absolute paths, so a successful task-directory rename must rewrite those rows.
 | Intent IPC contract | `src/shared/ipc-schema.ts`, `src/shared/todo-list-api.ts` |
 | Envelope encode/decode | `src/shared/task-creation.ts` |
 | Main AI request handling | `src/main/ipc/ai-handlers.ts` |
-| Agent runtime/history | `src/main/dsh/dsh-runtime.ts` |
-| Canonical AI rules | `resources/dsh/cordis.yml` |
+| Agent runtime/history | `src/main/ai/sdk-runtime.ts`, `src/main/ai/runtime.ts` |
+| Canonical AI rules | `resources/ai/system-prompt.md` |
 | Task directory association | `src/main/files/task-directories.ts` |
 | Safe path components | `src/main/files/paths.ts` |
 | Rename and metadata snapshot | `src/main/files/rename-hooks.ts` |
@@ -314,14 +314,14 @@ For task creation:
 - the UI never displays the internal envelope;
 - project is absent from new creation flows.
 
-For intent triage (`tests/unit/dsh-persona-intent-triage.spec.ts`):
+For intent triage (`tests/unit/ai-persona-intent-triage.spec.ts`):
 
 - the four buckets are declared and the section precedes the general working
   principles;
 - the close-loop constraints are present;
 - an envelope turn is still allowed to create directly;
 - dotted tool names appear only as a counter-example;
-- every domain tool named in the prompt is registered in `dsh-runtime.ts`.
+- every domain tool named in the prompt is registered in `domain-tools.ts`.
 
 For storage:
 

@@ -11,7 +11,7 @@
 //   3. ExcalidrawEditor 的 600ms autosave 把整份场景回写，AI 的内容被覆盖。
 //
 // 纯人工操作下这条路径根本走不到（用户自己画、自己存，看到的就是最新的），
-// 所以这个 bug 可以在代码里躺很久，直到 DSH 开始直接操作绘图才爆出来。
+// 所以这个 bug 可以在代码里躺很久，直到 AI 开始直接操作绘图才爆出来。
 //
 // 这里用真实的 data-bus（不是 mock 的 useDataVersion），端到端验证
 // 「emitDataChanged('drawings') → 画布重新拉取场景」，因为回归点正是

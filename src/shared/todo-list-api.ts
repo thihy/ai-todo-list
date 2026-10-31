@@ -60,11 +60,7 @@ export type AppEvent =
   | 'app:drawing-export'
   | 'ai:stream'
   | 'ai:permission-request'
-  // L4-G: human-in-the-loop bridges for DSH user-questions + user-approval.
-  // Pushed from the main-process waterfall listener when a tool call
-  // awaits a UI decision. The renderer renders the appropriate card
-  // inline in the assistant turn and replies via `ai.userQuestion.answer`
-  // / `ai.userApproval.answer` IPC channels.
+
   | 'ai:user-question-request'
   | 'ai:user-question-timeout'
   | 'ai:user-approval-timeout'
@@ -343,13 +339,7 @@ export interface TodoListApi {
     popupMenu(): Promise<IpcResponse<'app.popupMenu'>>;
     /** Pop a single category's submenu (flat topbar buttons). */
     popupMenuCategory(category: '文件' | '编辑' | '视图' | '窗口' | '帮助'): Promise<IpcResponse<'app.popupMenuCategory'>>;
-    /**
-     * Show a native file picker. On confirm, main copies the chosen file
-     * into the AI composer inbox (<rootDir>/.todo-list/dsh_workspace/inbox/)
-     * and returns `{ canceled:false, path, name, mime, size }`. The renderer
-     * never sees the file body — the AI uses DSH `read` / `read_image` to
-     * stream it. Returns `{ canceled:true }` if the user dismisses the dialog.
-     */
+
     pickFile(): Promise<IpcResponse<'app.pickFile'>>;
     screenshot(args: { conversationId: string | null }): Promise<IpcResponse<'app.screenshot'>>;
     /**
@@ -430,26 +420,13 @@ export interface TodoListApi {
      *  read; does NOT mutate anything. Returns a sorted list of
      *  issues + the wall-clock time the check ran. */
     healthCheck(): Promise<IpcResponse<'app.health.check'>>;
-    /** REL-01 MVP-1 — create a hot-backup snapshot of the SQLite DB
-     *  + durable file projections (todos/ + drawings/ + attachments/)
-     *  into a unique subfolder under the user-chosen `destDir`. The
-     *  DSH session logs are intentionally excluded (regenerable,
-     *  large, may contain user prompts). Returns the backup path +
-     *  a redacted manifest; the manifest is also written to
-     *  `<path>/manifest.json` byte-for-byte so it survives a renderer
-     *  reload. Restore + delete are not in MVP-1. */
+
     backupCreate(destDir: string): Promise<IpcResponse<'app.backup.create'>>;
     /** REL-01 MVP-1 — open the OS folder picker for the backup
      *  destination. Returns `{ canceled: true }` if the user dismisses
      *  the dialog; otherwise `{ canceled: false, path: <abs> }`. */
     backupChooseDest(): Promise<IpcResponse<'app.backup.chooseDest'>>;
-    /** STARTUP-AI-ASYNC-002 — renderer → main handshake signalling
-     *  that the React App has rendered its first frame. Main uses
-     *  this to schedule the heavy DSH warm-up so the splash can
-     *  come down on core.ready alone. Idempotent — the first call
-     *  schedules `bootAiAndDispatch`, subsequent calls are silent
-     *  no-ops. The IPC promise always resolves with `accepted: true`
-     *  so the renderer's call site doesn't need to retry. */
+
     rendererReady(): Promise<IpcResponse<'app.renderer.ready'>>;
     /** Auto-updater (electron-updater → GitCode releases feed).
      *  See src/main/updates/updater.ts. dev mode returns
@@ -469,18 +446,8 @@ export interface TodoListApi {
      *  the same conversationId it used for ai.ask; invocationId is optional
      *  for diagnostics. */
     cancel(conversationId: string, invocationId?: string): Promise<IpcResponse<'ai.cancel'>>;
-    /**
-     * Submit one user turn on a conversation. conversationId is REQUIRED:
-     * the main process maps it 1:1 to a DSH Session (persisted to JSONL by
-     * dsh-session-persistence-jsonl). Two ai.ask calls with the same
-     * conversationId serialize onto the same agent handle; different
-     * conversationIds run on independent agents in parallel.
-     *
-     * The renderer is expected to call ai.conversation.list() / create() first
-     * to discover / allocate the id it wants to write to. passing a fresh
-     * ULID-shaped id without a corresponding DB row will fail in main as
-     * "unknown conversation".
-     */
+    execution(conversationId: string): Promise<IpcResponse<'ai.execution'>>;
+
     ask(req: {
       retryGroupId?: string;
       prompt: string;
@@ -549,10 +516,7 @@ export interface TodoListApi {
     applyCleanup(actions: CleanupActions): Promise<IpcResponse<'tag.applyCleanup'>>;
     reactivate(name: string): Promise<IpcResponse<'tag.reactivate'>>;
   };
-  // L4-G: human-in-the-loop answers for DSH user-questions + user-approval
-  // waterfalls. The push directions are events (`ai:user-question-request`,
-  // `ai:user-approval-request`); the renderer correlates its reply via
-  // the `reqId` minted by the main-process listener.
+
   aiUserQuestion: {
     answer(reqId: string, answers: UserQuestionAnswerItem[]): Promise<IpcResponse<'ai.userQuestion.answer'>>;
   };
@@ -569,9 +533,7 @@ export interface TodoListApi {
     listGranted(req: { conversationId?: string }): Promise<IpcResponse<'ai.tools.listGranted'>>;
     revoke(req: { toolName: string; scope: 'always' | 'session'; conversationId?: string }): Promise<IpcResponse<'ai.tools.revoke'>>;
   };
-  /** 会话级权限预设（沙箱模式 + 审批策略）。选择先落 conversations 行
-   *  （用户意图），有 live session 时同步推给 DSH（运行时真相）—— 会话是
-   *  首轮才懒创建的，所以新对话的选择要等 ensureAgent() 才生效。 */
+
   aiPermissionPreset: {
     /** 省略 conversationId = draft 新对话（行还没建），只回选项表。 */
     get(req?: { conversationId?: string }): Promise<IpcResponse<'ai.permissionPreset.get'>>;
@@ -586,9 +548,6 @@ export interface TodoListApi {
   };
 }
 
-/** Renderer-side mirror of the main `AppFocus` interface. Pushes what the
- *  user is currently looking at so the AI can ground its answers in real
- *  context via the `app.currentContext` DSH tool. */
 export interface AppFocus {
   kind: 'document' | 'drawing' | 'task';
   todoId: string;

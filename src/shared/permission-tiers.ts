@@ -4,10 +4,17 @@
 // confirmation.
 //
 // Tool names use the underscored form registered in
-// src/main/dsh/dsh-runtime.ts registerDomainTools() — keep them in sync.
+// src/main/ai/runtime.ts registerDomainTools() — keep them in sync.
 
 export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'automation_list',
+  'skill_list',
+  'ai_health',
+  'ai_models',
+  'ai_stats',
+  'app_currentContext',
+  'conversation_list',
+  'conversation_history',
   'todo_list',
   'todo_get',
   'todo_search',
@@ -17,8 +24,7 @@ export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'content_history',
   'drawing_list',
   'drawing_read',
-  // DSH 自带工具——读类工具经 host `tools/pre-execute` 监听器（path 校验）
-  // 直通；越界会被 host 强制 return { kind: 'deny' }，不在 tier 表里管。
+
   'read',
   'read_image',
   'grep',
@@ -30,6 +36,11 @@ export const NOTIFY_UNDO_TOOLS: ReadonlySet<string> = new Set([
   'automation_save',
   'todo_create',
   'todo_update',
+  'todo_batchUpdate',
+  'todo_planForToday',
+  'todo_unplan',
+  'subtasks_add',
+  'subtasks_complete',
   'content_writeBody',
   'drawing_save',
   'drawing_setThumb',
@@ -44,10 +55,7 @@ export const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
   'todo_delete',
   'drawing_delete',
   'content_restoreVersion',
-  // DSH 自带工具——mutate 类由 host `tools/pre-execute` 监听器强制
-  // { kind: 'ask' } 进入 approval/request 审批路径。tier 表只是声明性分类
-  // （对应 OPENSPEC §ai-assistant Permission boundaries），实际强制由
-  // dsh-runtime.ts 的 waterfall 监听器实现。
+
   'write',
   'edit',
   'bash',

@@ -2,18 +2,18 @@
 //
 // handlePreExecute 单测 —— 锁定 host 审批闸门的三条契约:
 //   1. 工作空间路径修改(改 env / 改 settings.json / 改 config.json /
-//      rm -rf dsh_workspace)→ 永远 deny,不论 preset 是什么;不弹卡不调 AI
+//      rm -rf ai-workspace)→ 永远 deny,不论 preset 是什么;不弹卡不调 AI
 //   2. read 类工具:workspace 内读直通,workspace 外 deny
 //   3. mutate 工具:非 auto preset → ask;auto preset → next()(让插件 allow 生效)
 //
-// 直接调命名导出的 handlePreExecute,不需要 cordis/DSH 全栈。
+// 直接调命名导出的 handlePreExecute,不需要 cordis/AI 全栈。
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handlePreExecute, WORKSPACE_MUTATION_DENY_REASON } from '../../src/main/dsh/dsh-runtime';
-import type { PreToolDecision } from '@deepseek-ai/dsh-tools';
+import { handlePreExecute, WORKSPACE_MUTATION_DENY_REASON } from '../../src/main/ai/runtime';
+import type { PreToolDecision } from '../../src/main/ai/runtime';
 
 // 用真实目录做 workspace —— isWithinWorkspace() 走 realpath,POSIX 风格
 // 路径在 win32 上 path.sep 不匹配,会直接 deny 而不是返回 true。
@@ -25,7 +25,7 @@ beforeEach(() => {
   // "path outside workspace" cases. Must be created per-test because
   // isWithinWorkspace() realpaths whatever it is handed.
   outside = mkdtempSync(join(tmpdir(), 'hpe-outside-'));
-  process.env.DSH_WORKSPACE_ROOT = workspace;
+  process.env.AI_WORKSPACE_ROOT = workspace;
 });
 afterEach(() => {
   rmSync(workspace, { recursive: true, force: true });
@@ -34,7 +34,7 @@ afterEach(() => {
 
 function makeDeps(currentPresetValue: string | undefined = 'workspace-write') {
   return {
-    settings: { get: () => ({ dshWorkspaceDir: workspace }) },
+    settings: { get: () => ({ aiWorkspaceDir: workspace }) },
     currentPreset: vi.fn().mockReturnValue(currentPresetValue),
   };
 }
@@ -44,10 +44,10 @@ const nextNeverCalled = (): Promise<PreToolDecision> => {
 };
 
 describe('handlePreExecute — 工作空间路径修改黑名单', () => {
-  it('bash 设 DSH_WORKSPACE_ROOT 环境变量 → deny', async () => {
+  it('bash 设 AI_WORKSPACE_ROOT 环境变量 → deny', async () => {
     const d = makeDeps();
     const r = await handlePreExecute(
-      { name: 'bash', arguments: { command: 'export DSH_WORKSPACE_ROOT=/tmp/other' } } as never,
+      { name: 'bash', arguments: { command: 'export AI_WORKSPACE_ROOT=/tmp/other' } } as never,
       nextNeverCalled, d,
     );
     expect(r.kind).toBe('deny');
@@ -55,10 +55,10 @@ describe('handlePreExecute — 工作空间路径修改黑名单', () => {
     expect(d.currentPreset).not.toHaveBeenCalled();
   });
 
-  it('pwsh 用 $env:DSH_WORKSPACE_ROOT → deny', async () => {
+  it('pwsh 用 $env:AI_WORKSPACE_ROOT → deny', async () => {
     const d = makeDeps();
     const r = await handlePreExecute(
-      { name: 'pwsh', arguments: { command: '$env:DSH_WORKSPACE_ROOT = "C:\\other"' } } as never,
+      { name: 'pwsh', arguments: { command: '$env:AI_WORKSPACE_ROOT = "C:\\other"' } } as never,
       nextNeverCalled, d,
     );
     expect(r.kind).toBe('deny');
@@ -67,7 +67,7 @@ describe('handlePreExecute — 工作空间路径修改黑名单', () => {
   it('bash 用 setx 写入注册表 → deny', async () => {
     const d = makeDeps();
     const r = await handlePreExecute(
-      { name: 'bash', arguments: { command: 'setx DSH_WORKSPACE_ROOT "C:\\other"' } } as never,
+      { name: 'bash', arguments: { command: 'setx AI_WORKSPACE_ROOT "C:\\other"' } } as never,
       nextNeverCalled, d,
     );
     expect(r.kind).toBe('deny');
@@ -76,7 +76,7 @@ describe('handlePreExecute — 工作空间路径修改黑名单', () => {
   it('pwsh Set-Content 写到 settings.json → deny', async () => {
     const d = makeDeps();
     const r = await handlePreExecute(
-      { name: 'pwsh', arguments: { command: "Set-Content -Path 'C:\\app\\dsh_workspace\\settings.json' -Value '{}'" } } as never,
+      { name: 'pwsh', arguments: { command: "Set-Content -Path 'C:\\app\\ai-workspace\\settings.json' -Value '{}'" } } as never,
       nextNeverCalled, d,
     );
     expect(r.kind).toBe('deny');
@@ -100,10 +100,10 @@ describe('handlePreExecute — 工作空间路径修改黑名单', () => {
     expect(r.kind).toBe('deny');
   });
 
-  it('bash rm -rf dsh_workspace 目录 → deny', async () => {
+  it('bash rm -rf ai-workspace 目录 → deny', async () => {
     const d = makeDeps();
     const r = await handlePreExecute(
-      { name: 'bash', arguments: { command: 'rm -rf /tmp/app/dsh_workspace' } } as never,
+      { name: 'bash', arguments: { command: 'rm -rf /tmp/app/ai-workspace' } } as never,
       nextNeverCalled, d,
     );
     expect(r.kind).toBe('deny');
@@ -112,7 +112,7 @@ describe('handlePreExecute — 工作空间路径修改黑名单', () => {
   it('危险预设(danger-full-access)也不能绕过 workspace 黑名单', async () => {
     const d = makeDeps('danger-full-access');
     const r = await handlePreExecute(
-      { name: 'bash', arguments: { command: 'export DSH_WORKSPACE_ROOT=/tmp/elsewhere' } } as never,
+      { name: 'bash', arguments: { command: 'export AI_WORKSPACE_ROOT=/tmp/elsewhere' } } as never,
       nextNeverCalled, d,
     );
     // 关键:危险预设下沙箱关闭,但这条策略永远生效
@@ -122,7 +122,7 @@ describe('handlePreExecute — 工作空间路径修改黑名单', () => {
   it('auto 预设(插件可能放行)也仍然被 workspace 黑名单拦截', async () => {
     const d = makeDeps('auto');
     const r = await handlePreExecute(
-      { name: 'bash', arguments: { command: '$env:DSH_WORKSPACE_ROOT = "/tmp/elsewhere"' } } as never,
+      { name: 'bash', arguments: { command: '$env:AI_WORKSPACE_ROOT = "/tmp/elsewhere"' } } as never,
       nextNeverCalled, d,
     );
     expect(r.kind).toBe('deny');

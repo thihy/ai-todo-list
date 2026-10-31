@@ -1,30 +1,11 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type {
-  DiffBlockProps,
-  DisclosureRowProps,
-  JsonTreeProps,
-  TerminalBlockProps,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-// Keep the real adapter and ToolRow; stub only the external visual primitives.
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
-  const Icon = () => null;
-  return {
-    IconApiOutline14: Icon, IconBrowseOutline16: Icon, IconCodeOutline16: Icon,
-    IconEditOutline16: Icon, IconSearchOutline16: Icon, IconSparkle16: Icon, IconInspectOutline12: Icon,
-    StateDot: Icon, CodeBlock: Icon, ReadBlock: Icon, SearchBlock: Icon, WebBlock: Icon,
-    diffTotals: () => ({ added: 1, removed: 0 }),
-    DiffBlock: ({ diffs }: DiffBlockProps) => <pre>{JSON.stringify(diffs)}</pre>,
-    JsonTree: ({ data }: JsonTreeProps) => <pre>{JSON.stringify(data)}</pre>,
-    TerminalBlock: ({ output, exitCode, signal }: TerminalBlockProps) => <pre>{output} exit={exitCode} {signal}</pre>,
-    DisclosureRow: ({ open, onToggle, children, title }: DisclosureRowProps) => <div><button onClick={onToggle}>{title}</button>{open && children}</div>,
-  };
-});
-vi.mock('../../src/renderer/dsh/ui-tool/tool/components/AskQuestionCard', () => ({ AskQuestionCard: () => null }));
-import { DomainToolRow } from '../../src/renderer/dsh/DomainToolRow';
+vi.mock('../../src/renderer/ai/ui-tool/tool/components/AskQuestionCard', () => ({ AskQuestionCard: () => null }));
+import { DomainToolRow } from '../../src/renderer/ai/DomainToolRow';
 import { recoverToolResultValue } from '../../src/shared/tool-presentation';
 
 let element: HTMLDivElement;
@@ -34,6 +15,35 @@ beforeEach(() => {
   element = document.createElement('div'); document.body.append(element); root = createRoot(element);
 });
 afterEach(() => { act(() => root.unmount()); element.remove(); });
+
+it.each([
+  ['done', true, true, '工具已返回，无文本输出'],
+  ['error', true, false, '工具返回失败，未提供错误详情'],
+  ['missing-result', false, false, '未收到工具执行结果，执行状态未知'],
+  ['stopped', false, false, '工具执行已中止，未收到输出'],
+] as const)('distinguishes %s from unrecorded output', (state, resultKnown, ok, expected) => {
+  act(() => root.render(<DomainToolRow callId="ps-42" toolName="pwsh" args={{ command: '$null' }} argsKnown result={undefined} resultKnown={resultKnown} ok={ok} state={state} />));
+  act(() => element.querySelector('button')!.click());
+  expect(element.textContent).toContain(expected);
+  expect(element.textContent).not.toContain('未记录输出');
+});
+
+it('offers diagnostic details when a named PowerShell call is missing its result', () => {
+  act(() => root.render(<DomainToolRow callId="ps-42" toolName="pwsh" args={{ command: '$null' }} argsKnown result={undefined} resultKnown={false} ok={false} state="missing-result" />));
+  const trigger = element.querySelector<HTMLButtonElement>('[aria-label="查看工具定位信息"]')!;
+  expect(trigger).not.toBeNull();
+  act(() => trigger.click());
+  const dialog = document.querySelector('[aria-label="定位信息"]')!;
+  expect(dialog.textContent).toContain('pwsh');
+  expect(dialog.textContent).toContain('ps-42');
+  expect(dialog.textContent).toContain('缺少结果记录');
+});
+
+it('does not label a background PowerShell dispatch as completed execution', () => {
+  act(() => root.render(<DomainToolRow callId="ps-bg" toolName="pwsh" args={{ command: 'Start-Sleep 10', run_in_background: true }} argsKnown result="started background job pwsh-1" resultKnown ok state="done" />));
+  expect(element.querySelector('[data-tool="pwsh"]')?.getAttribute('data-state')).toBe('background');
+  expect(element.textContent).toContain('已提交后台任务');
+});
 
 it('opens long input and output separately, copies original text, and closes', async () => {
   const text = 'not JSON\n  indented\n'.repeat(1000) + 'LAST LINE';

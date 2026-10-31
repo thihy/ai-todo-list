@@ -32,24 +32,20 @@ vi.mock('../../src/renderer/hooks/useTodoListApi', async () => {
 });
 vi.mock('../../src/renderer/hooks/useChatAutoFollow', () => ({ useChatAutoFollow: () => harness.follow }));
 vi.mock('../../src/renderer/data-bus', () => ({ useDataVersion: () => 0 }));
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  IconEnhanceOutline16: () => null, IconPlusOutline16: () => null,
-  IconPaperclipOutline16: () => null, IconWarningOutline16: () => null,
-  IconChevronDownOutline14: () => null, Button: () => null,
-}));
+
 vi.mock('../../src/renderer/components/icons', () => ({ IconHistory: () => null, IconCollapseBar: () => null }));
 vi.mock('../../src/renderer/components/Composer', () => ({ AI_SUBMIT_EVENT: 'test:submit' }));
-vi.mock('../../src/renderer/dsh/AIComposer', async () => {
+vi.mock('../../src/renderer/ai/AIComposer', async () => {
   const react = await import('react');
   return { AIComposer: react.forwardRef((props: NonNullable<typeof harness.composer>, _ref) => {
     harness.composer = props;
     return null;
   }) };
 });
-vi.mock('../../src/renderer/dsh/PendingQuestionCard', () => ({ PendingQuestionCard: () => null }));
-vi.mock('../../src/renderer/dsh/PendingApprovalCard', () => ({ PendingApprovalCard: () => null }));
+vi.mock('../../src/renderer/ai/PendingQuestionCard', () => ({ PendingQuestionCard: () => null }));
+vi.mock('../../src/renderer/ai/PendingApprovalCard', () => ({ PendingApprovalCard: () => null }));
 vi.mock('../../src/renderer/components/AiCreateTaskMessage', () => ({ AiCreateTaskMessage: () => null }));
-vi.mock('../../src/renderer/dsh/AssistantTurnContent', async () => {
+vi.mock('../../src/renderer/ai/AssistantTurnContent', async () => {
   const react = await import('react');
   return { AssistantTurnContent: ({ status, blocks }: { status: string; blocks: Array<{ text?: string }> }) =>
     react.createElement('output', { 'data-status': status }, blocks.map(b => b.text ?? '').join('')) };
@@ -98,6 +94,18 @@ async function send(text: string) {
 }
 
 describe('AIPane Stop followed immediately by Send', () => {
+  it('keeps the turn busy and stopping until main acknowledges cancellation', async () => {
+    const cancel = deferred<{ ok: true }>();
+    vi.mocked(window.todoList.ai.cancel).mockReturnValueOnce(cancel.promise as never);
+    await send('slow command');
+    await act(async () => { harness.composer!.onStop(); });
+    expect(harness.composer!.busy).toBe(true);
+    expect(container.querySelector('output')?.getAttribute('data-status')).toBe('streaming');
+    expect(container.textContent).toContain('正在停止，等待后台执行结束');
+    await act(async () => { cancel.resolve({ ok: true }); });
+    expect(container.querySelector('output')?.getAttribute('data-status')).toBe('cancelled');
+    expect(harness.composer!.busy).toBe(false);
+  });
   it('does not bind another conversation\'s question to the current composer', async () => {
     await act(async () => {
       harness.appListeners.get('ai:user-question-request')!({

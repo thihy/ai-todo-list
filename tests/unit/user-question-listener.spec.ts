@@ -1,12 +1,12 @@
 // user-questions/request waterfall 监听器的 signal 处理回归测试。
 //
-// 症状背景：DSH 在 ask_user_question 上挂着 promise 等 renderer 应答。如果
+// 症状背景：AI 在 ask_user_question 上挂着 promise 等 renderer 应答。如果
 // 用户在问题卡片显示期间点 Stop,旧实现只走 drainPendingForConversation(convId),
 // 那个路径在某些 race 下清不掉(例如 activeTurnConversations 还未 set、convId
 // 为空串)，导致 promise 永远 pending、agent.whenIdle() 不 resolve、AIPane
 // 转圈显示"运行中"。
 //
-// 修复路径：监听 `request.signal`(DSH 把 calling agent 的 lifecycle signal 透
+// 修复路径：监听 `request.signal`(AI 把 calling agent 的 lifecycle signal 透
 // 传到 waterfall request 形状里,见 dsh-tool-ask-user execute → ctx.userQuestions
 // .ask({signal: exec.signal})),abort 时 settle('cancelled') —— 与 approval
 // 监听器的 signal 处理镜像。
@@ -34,7 +34,7 @@ vi.mock('../../src/main/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const runtime = await import('../../src/main/dsh/dsh-runtime');
+const runtime = await import('../../src/main/ai/runtime');
 const {
   handleUserQuestionRequest,
   drainPendingForConversation,

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// AI 助手输入框粘贴图片 → 字节流落到 dsh_workspace/inbox/，以绝对路径进
+// AI 助手输入框粘贴图片 → 字节流落到 ai-workspace/inbox/，以绝对路径进
 // prompt。本测试锁定三件事：
 //   - 正常粘贴：落盘 + chip 出现，importBlob 拿到当前 convId 和 data: URL
 //   - 竞态：粘完立刻回车（importBlob 还没返回）附件仍进 prompt，不静默丢图
@@ -57,24 +57,20 @@ vi.mock('../../src/renderer/hooks/useTodoListApi', async () => {
 });
 vi.mock('../../src/renderer/hooks/useChatAutoFollow', () => ({ useChatAutoFollow: () => harness.follow }));
 vi.mock('../../src/renderer/data-bus', () => ({ useDataVersion: () => 0 }));
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  IconEnhanceOutline16: () => null, IconPlusOutline16: () => null,
-  IconPaperclipOutline16: () => null, IconWarningOutline16: () => null,
-  IconChevronDownOutline14: () => null, Button: () => null,
-}));
+
 vi.mock('../../src/renderer/components/icons', () => ({ IconHistory: () => null, IconCollapseBar: () => null }));
 vi.mock('../../src/renderer/components/Composer', () => ({ AI_SUBMIT_EVENT: 'test:submit' }));
-vi.mock('../../src/renderer/dsh/AIComposer', async () => {
+vi.mock('../../src/renderer/ai/AIComposer', async () => {
   const react = await import('react');
   return { AIComposer: react.forwardRef((props: NonNullable<typeof harness.composer>, _ref) => {
     harness.composer = props;
     return null;
   }) };
 });
-vi.mock('../../src/renderer/dsh/PendingQuestionCard', () => ({ PendingQuestionCard: () => null }));
-vi.mock('../../src/renderer/dsh/PendingApprovalCard', () => ({ PendingApprovalCard: () => null }));
+vi.mock('../../src/renderer/ai/PendingQuestionCard', () => ({ PendingQuestionCard: () => null }));
+vi.mock('../../src/renderer/ai/PendingApprovalCard', () => ({ PendingApprovalCard: () => null }));
 vi.mock('../../src/renderer/components/AiCreateTaskMessage', () => ({ AiCreateTaskMessage: () => null }));
-vi.mock('../../src/renderer/dsh/AssistantTurnContent', () => ({ AssistantTurnContent: () => null }));
+vi.mock('../../src/renderer/ai/AssistantTurnContent', () => ({ AssistantTurnContent: () => null }));
 
 import {
   AIPane,
@@ -268,7 +264,7 @@ describe('AIPane composer paste image', () => {
     expect(container.querySelectorAll('.turn .bubble--user')).toHaveLength(1);
     expect(harness.composer!.value).toBe('未发送的草稿');
   });
-  it('只粘贴图片也能发送，等待落盘后将图片路径交给 DSH', async () => {
+  it('只粘贴图片也能发送，等待落盘后将图片路径交给 AI', async () => {
     await act(async () => {
       harness.composer!.onPasteFiles([png()]);
       harness.composer!.onSubmit();

@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { PendingApprovalCard } from '../../src/renderer/dsh/PendingApprovalCard';
+import { PendingApprovalCard } from '../../src/renderer/ai/PendingApprovalCard';
 
 let root: Root;
 let host: HTMLDivElement;

@@ -1,8 +1,8 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { FileSystemSkillProvider } from '@deepseek-ai/dsh-skill-filesystem';
-import { standardSkillRoot } from '../dsh/file-access';
+import { loadSkillsFromDir } from '@earendil-works/pi-coding-agent';
+import { standardSkillRoot } from '../ai/file-access';
 
 export async function installLocalSkill(source: string, destinationRoot = standardSkillRoot()): Promise<{ name: string; path: string }> {
   if (typeof source !== 'string' || !isAbsolute(source)) throw new Error('请选择 Skill 文件夹的绝对路径');
@@ -17,17 +17,10 @@ export async function installLocalSkill(source: string, destinationRoot = standa
     else if (!stat.isFile()) throw new Error('Skill 包包含不支持的文件类型');
   };
   check(directory);
-  const provider = new FileSystemSkillProvider({ get: () => undefined, logger: { warn: () => {} } } as never,
-    { invalidate: () => {}, signal: new AbortController().signal } as never,
-    { includeDefaultRoots: false, customSkillDirs: [dirname(directory)], watch: false });
-  let name: string;
-  try {
-    const listing = await provider.list({});
-    const candidates = Array.isArray(listing) ? listing : listing.candidates;
-    const candidate = candidates.find((item) => item.path && resolve(dirname(item.path)) === directory);
-    if (!candidate || !await provider.get(candidate, {})) throw new Error('DSH 无法识别此 Skill，请检查 SKILL.md 的 name 和 description');
-    name = candidate.name;
-  } finally { await provider.dispose(); }
+  const listing = loadSkillsFromDir({ dir: directory, source: 'installation' });
+  const candidate = listing.skills.find(skill => resolve(dirname(skill.filePath)) === directory);
+  if (!candidate || !candidate.description.trim() || listing.diagnostics.some(diagnostic => diagnostic.type === 'error')) throw new Error('无法识别此 Skill，请检查 SKILL.md 的 name 和 description');
+  const name = candidate.name;
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) throw new Error('Skill 名称无效');
   mkdirSync(destinationRoot, { recursive: true });
   const destination = join(destinationRoot, name);

@@ -1,31 +1,11 @@
-// AI composer 附件 inbox helper。
-//
-// 把 AI composer（AI 助手输入框的「+」按钮、中心 Composer→AIPane 图片）的
-// 附件集中存到 <rootDir>/.todo-list/<DSH_WORKSPACE_SUBDIR>/<COMPOSER_INBOX_SUBDIR>/
-// 下，文件命名 c-<convId>-<ulid>-<basename>，跟一个 sidecar JSON 索引配对。
-//
-// 设计要点：
-//   - 文件前缀 `c-` 区分本模块写入的文件与 DSH `inbox_attach` 工具（写到
-//     <rootDir>/.todo-list/inbox-attachments/，不同父目录）；
-//   - 索引文件 `.composer-index.json` 在同层，schema: { version, conversations }，
-//     一次写入锁防 read-modify-write 竞态；
-//   - 删除 conv 时按索引清理物理文件 + 索引条目；
-//   - 不主动 sweep 孤儿文件（崩溃遗留），DSH `read` 仍能从那里读，让用户
-//     自己清理；后续可加 startup sweep。
-//
-// 调用方：
-//   - src/main/index.ts 的 `app.pickFile` handler（dialog → copy）
-//   - src/main/index.ts 的 `ai.attachment.importBlob` handler（Blob → write）
-//   - src/main/ipc/ai-handlers.ts 的 `ai.conversation.delete` / `deleteMany` /
-//     `sweep` 路径（cleanupForConv）
-
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { newId } from '../db/schema';
-import { COMPOSER_INBOX_SUBDIR, DSH_WORKSPACE_SUBDIR } from '../../shared/constants';
+import { COMPOSER_INBOX_SUBDIR } from '../../shared/constants';
+import { resolveAIWorkspace } from './workspace';
 
 export interface InboxedFile {
-  /** 绝对路径 = <dsh_workspace>/<inbox>/c-<convId>-<ulid>-<basename>。AI 看到的引用就是这串。 */
+  /** 绝对路径 = <ai-workspace>/<inbox>/c-<convId>-<ulid>-<basename>。AI 看到的引用就是这串。 */
   path: string;
   /** 用户原始文件名（用于 UI chip + prompt `[attached: name]` 头）。 */
   name: string;
@@ -40,7 +20,7 @@ interface ComposerIndex {
 }
 
 const INDEX_FILENAME = '.composer-index.json';
-const FILE_PREFIX = 'c-'; // 与 DSH `inbox_attach` 工具（不同目录）命名约定区分
+const FILE_PREFIX = 'c-';
 
 let _inboxDir: string | null = null;
 let _indexPath: string | null = null;
@@ -48,9 +28,9 @@ let _indexPath: string | null = null;
  *  避免 read-modify-write 竞态。 */
 let _writeChain: Promise<unknown> = Promise.resolve();
 
-function ensureDirs(rootDir: string): { inboxDir: string; indexPath: string } {
+function ensureDirs(rootDir: string, workspace?: string): { inboxDir: string; indexPath: string } {
   if (_inboxDir && _indexPath) return { inboxDir: _inboxDir, indexPath: _indexPath };
-  const inboxDir = join(rootDir, DSH_WORKSPACE_SUBDIR, COMPOSER_INBOX_SUBDIR);
+  const inboxDir = join(workspace ?? resolveAIWorkspace(rootDir), COMPOSER_INBOX_SUBDIR);
   mkdirSync(inboxDir, { recursive: true });
   const indexPath = join(inboxDir, INDEX_FILENAME);
   _inboxDir = inboxDir;
@@ -60,8 +40,8 @@ function ensureDirs(rootDir: string): { inboxDir: string; indexPath: string } {
 
 /** 初始化（暴露给 main 启动路径，便于显式触发 mkdir）。
  *  幂等，可以多次调用。 */
-export function initComposerInbox(rootDir: string): void {
-  ensureDirs(rootDir);
+export function initComposerInbox(rootDir: string, workspace?: string): void {
+  ensureDirs(rootDir, workspace);
 }
 
 /** 构造目标路径。重名时 basename 加 `<ulid>` 后缀避免冲突。 */
@@ -122,8 +102,6 @@ function loadIndex(indexPath: string): ComposerIndex {
   }
 }
 
-/** 原子写入：写 temp + rename 避免半截文件。失败时静默吞——索引丢失只意味着
- *  会话删除时无法枚举文件，DSH `read` 仍能从磁盘读到孤儿文件。 */
 function saveIndex(indexPath: string, idx: ComposerIndex): void {
   const tmp = `${indexPath}.tmp-${process.pid}-${Date.now()}`;
   try {

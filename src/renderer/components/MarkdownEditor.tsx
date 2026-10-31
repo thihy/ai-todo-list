@@ -31,7 +31,7 @@ import {
   IconSave,
   IconStrike,
 } from './icons';
-import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives';
+import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './ai-ui';
 import { HistoryPopover } from './HistoryPopover';
 import { blobToDataUrl } from '../utils/blob-to-data-url';
 

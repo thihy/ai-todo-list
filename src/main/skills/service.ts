@@ -4,8 +4,8 @@ import { installLocalSkill } from './install';
 
 export function registerSkillHandlers(): void {
   register('skill.list', async () => {
-    const { peekDshRuntime } = await import('../dsh/dsh-runtime');
-    const runtime = peekDshRuntime();
+    const { peekAIRuntime } = await import('../ai/runtime');
+    const runtime = peekAIRuntime();
     if (!runtime) return failResult('ai_not_ready', 'AI 正在启动，请稍后刷新技能清单');
     return okResult(await runtime.skillCatalog());
   });
@@ -19,8 +19,8 @@ export function registerSkillHandlers(): void {
     return okResult(await installLocalSkill(source));
   });
   register('ai.commands', async () => {
-    const { peekDshRuntime } = await import('../dsh/dsh-runtime');
-    const runtime = peekDshRuntime();
+    const { peekAIRuntime } = await import('../ai/runtime');
+    const runtime = peekAIRuntime();
     if (!runtime) return failResult('ai_not_ready', 'AI 正在启动，请稍后重试');
     // Catalog discovery is read-only and must not allocate an arbitrary agent.
     return okResult(await runtime.commandCatalog());

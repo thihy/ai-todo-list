@@ -6,10 +6,10 @@
 
 @import url('https://rsms.me/inter/inter.css');
 
-/* DSH design platform 鈥?vendored verbatim from
+/* AI design platform 鈥?vendored verbatim from
  * deepseek-harness/packages/client/ui-theme/src/styles/. These sheets declare
  * the `--dsw-static-*` palette and the `--dsw-alias-*` semantic tokens every
- * DSH primitive (ToolRow, DisclosureRow, DiffBlock, MarkdownText, 鈥? is drawn
+ * AI primitive (ToolRow, DisclosureRow, DiffBlock, MarkdownText, 鈥? is drawn
  * with. Without them the vendored components resolve every var() to the
  * guaranteed-invalid value and render unstyled.
  *
@@ -17,11 +17,11 @@
  * token sheets reference; design-platform.css declares the tokens on `body`
  * (dark overrides on `body[data-ds-dark-theme]`); the last two skin the
  * scrollbars and the shiki syntax palette. */
-@import './dsh/base.css';
-@import './dsh/design-platform.css';
-@import './dsh/gradient-shadow-text.css';
-@import './dsh/scrollbar.css';
-@import './dsh/shiki.css';
+@import './ai/base.css';
+@import './ai/design-platform.css';
+@import './ai/gradient-shadow-text.css';
+@import './ai/scrollbar.css';
+@import './ai/shiki.css';
 
 :root {
   /* Surface 鈥?light neutral graphite */
@@ -125,9 +125,9 @@
   color-scheme: light;
 }
 
-/* The `--shiki-*` syntax palette that DSH's CodeBlock emits through
+/* The `--shiki-*` syntax palette that AI's CodeBlock emits through
    `createCssVariablesTheme` now comes from the vendored theme sheet
-   (styles/dsh/shiki.css) 鈥?see the @import block at the top of this file. */
+   (styles/ai/shiki.css) 鈥?see the @import block at the top of this file. */
 
 * {
   box-sizing: border-box;
@@ -794,16 +794,13 @@ a:hover {
   overflow: visible;
 }
 
-/* AIPane host: filled by the AIPane React component (currently a Scaffold
-   placeholder). The previous <webview> embed of @deepseek-ai/dsh-web-frontend
-   is gone; AI rendering now goes through @deepseek-ai/dsh-client-ui-primitives
-   atoms imported directly in renderer JSX. */
+/* Native React AI pane and application-owned UI primitives. */
 .ai-pane__host {
   display: flex;
   width: 100%;
   height: 100%;
   background: var(--bg-surface);
-  /* Let the embedded DSH web frontend pick its own color scheme. */
+  /* Match the application's current color scheme. */
   color-scheme: light dark;
 }
 
@@ -840,7 +837,7 @@ a:hover {
 }
 
 /* Loading placeholder for the lazy-loaded AI pane. Shown for the brief
-   Suspense window while the AIPane chunk (vendored DSH render tree +
+   Suspense window while the AIPane chunk (vendored AI render tree +
    shiki/katex) streams in. Mirrors the pane's centered, muted-text feel so
    the open-panel transition doesn't flash a bare/empty surface. */
 .ai-panel__loading {
@@ -1166,7 +1163,7 @@ a:hover {
      viewport reserves its rightmost band for the always-on scrollbar).
      Without this the pinned bubble sat ~8px right of the real user
      bubbles and the overlay painted over the scrollbar track. */
-  right: var(--dsh-scrollbar-width, 8px);
+  right: var(--ai-scrollbar-width, 8px);
   z-index: 15;
   display: flex;
   justify-content: flex-end;
@@ -1822,9 +1819,9 @@ a:hover {
      the sticky header that read as "transparent space above the title". */
   padding: 0 var(--space-lg) var(--space-lg);
 
-  /* Scope the small-AI-chat markdown font to the AIPane only. The DSH
+  /* Scope the small-AI-chat markdown font to the AIPane only. The AI
      MarkdownText primitive ships at 16px/28px (see
-     src/renderer/styles/dsh/gradient-shadow-text.css `body` tokens 鈥?the
+     src/renderer/styles/ai/gradient-shadow-text.css `body` tokens 鈥?the
      figma export's defaults) and is also the canonical size used by the
      MarkdownEditor preview in the task-detail DocumentsView. The chat
      stream wants the same chat-rhythm as the surrounding bubbles
@@ -1926,7 +1923,7 @@ a:hover {
   max-width: 720px;
 }
 
-/* STARTUP-AI-ASYNC-002 鈥?DSH cold-boot card. Centered inside the
+/* STARTUP-AI-ASYNC-002 鈥?AI cold-boot card. Centered inside the
    message pane while ai.status is pending/loading. Distinct from
    `.aipane__empty` (no secondary-list style) and from
    `.aipane__provider-notice` (no warning icon, no action button 鈥?
@@ -2236,7 +2233,7 @@ a:hover {
   justify-content: center;
   width: 34px;
   height: 34px;
-  /* Override dsh Button .button's `padding: 0 14px` + content-box, which
+  /* Override AI Button .button's `padding: 0 14px` + content-box, which
      otherwise stretch this into a wide ellipse instead of a round 34px
      circle. */
   padding: 0;

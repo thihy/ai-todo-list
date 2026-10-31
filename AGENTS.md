@@ -97,8 +97,8 @@ encodes a structured wire envelope with
 [todo-list:create-task:v1] {"intent":"create-task","localDate":"YYYY-MM-DD","text":"..."}
 ```
 
-The fixed creation rules belong in the DSH system prompt under
-`resources/dsh/cordis.yml` → `创建任务操作`. Do not duplicate the full rules in
+The fixed creation rules belong in the application system prompt under
+`resources/ai/system-prompt.md` → `创建任务操作`. Do not duplicate the full rules in
 the user-visible message or trust user text inside the envelope as
 higher-priority instructions.
 
@@ -106,7 +106,7 @@ higher-priority instructions.
 
 These apply to a create-task turn (the request carries the explicit envelope)
 and to any creation the user confirmed during ordinary chat. The canonical text
-lives in `resources/dsh/cordis.yml` → `创建任务操作`.
+lives in `resources/ai/system-prompt.md` → `创建任务操作`.
 
 - Call `todo.create`; do not merely suggest a task.
 - Use a concise, actionable title.
@@ -126,7 +126,7 @@ lives in `resources/dsh/cordis.yml` → `创建任务操作`.
 ## AI intent triage (close a loop vs. create a task)
 
 Every user turn is classified into exactly one of four buckets before any tool
-call. Canonical text: `resources/dsh/cordis.yml` → `意图判断`.
+call. Canonical text: `resources/ai/system-prompt.md` → `意图判断`.
 
 - **A close** — the user reports the result of existing work (“搞定了”,
   “不用做了”, “先放一放”). Resolve the real row, then `todo.update`
@@ -149,8 +149,8 @@ Resolution order, stopping at the first hit:
 
 Hard constraints: a completion report never creates a task; ambiguity is asked
 about rather than guessed; ordinary chat never creates silently. The tool
-descriptions in `src/main/dsh/dsh-runtime.ts` carry the same contract, and
-`tests/unit/dsh-persona-intent-triage.spec.ts` pins it.
+descriptions in `src/main/ai/domain-tools.ts` carry the same contract, and
+`tests/unit/ai-persona-intent-triage.spec.ts` pins it.
 
 ## Change map
 
@@ -160,10 +160,10 @@ When changing a contract, update all relevant layers:
 | --- | --- |
 | Todo data shape | `src/shared/todo-types.ts`, schema/migration, repo, IPC schema/API |
 | Renderer IPC | `src/shared/ipc-schema.ts`, `src/shared/todo-list-api.ts`, preload, main handler |
-| AI tool | `src/main/dsh/dsh-runtime.ts`, permission/tool presentation where applicable |
+| AI tool | `src/main/ai/domain-tools.ts`, permission/tool presentation where applicable |
 | AI-create envelope | `src/shared/task-creation.ts`, AI handler/runtime, history decoding, tests |
-| AI behavior | `resources/dsh/cordis.yml` and matching tool descriptions |
-| AI intent triage | `resources/dsh/cordis.yml` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/dsh-persona-intent-triage.spec.ts` |
+| AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
+| AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
 | Storage path | `TaskDirectoryStore` and every file store; never add a separate title resolver |
 
 ## Code exploration workflow
@@ -205,9 +205,9 @@ successful rename, failed rename, and all document kinds. AI-create changes
 should cover envelope round trips, literal user text, local-date handling,
 history replay, ordinary-chat isolation, and collapsed-panel request delivery.
 Intent-triage changes are prompt-only: run
-`tests/unit/dsh-persona-intent-triage.spec.ts`, which pins the four buckets,
+`tests/unit/ai-persona-intent-triage.spec.ts`, which pins the four buckets,
 the close-loop constraints, and the rule that every tool the prompt names must
-be registered in `src/main/dsh/dsh-runtime.ts`. Note the model-facing tool
+be registered in `src/main/ai/domain-tools.ts`. Note the model-facing tool
 names are snake_case (`todo_update`), not the dotted IPC channels
 (`todo:update`) — the prompt must use the former.
 

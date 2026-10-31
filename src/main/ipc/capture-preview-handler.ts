@@ -1,9 +1,3 @@
-// Natural-language capture preview. Parses freeform text into structured todo
-// fields (title / dueAt / priority / tags) using lightweight heuristics so it
-// works even when the DSH AI runtime is offline. The renderer's composer uses
-// this to preview how a capture will be filed; the full text is still stored
-// as the todo body so nothing the user typed is lost.
-
 import { okResult, register } from './router';
 import type { ParsedTodo } from '../../shared/ai-types';
 import { logger } from '../logger';

@@ -1,7 +1,7 @@
 // 权限预设 —— 会话级的「用户意图」持久层 + 审批闸门的联动。
 //
-// 背景：DSH 的会话是**首轮才懒创建**的（loadHistory() 不建 agent）。用户在
-// 新对话里还没发消息时切预设，DSH 侧根本没有 session 可以承接。所以选择先
+// 背景：AI 的会话是**首轮才懒创建**的（loadHistory() 不建 agent）。用户在
+// 新对话里还没发消息时切预设，AI 侧根本没有 session 可以承接。所以选择先
 // 落 conversations.permission_preset 列（v20 migration），等首轮
 // ensureAgent() 建出 live session 时再 pin 进去。
 //

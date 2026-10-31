@@ -1,4 +1,3 @@
-/** DSH recovery and cancellation are not ordinary execution failures. */
 export function toolInterruptionState(error: unknown): 'stopped' | 'missing-result' | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const value = error as { code?: string; info?: { code?: string } };

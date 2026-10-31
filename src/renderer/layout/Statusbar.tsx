@@ -12,7 +12,7 @@ import type { Route } from '../router';
 import type { Todo } from '../../shared/todo-types';
 import { useDataVersion } from '../data-bus';
 import { useProviderStatus } from '../hooks/useTodoListApi';
-import type { ProviderStatus } from '../dsh/provider-status';
+import type { ProviderStatus } from '../ai/provider-status';
 
 const ROUTE_LABEL: Record<string, string> = {
   home: '全部',

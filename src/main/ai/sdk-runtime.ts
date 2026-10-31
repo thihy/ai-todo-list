@@ -1,0 +1,266 @@
+import { app, BrowserWindow } from 'electron';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { Type } from '@earendil-works/pi-ai';
+import { loadSkillsFromDir, type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { AIRuntime, AIRuntimeDeps, HistoryTurn } from '../ai/runtime';
+import { foldHistory, handlePreExecute } from './runtime';
+import { createSdkSession } from './sdk-session';
+import { createSdkTools } from './sdk-tools';
+import { createSdkDomainTools } from './sdk-domain-tools';
+import { createPiModel } from './pi-model';
+import { piEvent, piHistoryEvents } from './pi-events';
+import { piToolContent } from './pi-content';
+import { encodeTaskCreationEnvelope } from '../../shared/task-creation';
+import { tierFor } from '../../shared/permission-tiers';
+import { globalSkillRoots } from '../ai/file-access';
+import { isWithinWorkspace } from '../ai/path-guard';
+import { handleUserQuestionRequest, handleUserApprovalRequest, drainPendingForConversation, cancelAllPending } from './interactions';
+import { CanvasImageStore } from './image-store';
+import { createWebTools } from './web-tools';
+import { createWindowsShellOperations } from './windows-shell';
+import { BackgroundJobRegistry } from './background-jobs';
+import { createBackgroundTools, withBackgroundShell } from './sdk-background-tools';
+import { logger } from '../logger';
+import { recordLocalCommand } from './sdk-command-history';
+import { SdkSessionStorage } from './sdk-session-storage';
+import { importedEvents } from './legacy-transcripts';
+import { restoreHistoricalConversations } from './restore-conversations';
+import { reviewAutoTool } from './auto-review';
+
+export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> {
+  const root = join(deps.attachmentsDir, '..', 'pi-sdk');
+  const workspace = deps.settings.getAIWorkspaceDir();
+  await mkdir(workspace, { recursive: true });
+  const promptFile = app.isPackaged ? join(process.resourcesPath, 'ai', 'system-prompt.md') : join(app.getAppPath(), 'resources', 'ai', 'system-prompt.md');
+  const persona = await readFile(promptFile, 'utf8');
+  const images = new CanvasImageStore(join(root, 'images'), [join(root, '..', 'dsh_attachments', 'attachments', 'v1')]);
+  const storage = new SdkSessionStorage(root, workspace, images);
+  const restored = await restoreHistoricalConversations(storage.legacy, deps.conversations, (id, error) => logger.warn(`Historical conversation ${id} could not be restored: ${(error as Error).message}`))
+    .catch(error => { logger.warn(`Historical conversation discovery failed: ${(error as Error).message}`); return 0; });
+  if (restored) for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('app:data-changed', { scope: 'conversations' });
+  const sessions = new Map<string, Promise<AgentSession>>();
+  const active = new Map<string, { invocationId: string; controller: AbortController; done: Promise<void>; prompt: string; extraInput: number; extraOutput: number; denied: Set<string>; policyDenied: Map<string, string> }>();
+  const presets = new Map<string, string>();
+  const jobs = new BackgroundJobRegistry(async job => {
+    const pending = sessions.get(job.ownerSession);
+    if (job.status === 'killed' || !pending) return;
+    try {
+      const session = await pending;
+      if (sessions.get(job.ownerSession) !== pending) return;
+      await session.sendCustomMessage({ customType: 'background-job', content: `Background job ${job.id} ${job.status}. Read job_output for its result.`, display: true, details: job }, { triggerTurn: session.isStreaming, deliverAs: 'steer' });
+    } catch (error) { logger.warn(`Background job notification failed: ${(error as Error).message}`); }
+  });
+  const currentPreset = (id: string) => presets.get(id) ?? deps.conversations.get(id)?.permissionPreset ?? 'auto';
+  const skills = (): Skill[] => {
+    const roots = [...globalSkillRoots(), join(workspace, '.agents', 'skills'), join(workspace, '.pi', 'skills'), ...deps.settings.get().skillDirs];
+    const result = new Map<string, Skill>();
+    for (const dir of roots) for (const skill of loadSkillsFromDir({ dir, source: 'application' }).skills) if (!result.has(skill.name)) result.set(skill.name, skill);
+    return [...result.values()];
+  };
+  async function ensureSession(id: string): Promise<AgentSession> {
+    let pending = sessions.get(id);
+    if (!pending) {
+      pending = (async () => {
+        const endpoint = deps.getEndpoint(); if (!endpoint) throw new Error('请先配置模型');
+        const sessionManager = await storage.get(id);
+        const agent = { id, options: { provider: 'todo-list', model: endpoint.model }, session: { requestHeader: () => ({ config: { provider: 'todo-list', model: deps.getEndpoint()?.model } }) } };
+        const approve = async (name: string, args: unknown, signal: AbortSignal): Promise<boolean> => {
+          const settings = deps.settings.get();
+          const signature = `${name}:${JSON.stringify(args)}`;
+          if (active.get(id)?.denied.has(signature)) return false;
+          const deniedByPolicy = active.get(id)?.policyDenied.get(signature);
+          if (deniedByPolicy) throw new Error(deniedByPolicy);
+          const ask = async (reason: string) => {
+            const allowed = await handleUserApprovalRequest({ agent, toolName: name, reason, signal }) === 'allowed-once';
+            if (!allowed) active.get(id)?.denied.add(signature);
+            return allowed;
+          };
+          const policy = await handlePreExecute({ name, arguments: args }, async () => ({ kind: 'allow' }), { settings: deps.settings, currentPreset: () => currentPreset(id), workspace });
+          if (policy.kind === 'deny') throw new Error(policy.reason);
+          const input = args as Record<string, unknown> | undefined;
+          const path = input?.path ?? input?.file_path;
+          const full = currentPreset(id) === 'danger-full-access';
+          if (currentPreset(id) === 'read-only' && ['write', 'edit'].includes(name)) throw new Error('当前会话为只读模式，请先切换权限预设。');
+          if (typeof path === 'string' && !isWithinWorkspace(workspace, path) && !full) {
+            const readOnly = ['read', 'read_image', 'grep', 'find', 'glob', 'ls'].includes(name);
+            if (!readOnly) throw new Error('PATH_OUTSIDE_WORKSPACE: 写入目标不在工作区内');
+            const allowed = [...globalSkillRoots(), ...settings.skillDirs, ...settings.externalReadDirs];
+            if (!allowed.some(dir => isWithinWorkspace(dir, resolve(workspace, path)))) {
+              if (settings.externalFileAccess === 'deny') throw new Error('PATH_OUTSIDE_WORKSPACE');
+              return ask(`读取工作区外的路径：${path}`);
+            }
+          }
+          const shell = ['pwsh', 'powershell', 'bash'].includes(name);
+          if (full || (!shell && tierFor(name) !== 'block') || ['skill', 'skill_list', 'find', 'glob', 'ls', 'ask_user_question', 'ask_user_approval'].includes(name)) return true;
+          if (currentPreset(id) === 'auto') {
+            if (active.get(id)?.denied.size || active.get(id)?.policyDenied.size) return ask('本轮已有操作被拒绝，请人工核对本次调用参数后决定。');
+            const endpoint = deps.getEndpoint();
+            if (!endpoint) throw new Error('模型未配置');
+            const review = await reviewAutoTool({ endpoint, userAgent: settings.userAgent, intent: active.get(id)?.prompt ?? '', workspace, name, args, signal });
+            const run = active.get(id); if (run) { run.extraInput += review.tokensIn; run.extraOutput += review.tokensOut; }
+            if (review.decision === 'allow') return true;
+            if (review.decision === 'deny') {
+              const reason = `Auto 拒绝本次操作：${review.reason}`;
+              active.get(id)?.policyDenied.set(signature, reason);
+              throw new Error(reason);
+            }
+            return ask(review.reason);
+          }
+          return ask(JSON.stringify(args));
+        };
+        const services = {
+          get(name: string): unknown {
+            if (name === 'attachments') return images;
+            if (name === 'skills') return { list: async () => skills().map(skill => ({ ...skill, source: 'application', invocation: { userInvocable: true } })) };
+            if (name === 'llm') return { resolveModel: async () => ({ inputModalities: createPiModel(deps.getEndpoint()!, '').model.input }), resolveModelInfo: async () => ({ inputModalities: createPiModel(deps.getEndpoint()!, '').model.input }) };
+            return undefined;
+          },
+          async waterfall(_name: string, request: unknown) { return handleUserApprovalRequest(request as Parameters<typeof handleUserApprovalRequest>[0]); },
+        };
+        const tools = createSdkDomainTools(deps, services, { agent }, approve, async (blocks, signal) => piToolContent(blocks as never, images as never, signal));
+        tools.push(...createWebTools());
+        tools.push(...createBackgroundTools(jobs, id));
+        tools.push({ name: 'todo_write', label: '更新执行计划', description: 'Maintain the assistant internal execution checklist. This does not create or modify user tasks.', parameters: Type.Object({ todos: Type.Array(Type.Object({ content: Type.String(), status: Type.Union([Type.Literal('pending'), Type.Literal('in_progress'), Type.Literal('completed')]) })) }), execute: async (_callId, args) => {
+          sessionManager.appendCustomEntry('assistant-plan', args);
+          return { content: [{ type: 'text', text: JSON.stringify(args) }], details: args };
+        } });
+        const builtins = createSdkTools(workspace, { powershell: process.platform === 'win32' ? createWindowsShellOperations({
+          workspace, tempRoot: join(root, 'shell-temp'),
+          nativeBinaryDir: app.isPackaged ? join(process.resourcesPath, 'ai', 'mxc', process.arch) : undefined,
+          policy: () => ({
+            allowWrite: currentPreset(id) !== 'read-only',
+            unrestricted: currentPreset(id) === 'danger-full-access',
+            readonlyPaths: [...globalSkillRoots(), ...deps.settings.get().skillDirs, ...deps.settings.get().externalReadDirs],
+          }),
+        }) : undefined });
+        for (const builtin of builtins) {
+          const original = ['powershell', 'bash'].includes(builtin.name) ? withBackgroundShell(builtin, jobs, id, () => active.get(id)?.invocationId) : builtin;
+          const name = original.name === 'powershell' ? 'pwsh' : original.name;
+          tools.push({ ...original, name, execute: async (callId, args, signal, update, context) => {
+            const cancellation = signal ?? new AbortController().signal;
+            if (!await approve(name, args, cancellation)) throw new Error('User rejected tool execution');
+            const result = await original.execute(callId, args, cancellation, update, context);
+            if (result.content.some(block => block.type === 'image') && !deps.getEndpoint()?.supportsImageInput) throw new Error('当前模型不支持图片输入，请切换支持视觉的模型。');
+            return result;
+          } } as ToolDefinition);
+        }
+        const read = builtins.find(tool => tool.name === 'read')!;
+        tools.push({ name: 'read_image', label: '读取图片', description: 'Read a real image file using Pi native image support.', parameters: Type.Object({ file_path: Type.String() }), execute: async (callId, args, signal, update, context) => {
+          if (!deps.getEndpoint()?.supportsImageInput) throw new Error('当前模型不支持图片输入，请切换支持视觉的模型。');
+          const cancellation = signal ?? new AbortController().signal;
+          const input = { path: (args as { file_path: string }).file_path };
+          if (!await approve('read_image', input, cancellation)) throw new Error('User rejected tool execution');
+          return read.execute(callId, input, cancellation, update, context);
+        } });
+        const find = builtins.find(tool => tool.name === 'find')!;
+        tools.push({ name: 'glob', label: '查找文件', description: 'Find files by glob pattern.', parameters: Type.Object({ pattern: Type.String(), path: Type.Optional(Type.String()) }), execute: async (callId, args, signal, update, context) => {
+          const cancellation = signal ?? new AbortController().signal;
+          if (!await approve('glob', args, cancellation)) throw new Error('User rejected tool execution');
+          return find.execute(callId, args, cancellation, update, context);
+        } });
+        tools.push({ name: 'ask_user_question', label: '提问', description: 'Ask the user to clarify intent or confirm a drafted task. Never invent task ids.', parameters: Type.Object({ questions: Type.Array(Type.Object({ id: Type.String(), question: Type.String(), header: Type.Optional(Type.String()), options: Type.Optional(Type.Array(Type.Object({ label: Type.String(), description: Type.Optional(Type.String()) }))) })) }), execute: async (_callId, args, signal) => {
+          const result = await handleUserQuestionRequest({ ...args as { questions: Parameters<typeof handleUserQuestionRequest>[0]['questions'] }, agent, signal });
+          return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result };
+        } });
+        tools.push({ name: 'skill', label: '技能', description: 'Load instructions of a real skill listed by skill_list.', parameters: Type.Object({ name: Type.String() }), execute: async (_callId, args) => {
+          const skill = skills().find(value => value.name === (args as { name: string }).name); if (!skill) throw new Error('未知技能，请先调用 skill_list');
+          return { content: [{ type: 'text', text: await readFile(skill.filePath, 'utf8') }], details: { name: skill.name, path: skill.filePath } };
+        } });
+        const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona, tools, sessionManager, skillCatalog: skills });
+        return created.session;
+      })();
+      sessions.set(id, pending);
+      pending.catch(() => { if (sessions.get(id) === pending) sessions.delete(id); });
+    }
+    return pending;
+  }
+  const runtime: AIRuntime = {
+    isConversationRunning: id => active.has(id), backgroundJobs: id => jobs.list(id),
+    skillCatalog: async () => skills().map(skill => ({ name: skill.name, description: skill.description, path: skill.filePath, source: 'application', userInvocable: true })),
+    commandCatalog: async () => [{ name: 'help', description: '查看命令' }, { name: 'skills', description: '查看技能' }, { name: 'compact', description: '压缩模型上下文' }, { name: 'automations', description: '查看自动化' }],
+    async runTurn(options) {
+      const { conversationId: id, signal, onEvent, invocationId } = options;
+      while (active.has(id)) await active.get(id)!.done;
+      const controller = new AbortController(); let release!: () => void;
+      active.set(id, { invocationId, controller, done: new Promise<void>(resolve => { release = resolve; }), prompt: options.prompt, extraInput: 0, extraOutput: 0, denied: new Set(), policyDenied: new Map() });
+      const abort = () => controller.abort(signal?.reason);
+      signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
+      let session: AgentSession | undefined;
+      let off: (() => void) | undefined;
+      const abortSession = () => { session?.abortCompaction(); void session?.abort(); };
+      controller.signal.addEventListener('abort', abortSession, { once: true });
+      try {
+        session = await ensureSession(id); controller.signal.throwIfAborted();
+        const endpoint = deps.getEndpoint(); if (!endpoint) throw new Error('模型未配置');
+        const configuration = createPiModel(endpoint, deps.settings.get().userAgent);
+        session.modelRuntime.registerProvider('todo-list', { baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey || 'local', api: configuration.model.api, models: [configuration.model], streamSimple: configuration.streamFn });
+        await session.setModel(configuration.model);
+        const command = options.prompt.trim().split(/\s/)[0];
+        if (options.intent !== 'create-task' && ['/help', '/skills', '/compact', '/automations'].includes(command)) {
+          let content: string;
+          if (command === '/compact') {
+            const hasModelHistory = session.agent.state.messages.some(message => message.role === 'assistant' && message.model !== 'app-command');
+            if (!hasModelHistory) content = 'No compactable history';
+            else { await session.compact(options.prompt.trim().slice(command.length).trim() || undefined); content = '已压缩模型上下文。'; }
+          }
+          else if (command === '/skills') content = skills().map(skill => `${skill.name} — ${skill.description}`).join('\n') || '暂无可用技能。';
+          else if (command === '/automations') content = JSON.stringify((await import('../automation/service')).getAutomationScheduler().snapshot());
+          else content = (await runtime.commandCatalog()).map(command => `/${command.name} — ${command.description}`).join('\n');
+          controller.signal.throwIfAborted();
+          recordLocalCommand(session, options.prompt, content, configuration.model.api);
+          onEvent({ type: 'assistant/chunk', data: { chunk: { type: 'text-delta', text: content } } });
+          onEvent({ type: 'step/end' });
+          return { content, tokensIn: 0, tokensOut: 0 };
+        }
+        if (options.intent !== 'create-task' && command.startsWith('/')) {
+          if (!command.startsWith('/skill:')) throw new Error(`未知系统命令：${command}`);
+          const name = command.slice('/skill:'.length);
+          if (!skills().some(skill => skill.name === name)) throw new Error('未知技能，请先调用 skill_list');
+          await session.reload();
+          controller.signal.throwIfAborted();
+        }
+        let content = '', tokensIn = 0, tokensOut = 0, failure: string | undefined;
+        off = session.subscribe(event => {
+          if (['message_update', 'tool_execution_start', 'tool_execution_end', 'turn_end'].includes(event.type)) for (const value of piEvent(event as Parameters<typeof piEvent>[0])) onEvent(value);
+          if (event.type === 'message_end' && event.message.role === 'assistant') {
+            content += event.message.content.filter(block => block.type === 'text').map(block => block.text).join('');
+            tokensIn += event.message.usage.input; tokensOut += event.message.usage.output;
+            if (event.message.stopReason === 'error') failure = event.message.errorMessage || '模型请求失败，请检查模型配置后重试。';
+          }
+        });
+        await session.prompt(options.intent === 'create-task' ? encodeTaskCreationEnvelope(options.prompt) : options.prompt);
+        controller.signal.throwIfAborted(); if (failure) throw new Error(failure);
+        const conversation = deps.conversations.get(id);
+        if (conversation && /^新对话(?:\s|$)/.test(conversation.title)) {
+          const title = options.prompt.trim().split('\n')[0]?.slice(0, 36);
+          if (title) deps.conversations.rename(id, title);
+        }
+        const extra = active.get(id)!;
+        return { content, tokensIn: tokensIn + extra.extraInput, tokensOut: tokensOut + extra.extraOutput };
+      } finally { off?.(); signal?.removeEventListener('abort', abort); controller.signal.removeEventListener('abort', abortSession); drainPendingForConversation(id); active.delete(id); release(); }
+    },
+    async cancel(id, invocationId) {
+      const running = active.get(id);
+      const stopAgent = !invocationId || running?.invocationId === invocationId;
+      if (stopAgent) { running?.controller.abort(); drainPendingForConversation(id); }
+      const stopJobs = jobs.stopConversation(id, invocationId);
+      const current = sessions.get(id); if (stopAgent && current) await (await current).abort();
+      await Promise.all([stopJobs, stopAgent ? running?.done : undefined]);
+    },
+    async steer(id, invocationId, text) { const run = active.get(id); if (run?.invocationId !== invocationId) return false; await (await ensureSession(id)).steer(text); run.prompt += `\nLatest user steering: ${text}`; return true; },
+    async loadHistory({ conversationId: id }): Promise<HistoryTurn[]> {
+      if (!deps.conversations.get(id)) throw new Error('会话不存在');
+      const current = sessions.get(id); const entries = current ? (await current).sessionManager.getEntries() : (await storage.get(id)).getEntries();
+      return foldHistory(importedEvents(entries, piHistoryEvents));
+    },
+    async disposeConversation(id) { await runtime.cancel(id); const current = sessions.get(id); if (current) (await current).dispose(); sessions.delete(id); await storage.forget(id); await jobs.removeConversation(id); presets.delete(id); },
+    async removeSession(id) { await runtime.disposeConversation(id); await storage.remove(id); return { removed: true }; },
+    permissionPresetCatalog: () => ({ defaultPreset: 'auto', options: [{ value: 'auto', name: 'Auto' }, { value: 'read-only', name: '只读' }, { value: 'workspace-write', name: '工作区读写' }, { value: 'danger-full-access', name: '完全访问' }] }),
+    currentPermissionPreset: id => currentPreset(id),
+    applyPermissionPreset(id, preset) { presets.set(id, preset); return true; },
+    pinPermissionPreset() { return true; },
+    async dispose() { await Promise.all([...sessions.keys()].map(id => runtime.disposeConversation(id))); cancelAllPending(); },
+  };
+  return runtime;
+}

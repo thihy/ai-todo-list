@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizeAssistantBlocks,
-} from '../../src/renderer/dsh/normalize-assistant-blocks';
-import type { AssistantTurnBlock } from '../../src/renderer/dsh/stream-turn';
+} from '../../src/renderer/ai/normalize-assistant-blocks';
+import type { AssistantTurnBlock } from '../../src/renderer/ai/stream-turn';
 
 const text = (s: string): AssistantTurnBlock => ({ kind: 'text', text: s });
 const reason = (s: string): AssistantTurnBlock => ({ kind: 'reasoning', text: s });

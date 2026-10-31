@@ -2,13 +2,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
-// `externalizeDepsPlugin()` externalizes every package.json dependency —
-// including the `@deepseek-ai/*` DSH tree (dsh-base pulls ~273 ESM packages).
-// They are NOT bundled into the main output; the main process loads them at
-// runtime via dynamic `import()` from node_modules. This keeps the 273-pkg
-// agent/sandbox/editor/terminal stack out of the rollup graph entirely, which
-// is the only sane way to build it (those packages are ESM RC code with deep
-// import graphs that would explode the bundler).
+// Keep SDK and native dependencies external for runtime module resolution.
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],

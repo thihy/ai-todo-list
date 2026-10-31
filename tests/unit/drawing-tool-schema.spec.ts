@@ -3,11 +3,12 @@ import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { defineTool } from '@deepseek-ai/dsh-tools';
+import { businessParameterSchema } from '../../src/main/ai/sdk-domain-tools';
+import { Value } from 'typebox/value';
 
 describe('drawing_draw tool registration', () => {
-  it('accepts the actual nested parameter schema during DSH startup', () => {
-    const filename = resolve(__dirname, '../../src/main/dsh/dsh-runtime.ts');
+  it('accepts the actual nested parameter schema during AI startup', () => {
+    const filename = resolve(__dirname, '../../src/main/ai/domain-tools.ts');
     const source = ts.createSourceFile(filename, readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true);
     let parameters: ts.Expression | undefined;
     const visit = (node: ts.Node): void => {
@@ -24,10 +25,8 @@ describe('drawing_draw tool registration', () => {
     expect(parameters).toBeDefined();
     // Read the production schema rather than maintaining a second schema in the test.
     const schema = runInNewContext(`(${parameters!.getText(source)})`);
-    expect(() => defineTool({ name: 'drawing_draw', description: 'Draw a diagram',
-      parameters: schema,
-      output: { schema: { type: 'object', additionalProperties: true, properties: {} },
-        render: () => [{ type: 'text', text: 'ok' }] },
-      execute: async () => ({}) })).not.toThrow();
+    const converted = businessParameterSchema(schema);
+    expect(Value.Check(converted, { todoId: 'fixture', nodes: [{ key: 'start', kind: 'ellipse', text: 'Start', column: 0, row: 0 }] })).toBe(true);
+    expect(Value.Check(converted, { todoId: 'fixture', nodes: 'invalid' })).toBe(false);
   });
 });

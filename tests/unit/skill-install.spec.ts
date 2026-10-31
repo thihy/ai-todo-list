@@ -12,7 +12,7 @@ beforeEach(() => {
   writeFileSync(join(source, 'references', 'guide.md'), 'local resource');
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
-describe('native DSH Skill installation', () => {
+describe('native AI Skill installation', () => {
   it('validates with native provider and preserves companion resources without overwriting', async () => {
     const installed = await installLocalSkill(source, destination);
     expect(installed.name).toBe('example-skill');

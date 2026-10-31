@@ -1,41 +1,13 @@
 // @vitest-environment happy-dom
 import React, { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type {
-  DiffBlockProps,
-  DisclosureRowProps,
-  JsonTreeProps,
-  TerminalBlockProps,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mirror the existing test's DisclosureRow mock so we test the real ToolRow
-// against a row whose header has onClick=onToggle (expandOnRowClick=true).
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
-  const Icon = () => null;
-  return {
-    IconApiOutline14: Icon, IconBrowseOutline16: Icon, IconCodeOutline16: Icon,
-    IconEditOutline16: Icon, IconSearchOutline16: Icon, IconSparkle16: Icon, IconInspectOutline12: Icon,
-    StateDot: Icon, CodeBlock: Icon, ReadBlock: Icon, SearchBlock: Icon, WebBlock: Icon,
-    diffTotals: () => ({ added: 1, removed: 0 }),
-    DiffBlock: ({ diffs }: DiffBlockProps) => <pre>{JSON.stringify(diffs)}</pre>,
-    JsonTree: ({ data }: JsonTreeProps) => <pre>{JSON.stringify(data)}</pre>,
-    TerminalBlock: ({ output, exitCode, signal }: TerminalBlockProps) => <pre>{output} exit={exitCode} {signal}</pre>,
-    DisclosureRow: ({ open, onToggle, expandable, children, title, collapsedContent }: DisclosureRowProps) => (
-      <div data-disclosure-row>
-        <div data-disclosure-header onClick={expandable ? onToggle : undefined} role={expandable ? 'button' : undefined}>
-          {title}
-          {collapsedContent}
-        </div>
-        {open && children}
-      </div>
-    ),
-  };
-});
-vi.mock('../../src/renderer/dsh/ui-tool/tool/components/AskQuestionCard', () => ({ AskQuestionCard: () => null }));
+vi.mock('../../src/renderer/ai/ui-tool/tool/components/AskQuestionCard', () => ({ AskQuestionCard: () => null }));
 
-import { ToolRow } from '../../src/renderer/dsh/ui-tool/tool/components/ToolRow';
-import { conversationT } from '../../src/renderer/dsh/conversation-locale';
+import { ToolRow } from '../../src/renderer/ai/ui-tool/tool/components/ToolRow';
+import { conversationT } from '../../src/renderer/ai/conversation-locale';
 
 let element: HTMLDivElement;
 let root: Root;

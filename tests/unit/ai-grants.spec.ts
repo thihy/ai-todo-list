@@ -1,6 +1,6 @@
 // AI 工具授权表（OPENSPEC §ai-assistant Persistent and session tool grants）。
 //
-// 覆盖 dsh-runtime.ts 导出的 session-grant Map API：
+// 覆盖 runtime.ts 导出的 session-grant Map API：
 //   - grantSessionTool(convId, toolName)  → 幂等；按 convId 隔离
 //   - revokeSessionTool(convId, toolName) → 删除条目；空 convId set 自动清掉
 //   - listSessionGranted(convId)          → 快照数组
@@ -11,7 +11,7 @@
 // 走 settings.patch → settings.get 读取 → 监听器内比对，间接由
 // tests/unit/dedupe/ai-handlers.spec.ts 覆盖到。
 //
-// Map 在 dsh-runtime 模块作用域（const sessionGrantsByConv = new Map()）；
+// Map 在 runtime 模块作用域（const sessionGrantsByConv = new Map()）；
 // 各测试间必须先 clearSessionGrants，否则跨测共享状态会污染。
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -20,7 +20,7 @@ import {
   revokeSessionTool,
   listSessionGranted,
   clearSessionGrants,
-} from '../../src/main/dsh/dsh-runtime';
+} from '../../src/main/ai/runtime';
 
 const CONV_A = 'conv-A';
 const CONV_B = 'conv-B';

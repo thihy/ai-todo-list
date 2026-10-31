@@ -198,11 +198,7 @@ export interface AIAskReq {
   /** Stable display-message group across explicit retries; not a task id. */
   retryGroupId?: string;
   prompt: string;
-  /** Required: the user-controlled conversation this turn belongs to. Main
-   *  uses it 1:1 as the DSH SessionId and the key for the per-conversation
-   *  agent handle cache. Two ai.ask calls on different conversationIds run in
-   *  parallel on independent agents; two on the same id serialize onto the
-   *  same handle. Passing an id with no DB row fails as "unknown_conversation". */
+
   conversationId: string;
   model?: AIModel;
   tools?: string[];
@@ -248,12 +244,6 @@ export interface AIModelsRes { models: AIModel[] }
 export type AIGetMemoryReq = Record<string, never>;
 export interface AIForgetMemoryReq { id: ULID }
 
-// ----- ai.conversation.* -----
-//
-// User-facing control surface over the `conversations` table (DB v3). Each
-// conversation maps 1:1 to a DSH SessionId; the JSONL event log lives in
-// <DSH_SESSIONS_ROOT>/<id>/ and is decoded on-demand by ai.conversation.history.
-
 export interface AIConversation {
   automationId?: string | null;
   id: string;
@@ -271,8 +261,7 @@ export interface AIConversation {
    *  toward the conversation "depth"). Same lazy-compute caveat as
    *  lastMessagePreview. */
   messageCount?: number;
-  /** 用户为这条会话选的权限预设。null = 从未显式选过，走 cordis.yml 的
-   *  defaultPreset。见 ConversationRepo.permissionPreset 的注释。 */
+
   permissionPreset?: string | null;
 }
 
@@ -291,40 +280,23 @@ export interface AIConversationListRes {
   remaining: number;
 }
 
-/** 一个可选的权限预设，供 AIPane 的选择器渲染。`value` 是 DSH 侧的表键
- *  （read-only / workspace-write / auto / danger-full-access，或 DSH 自己
- *  派生的 `custom`）。name / description 来自 cordis.yml 的 presets 表，
- *  没写 label 时回退到 value。 */
 export interface AIPermissionPresetOption {
   value: string;
   name: string;
   description?: string;
 }
 
-/** 读一条会话当前生效的权限预设；`conversationId` 缺省时只取选项表。
- *
- *  为什么要支持无会话：新对话（draft）在首轮提交前**根本没有 DB 行**
- *  —— `startNewDraft()` 只把 currentId 置空，行是 runSubmit 里
- *  `conversation.create()` 才建的。而用户恰恰会在还没发消息时就想先选好
- *  预设（"这次我要让它全自动跑"）。没有这条无会话分支，draft 状态下 UI
- *  连选项表都拿不到，选择器只能隐藏 —— 那就等于把这个能力藏起来了。
- *
- *  `current` 是**运行时真相**（DSH session 里折叠出的 preset），`stored`
- *  是**用户意图**（conversations.permission_preset 列）。两者在首轮
- *  ensureAgent() 之前会分叉：新对话没有 live session，current 只能报
- *  cordis.yml 的 defaultPreset，而 stored 已经是用户点过的值。UI 应当
- *  优先显示 stored，因为它代表用户最后一次明确的选择。 */
 export interface AIPermissionPresetGetReq { conversationId?: string }
 export interface AIPermissionPresetGetRes {
-  /** DSH 侧解析出的当前预设（含 'custom'）；无 live session 时为 null。 */
+
   current: string | null;
   /** 用户在 DB 里存的意图；从未选过为 null。 */
   stored: string | null;
   /** 该会话实际生效的值 —— stored ?? current ?? defaultPreset。 */
   effective: string;
-  /** cordis.yml 的 defaultPreset，UI 用它做「未选择」的兜底展示。 */
+
   defaultPreset: string;
-  /** 全部可选项（DSH 的表 + 派生出的 custom，若适用）。 */
+
   options: AIPermissionPresetOption[];
 }
 
@@ -378,7 +350,7 @@ export interface AIConversationConfirmDeleteManyReq { count: number; titles?: st
 export interface AIConversationConfirmDeleteManyRes { confirmed: boolean }
 
 export interface AIConversationHistoryReq { id: string }
-/** Mirrors DshRuntime.HistoryTurn — see src/main/dsh/dsh-runtime.ts.
+/** Mirrors AIRuntime.HistoryTurn — see src/main/ai/runtime.ts.
  *  The `intent` field on user turns is preserved through foldHistory so the
  *  renderer can render the create-task operation card for older turns too
  *  (not just the live one). Absent on non-create-task turns.
@@ -431,7 +403,7 @@ export interface SettingsSetReq {
   // Select which custom instance is active when provider==='custom'.
   customProviderId?: string | null;
   // User-Agent header sent on LLM provider requests. Empty = adapter default
-  // (deepseek-harness/…). See llm-adapter.ts — override is via a custom
+  // (Pi SDK 默认值). See llm-adapter.ts — override is via a custom
   // `fetch`, not profile headers (the adapter strips/reserves `user-agent`).
   userAgent?: string;
   // Auto-archive: archive done tasks older than N days. 0 = never.
@@ -492,6 +464,8 @@ export interface SettingsGetRes extends AISettings {
   /** AI 助手「对话列表」容量上限。0 = 不限。默认 100。
    *  See PersistedSettings#maxConversations. */
   maxConversations: number;
+  /** Effective directory shared by AI file tools and composer attachments. */
+  aiWorkspaceDir: string;
 }
 export interface SettingsChooseDataDirRes {
   /** Chosen path, or null if the user cancelled the dialog. */
@@ -640,6 +614,7 @@ export interface IpcRegistry {
   'inbox.remove': IpcChannel<InboxIdReq, IpcResult<null>>;
 
   'ai.cancel': IpcChannel<AIStreamCancelReq, IpcResult<{ ok: boolean }>>;
+  'ai.execution': IpcChannel<{ conversationId: string }, IpcResult<import('./ai-execution').AIExecutionSnapshot>>;
   'ai.ask': IpcChannel<AIAskReq, IpcResult<AIAskRes>>;
   'ai.steer': IpcChannel<{ conversationId: string; invocationId: string; prompt: string }, IpcResult<{ accepted: boolean }>>;
   'ai.health': IpcChannel<undefined, IpcResult<AIHealthRes>>;
@@ -675,9 +650,6 @@ export interface IpcRegistry {
   'ai.conversation.confirmDeleteMany': IpcChannel<AIConversationConfirmDeleteManyReq, IpcResult<AIConversationConfirmDeleteManyRes>>;
   'ai.conversation.history': IpcChannel<AIConversationHistoryReq, IpcResult<AIConversationHistoryRes>>;
 
-  // ----- 权限预设（OPENSPEC §ai-assistant 自动预设委托 shell 审批） -----
-  // 会话级的沙箱模式 + 审批策略。选择先落 conversations 行（用户意图），
-  // 有 live session 时同步推给 DSH（运行时真相）。见 schema.ts v20 注释。
   'ai.permissionPreset.get': IpcChannel<AIPermissionPresetGetReq, IpcResult<AIPermissionPresetGetRes>>;
   'ai.permissionPreset.set': IpcChannel<AIPermissionPresetSetReq, IpcResult<AIPermissionPresetSetRes>>;
   'ai.permissionPreset.confirm': IpcChannel<AIPermissionPresetConfirmReq, IpcResult<AIPermissionPresetConfirmRes>>;
@@ -685,12 +657,6 @@ export interface IpcRegistry {
   'permission.prompt': IpcChannel<PermissionPromptReq, IpcResult<void>>;
   'permission.respond': IpcChannel<{ response: PermissionResponse }, IpcResult<void>>;
 
-  // L4-G: human-in-the-loop answer channels (DSH user-questions +
-  // user-approval waterfalls). Push directions (main → renderer) live
-  // on the events bus (`ai:user-question-request`, `ai:user-approval-request`)
-  // — see AppEventMap. These two are the pull directions: renderer
-  // hands the user's structured answer back, the runtime listener
-  // resolves the pending waterfall promise on receipt.
   'ai.userQuestion.answer': IpcChannel<UserQuestionAnswer, IpcResult<{ ok: true }>>;
   'ai.userApproval.answer': IpcChannel<UserApprovalAnswer, IpcResult<{ ok: true }>>;
   // OPENSPEC §ai-assistant Persistent and session tool grants. Grant
@@ -772,13 +738,6 @@ export interface IpcRegistry {
   // of 文件/编辑/视图/窗口/帮助.
   'app.popupMenuCategory': IpcChannel<{ category: string }, IpcResult<void>>;
 
-  // Native file picker. The renderer asks the main process to show
-  // dialog.showOpenDialog; on confirm, main copies the chosen file into the
-  // AI composer inbox (<rootDir>/.todo-list/dsh_workspace/inbox/) and
-  // returns its absolute path + metadata. The renderer only ever sees
-  // metadata — the file stays on disk and the AI uses DSH `read` /
-  // `read_image` to stream it. Returns ok=true with canceled=true when
-  // the user dismisses the dialog.
   'app.screenshot': IpcChannel<{ conversationId: string | null }, IpcResponse<'app.pickFile'>>;
   'screenshot.state': IpcChannel<undefined, IpcResult<ScreenshotState>>;
   'screenshot.finish': IpcChannel<{ rect?: CaptureRect }, IpcResult<void>>;
@@ -867,16 +826,6 @@ export interface IpcRegistry {
   // the same `dim` value.
   'app.setTitleBarOverlay': IpcChannel<{ dim: boolean }, IpcResult<void>>;
 
-  /** STARTUP-AI-ASYNC-002 — renderer signals that the React App has
-   *  completed its first paint. Main uses this as the trigger to start
-   *  the heavy DSH warm-up; previously the boot body kicked off
-   *  immediately after `markCoreReady()`, which kept the splash
-   *  visible for the entire 22 s cold-boot window and could starve
-   *  Electron's main-process event loop on Windows.
-   *
-   *  The signal carries no payload — a no-arg ack is enough. The
-   *  handler is idempotent: the first call schedules `bootAiAndDispatch`,
-   *  subsequent calls are silent no-ops. */
   'app.renderer.ready': IpcChannel<undefined, IpcResult<{ accepted: boolean }>>;
 
   // Snapshot query — returns the current startup state. Renderer calls this
@@ -947,14 +896,7 @@ export interface IpcRegistry {
       checkedAt: number;
     }>
   >;
-  /** REL-01 MVP-1 — create a hot-backup snapshot of the SQLite DB +
-   *  the durable file projections (todos/ + drawings/ + attachments/).
-   *  `destDir` is an absolute path to a directory the user picked via
-   *  a native folder picker; main writes the snapshot into a uniquely
-   *  named subfolder under it. DSH session logs are intentionally
-   *  excluded (regenerable + large + contain user prompts). Returns
-   *  the backup path and a redacted manifest. Restore + delete are
-   *  not in MVP-1 — the manifest is forward-compatible with both. */
+
   'app.backup.create': IpcChannel<
     { destDir: string },
     IpcResult<BackupCreateRes>
@@ -1005,7 +947,7 @@ export interface BackupManifest {
     todos: boolean;
     drawings: boolean;
     attachments: boolean;
-    dshSessions: false;
+    aiSessions: false;
   };
   /** Total bytes written per section. Sum = total backup size. */
   sizes: {
@@ -1072,7 +1014,7 @@ export interface DiagnosticsBundle {
     todosBytes: number | null;
     drawingsBytes: number | null;
     attachmentsBytes: number | null;
-    dshSessionsBytes: number | null;
+    aiSessionsBytes: number | null;
   };
   sdkBridgeEnabled: boolean;
   recentLogs: string[];

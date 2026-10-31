@@ -195,12 +195,6 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
   // an in-flight edit; patched on blur so typing isn't a request storm.
   const [userAgent, setUserAgent] = useState(data.userAgent);
 
-  // UX-01 — when the AI component is in 'failed' state, a successful
-  // settings save should automatically schedule a retry so the user
-  // doesn't have to bounce back to the AI pane to click "重试". This
-  // hook is local to ModelPane because model-related fields are the
-  // ones that unblock a previously-failed DSH boot (provider / apiKey /
-  // model / custom providers).
   const { state: aiStartup, retry: retryAi } = useStartupAiState();
 
   useEffect(() => {
@@ -272,7 +266,7 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
   };
 
   // User-Agent 在 blur 时 patch。空字符串回退到适配器默认
-  // (deepseek-harness/…);非空才覆盖。失败 toast,草稿保留。
+  // (Pi SDK 默认值);非空才覆盖。失败 toast,草稿保留。
   const onUserAgentBlur = async (): Promise<void> => {
     const next = userAgent.trim();
     if (next === data.userAgent) return;
@@ -388,7 +382,7 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
 
       <Field
         label="User-Agent"
-        hint="发送给 LLM 提供商的 User-Agent 请求头。默认 TodoList；留空回退到适配器内置值 (deepseek-harness/…)。"
+        hint="发送给 LLM 提供商的 User-Agent 请求头。默认 TodoList；留空回退到适配器内置值 (Pi SDK 默认值)。"
       >
         <input
           type="text"
@@ -414,10 +408,6 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
   const custom = data.customProviders;
   const activeId = data.customProviderId ?? custom[0]?.id ?? null;
 
-  // UX-01 — same auto-retry logic as ModelPane: any successful save here
-  // that touches provider / apiKey / baseUrl / model will re-trigger DSH
-  // boot if the previous attempt failed. We gate on `ai.status === 'failed'`
-  // to avoid pointless IPC round-trips on every save when ai is healthy.
   const { state: aiStartup, retry: retryAi } = useStartupAiState();
   const maybeAutoRetryAi = useCallback((): void => {
     if (aiStartup.status !== 'failed') return;
@@ -843,11 +833,7 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
           </button>
         </div>
       </Field>
-      {/* REL-01 MVP-1 — backup action. The hint surfaces the DSH
-          session exclusion so users don't expect AI conversation
-          logs in the snapshot. Restore + delete are scoped for the
-          next iteration; for now the user must keep the dest folder
-          themselves. */}
+
       <Field
         label="数据备份"
         hint="立即创建一份 SQLite + 任务 / 绘图 / 附件的快照到一个新文件夹。不包含 AI 会话日志（可在下次使用时重新生成）。恢复与删除将在下一版本提供。"

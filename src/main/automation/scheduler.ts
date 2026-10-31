@@ -75,7 +75,7 @@ export class AutomationScheduler {
     const temporary = `${this.path}.tmp`;
     writeFileSync(temporary, JSON.stringify(this.state, null, 2), 'utf8');
     renameSync(temporary, this.path);
-    // Notify only committed state. UI and DSH tools share this mutation boundary.
+
     try { this.onChanged(); } catch (error) { this.onError(error); }
   }
 

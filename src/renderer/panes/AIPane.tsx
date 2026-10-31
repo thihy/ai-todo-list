@@ -1,46 +1,3 @@
-// AI pane — chat-style conversation with rich rendering.
-//
-// Layout (flex column, .aipane is the flex container):
-//
-//   ┌────────────────────────────────────────────────────────────────────┐
-//   │ flex: 0 0 auto — Region 1: TITLE (pinned at top)                   │
-//   │   [✦ AI 助手]   current conv title   [＋ new] [🗂 history] [▮▮▮]    │
-//   ├────────────────────────────────────────────────────────────────────┤
-//   │ flex: 0 0 auto — Region 1b: SCROLL-TRACKED CURRENT QUESTION        │
-//   │   (sibling of .aipane__title, NOT nested in it; flex-isolated so   │
-//   │    the banner never overlaps with the body content below)           │
-//   ├────────────────────────────────────────────────────────────────────┤
-//   │ flex: 1 1 0 — Region 2: BODY (scrollable, takes leftover space)    │
-//   │   [message turn 1]                                                 │
-//   │   [message turn 2]                                                 │
-//   │   ...                                                              │
-//   ├────────────────────────────────────────────────────────────────────┤
-//   │ flex: 0 0 auto — Region 3a: HITL (conditional; sits above composer) │
-//   │   [PendingQuestionCard | PendingApprovalCard when active]           │
-//   ├────────────────────────────────────────────────────────────────────┤
-//   │ flex: 0 0 auto — Region 3: COMPOSER (pinned at bottom)             │
-//   │   [textarea, autosize]                          [Send/Stop]        │
-//   └────────────────────────────────────────────────────────────────────┘
-//
-// Five-region contract:
-//   - .aipane is `display: flex; flex-direction: column; height: 100%`
-//   - .aipane__title, .aipane__currentq-overlay, .aipane__composer are
-//     `flex: 0 0 auto` — each pinned in its own box, no overlap with
-//     neighbours because every box consumes its own vertical space.
-//   - .aipane__body is `flex: 1 1 0; min-height: 0; overflow: auto` —
-//     absorbs leftover vertical space and scrolls.
-//   - HITL cards slot between body and composer with their own
-//     `flex: 0 0 auto` so they push the body up when shown.
-//
-// Streaming + HITL:
-//   - ai:stream (via useAiStream): token / reasoning / toolCall / done / error
-//   - ai:user-question-request / ai:user-approval-request: modal cards that
-//     post back to ai.userQuestion.answer / ai.userApproval.answer with the
-//     server-minted reqId correlation.
-//
-// Component-level reuse: assistant prose renders through DSH AssistantMarkdown
-// (GFM + KaTeX + Shiki); HITL and composer adapters use DSH primitives.
-
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAiStream, useAppEvent, useProviderStatus, useSettings, useStartupAiState } from '../hooks/useTodoListApi';
 import { useChatAutoFollow } from '../hooks/useChatAutoFollow';
@@ -52,7 +9,7 @@ import {
   IconWarningOutline16,
   IconChevronDownOutline14,
   Button,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+} from '../components/ai-ui';
 import { IconHistory, IconCollapseBar } from '../components/icons';
 import { AssistantCapabilities } from '../components/AssistantCapabilities';
 import type {
@@ -62,16 +19,16 @@ import type {
 import { PROVIDER_LABELS } from '../../shared/ai-types';
 import { AI_SUBMIT_EVENT, type ExternalAiSubmitDetail } from '../components/Composer';
 import { recoverToolResultValue, parseToolArgs } from '../tool-presentation';
-import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client';
-import { AIComposer, type AIComposerAttachment } from '../dsh/AIComposer';
-import { AttachmentPreview } from '../dsh/AttachmentPreview';
+import type { ComposerBlock } from '../components/ai-ui/contracts';
+import { AIComposer, type AIComposerAttachment } from '../ai/AIComposer';
+import { AttachmentPreview } from '../ai/AttachmentPreview';
 import { blobToDataUrl } from '../utils/blob-to-data-url';
-import { PendingQuestionCard } from '../dsh/PendingQuestionCard';
-import { PendingApprovalCard } from '../dsh/PendingApprovalCard';
-import { AssistantTurnContent } from '../dsh/AssistantTurnContent';
+import { PendingQuestionCard } from '../ai/PendingQuestionCard';
+import { PendingApprovalCard } from '../ai/PendingApprovalCard';
+import { AssistantTurnContent } from '../ai/AssistantTurnContent';
 import { AiCreateTaskMessage } from '../components/AiCreateTaskMessage';
-import { projectStreamTurn, type AssistantTurnBlock } from '../dsh/stream-turn';
-import { normalizeAssistantBlocks } from '../dsh/normalize-assistant-blocks';
+import { projectStreamTurn, type AssistantTurnBlock } from '../ai/stream-turn';
+import { normalizeAssistantBlocks } from '../ai/normalize-assistant-blocks';
 import { decodeUserMessage } from '../../shared/task-creation';
 
 type AttachedFile = AIComposerAttachment;
@@ -84,16 +41,6 @@ interface QueuedMessage {
 }
 type AiSubmission = Omit<ExternalAiSubmitDetail, 'intent'> & { intent?: 'chat' | 'create-task' };
 
-/** One ordered row inside a turn's body. Mirrors DeepSeek's `AssistantBlock`
- *  union (see packages/client/ui-conversation in deepseek-harness) with our
- *  own narrowing for the tool-call block: DSH aggregates a call's args +
- *  result into a single `toolCall` event, so we don't need the
- *  running/settled distinction the upstream `RunningToolCall | ToolResultNode`
- *  carries. The chat-flow renders the three kinds as sibling rows so the
- *  temporal order of reasoning ↔ tool-call ↔ text is preserved end-to-end.
- *  `callId` is a React-stable id; on the renderer-side AIToolCallEvent we
- *  synthesise one from event order because the upstream callId lives in the
- *  DSH session stream (not in our event surface). */
 type TurnBlock = AssistantTurnBlock;
 
 interface TurnMetrics {
@@ -151,7 +98,7 @@ interface ConversationRow {
   messageCount?: number;
 }
 
-/** Shape returned by ai.conversation.history — mirrors DshRuntime.HistoryTurn. */
+/** Shape returned by ai.conversation.history — mirrors AIRuntime.HistoryTurn. */
 interface HistoryTurnLike {
   type: 'user' | 'assistant' | 'tool';
   text?: string;
@@ -173,25 +120,6 @@ interface HistoryTurnLike {
   argsKnown?: boolean;
 }
 
-/** 附件块 header —— 告诉 AI 怎么把这个文件读进来。
- *
- *  必须写死读法，因为模型默认会调 `read`，而 DSH 的 `read` 碰到二进制直接
- *  抛 `binary file`，TurnFailureGuard 随即把整轮停掉 —— 实测用户说「看看这
- *  张图」时就是这么炸的：附件好好落在磁盘上，整轮仍然失败。
- *
- *  图片无条件点名 `read_image`：resources/dsh/cordis.yml 现在挂了
- *  dsh-attachment-local，`ctx.attachments` 就位，dsh-tool-fs 的
- *  `ctx.inject(['attachments'])` 会把 `read_image` 注册进模型工具集，
- *  图片以真正的 image content block 进入下一次请求 —— 原生视觉理解。
- *
- *  这里**不**再提示 pwsh 兜底。那条退路是有代价的：模型在 Windows 上会用
- *  `Windows.Media.Ocr` 把图里的文字抠成文本，等于丢掉布局 / 图表 / 颜色 /
- *  空间关系，还多烧两轮工具调用，用户看到的就是「AI 只会 OCR」。原生通路既然
- *  已经通了，就不该再给绕路的选项。
- *
- *  模型是纯文本时 `read_image` 会 fail-closed 拒绝，这是正确行为：让 AI 如实
- *  告诉用户去设置里换成视觉模型，好过把图片发给纯文本模型换一个 400。
- */
 export function attachmentHeader(a: AttachedFile): string {
   return `[attached: ${a.name} (${a.mime}, ${a.size} 字节) — 别用 read 读它，二进制会报错并中断本轮；图片一律用 read_image 直接看图，不要用 OCR 或 pwsh/bash 解析]`;
 }
@@ -250,9 +178,6 @@ export function pastedFileName(file: File, seq: number): string {
   return `pasted-${seq}.${extensionForMime(file.type)}`;
 }
 
-/** mime → 展示用扩展名。覆盖剪贴板截图实际会出现的几种，其余回退到
- *  subtype 的字母数字部分（`image/svg+xml` → `svg`；DSH 的 `read_image`
- *  按 mime 判定类型、不依赖扩展名，所以回退值只要是合法字符即可）。 */
 function extensionForMime(mime: string): string {
   const subtype = mime.replace(/^image\//, '').split(';')[0]!.trim();
   switch (subtype) {
@@ -266,7 +191,6 @@ function extensionForMime(mime: string): string {
       return subtype.replace(/[^a-z0-9]/gi, '') || 'png';
   }
 }
-
 
 /** Active HITL request — at most one of each kind visible at a time. */
 interface ActiveQuestion {
@@ -325,12 +249,37 @@ export const AIPane: React.FC<{
   const streamingConvId = activeStream?.conversationId ?? null;
   const streamingTurnId = activeStream?.invocationId ?? null;
 
-  // L3-D: when DSH's session-title service fires `session/title` (and the
-  // runtime listener bridges it back to the conversations table), main
-  // pushes `app:data-changed { scope: 'conversations' }`. Bumping this
-  // version makes us re-list so the new title appears in the header +
-  // sidebar immediately.
   const convVersion = useDataVersion(['conversations']);
+  const [backendExecution, setBackendExecution] = useState<{ conversationId: string; snapshot: import('../../shared/ai-execution').AIExecutionSnapshot } | null>(null);
+  const [stoppingConversation, setStoppingConversation] = useState<string | null>(null);
+  useEffect(() => {
+    if (!currentId || !window.todoList.ai.execution) return;
+    let alive = true;
+    let revision = -1;
+    let sequence = 0;
+    let appliedSequence = 0;
+    let wasActive = false;
+    const refreshExecution = async () => {
+      const requestSequence = ++sequence;
+      try {
+        const result = await window.todoList.ai.execution(currentId);
+        if (!alive || !result.ok || result.data.revision < revision || requestSequence < appliedSequence) return;
+        appliedSequence = requestSequence;
+        revision = result.data.revision;
+        const active = result.data.invocations.length > 0 || result.data.agentRunning || result.data.jobs?.some(job => ['running', 'stopping'].includes(job.status));
+        if (wasActive && !active) setHistoryLoaded(previous => { const next = new Set(previous); next.delete(currentId); return next; });
+        wasActive = !!active;
+        setBackendExecution({ conversationId: currentId, snapshot: result.data });
+      } catch { /* Keep the last known running state on transient IPC errors. */ }
+    };
+    void refreshExecution();
+    const timer = window.setInterval(() => void refreshExecution(), 1000);
+    window.addEventListener('focus', refreshExecution);
+    return () => { alive = false; window.clearInterval(timer); window.removeEventListener('focus', refreshExecution); };
+  }, [currentId, convVersion]);
+  const backendInvocations = backendExecution?.conversationId === currentId ? backendExecution.snapshot.invocations : [];
+  const backendJobs = backendExecution?.conversationId === currentId ? backendExecution.snapshot.jobs?.filter(job => ['running', 'stopping'].includes(job.status)) ?? [] : [];
+  const backendBusy = backendInvocations.length > 0 || backendJobs.length > 0 || (backendExecution?.conversationId === currentId && backendExecution.snapshot.agentRunning === true);
 
   // L5: history is collapsed behind ONE icon (🗂). That single button opens
   // a dropdown that holds: a search/filter box, the full conversation list,
@@ -351,14 +300,11 @@ export const AIPane: React.FC<{
   const [historyLoaded, setHistoryLoaded] = useState<Set<string>>(new Set());
   const [bootError, setBootError] = useState<string | null>(null);
   const [input, setInput] = useState('');
-  // Preserve slash-prefixed input for native DSH command dispatch.
+
   const onInputChange = useCallback((value: string) => {
     setInput(value);
   }, []);
-  // 权限预设选择器。`effective` 是 UI 显示的当前值（用户意图优先，回退到
-  // DSH 运行时真相）；`options` 来自 DSH 的 preset 表；两者都为 null/[] 时
-  // 隐藏整个控件（DSH 未 boot / 插件没挂载 —— 显示一个点了没反应的按钮
-  // 比不显示更糟）。
+
   const [showPresets, setShowPresets] = useState(false);
   const [presetState, setPresetState] = useState<{
     effective: string;
@@ -405,10 +351,6 @@ export const AIPane: React.FC<{
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchDeleting, setBatchDeleting] = useState(false);
 
-  // HITL state — the latest unanswered request of each kind. We keep only
-  // the most recent because answering replaces the on-screen card; older
-  // pending requests are surfaced via timeout by main (the runtime's
-  // answerer marks them stale and DSH falls back to a default).
   const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(null);
   const [activeApproval, setActiveApproval] = useState<ActiveApproval | null>(null);
   // Per-question selection state for multi-select chips (id -> selected labels)
@@ -471,23 +413,6 @@ export const AIPane: React.FC<{
   // body.
   const [attachments, setAttachments] = useState<AttachedFile[]>([]);
 
-  // Initial load: fetch the conversation list. If non-empty, pick the most
-  // recent as current. If empty, leave currentId=null and show the empty
-  // state — the user starts typing, and submit() allocates the first
-  // conversation when they press Enter.
-  //
-  // STARTUP-AI-ASYNC-002 — gate on `aiStartup.status === 'ready'`.
-  // The conversation list is a pure SQLite metadata scan and COULD
-  // run before DSH boots, but doing so would (a) misleadingly render
-  // existing conversations while the AI panel still shows "正在启动
-  // AI 助手…", and (b) require an additional dependency on
-  // `aiStartup.status` in every place that touches `conversations`.
-  // We instead align both effects on the same ready gate so the
-  // panel transitions atomically from loading → populated. The
-  // effect re-runs automatically when `aiStartup.status` flips to
-  // 'ready' (it's a dependency), so we don't need a separate
-  // post-load mechanism. Retry correctly re-triggers this effect
-  // because `aiStartup.status` goes `failed → loading → ready`.
   useEffect(() => {
     if (aiStartup.status !== 'ready') return;
     let alive = true;
@@ -526,12 +451,6 @@ export const AIPane: React.FC<{
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [showHistory, showPresets]);
 
-  // 拉取当前会话的权限预设 + 选项表。切换会话要重拉（预设是会话级的）；
-  // DSH 未就绪时不发 IPC（ai.permissionPreset.get 会回 ai_not_ready），
-  // 等 aiStartup 变 ready 再拉。
-  //
-  // 无 currentId（draft）也要拉：此时只回选项表 + defaultPreset，让选择器
-  // 在用户发出第一条消息之前就能用。见 AIPermissionPresetGetReq 注释。
   useEffect(() => {
     if (aiStartup.status !== 'ready') {
       setPresetState(null);
@@ -554,7 +473,7 @@ export const AIPane: React.FC<{
         setPresetState(null);
         return;
       }
-      // options 为空 = DSH 侧插件没挂载 → 隐藏控件。
+
       if (res.data.options.length === 0) {
         setPresetState(null);
         return;
@@ -619,16 +538,6 @@ export const AIPane: React.FC<{
     setHistoryLoaded(previous => { if (!previous.has(currentId)) return previous; const next = new Set(previous); next.delete(currentId); return next; });
   }, [convVersion, currentId]);
 
-  // When currentId changes, lazy-load history (only once per conversation).
-  // STARTUP-AI-ASYNC-002 — gate on `aiStartup.status === 'ready'`.
-  // `ai.conversation.history` is the runtime-dependent call that
-  // returns `ai_not_ready` while DSH is loading (see ai-handlers).
-  // We early-return here so the effect doesn't even fire the IPC —
-  // cheaper than the round-trip and keeps the `historyLoaded` set
-  // clean (a pre-ready call returning ai_not_ready would NOT add
-  // currentId to historyLoaded, so the post-ready re-run still
-  // works). The dependency array includes `aiStartup.status` so
-  // the ready flip automatically triggers the load.
   useEffect(() => {
     if (aiStartup.status !== 'ready') return;
     if (!currentId) return;
@@ -646,9 +555,6 @@ export const AIPane: React.FC<{
     return () => { alive = false; };
   }, [currentId, historyLoaded, aiStartup.status]);
 
-  // Re-derive the streaming turn through one pure adapter. Keeping the DSH
-  // event projection outside this component makes live/history parity and
-  // long-stream behavior independently testable.
   useEffect(() => {
     if (!streamingTurnId || !streamingConvId) return;
     const projection = projectStreamTurn(events, streamingTurnId);
@@ -730,7 +636,7 @@ export const AIPane: React.FC<{
   useAppEvent('ai:user-approval-timeout', ({ reqId }) => {
     setActiveApproval((request) => request?.reqId === reqId ? null : request);
   });
-  // Cancel bridges from main (see src/main/dsh/dsh-runtime.ts
+  // Cancel bridges from main (see src/main/ai/runtime.ts
   // drainPendingForConversation + approval listener settle('cancelled')).
   // Fired when a pending approval / question is abandoned via:
   //   - the 90 s INTERACTION_TIMEOUT_MS timer (then settle('unavailable')
@@ -809,7 +715,7 @@ export const AIPane: React.FC<{
 
   // 通知页面其它组件（中央 Composer）当前活跃的 convId。
   // Composer 读这个事件来决定 importBlob 该用哪个 convId 写入
-  // dsh_workspace/inbox/。集中在一处 effect 而不是散在每个
+  // ai-workspace/inbox/。集中在一处 effect 而不是散在每个
   // setCurrentId 调用点，避免遗漏。
   useEffect(() => {
     window.dispatchEvent(
@@ -850,7 +756,7 @@ export const AIPane: React.FC<{
     () => currentId ? turnsByConv[currentId] ?? [] : [],
     [currentId, turnsByConv],
   );
-  const busy = streamingTurnId !== null;
+  const busy = streamingTurnId !== null || backendBusy || stoppingConversation !== null;
   const awaitingAnswer = activeQuestion?.convId === currentId;
   const awaitingApproval = activeApproval?.convId === currentId;
   const providerStatus = useProviderStatus();
@@ -878,27 +784,9 @@ export const AIPane: React.FC<{
     }
   }, [aiRetryBusy, retryAi]);
   const showAiRetryBanner = aiStartup.status === 'failed';
-  // Use the official composer blocking vocabulary at the host boundary.
-  //
-  // STARTUP-AI-ASYNC-002 — DSH loading wins over every other composer
-  // block. The brief's required priority chain is:
-  //
-  //   DSH pending/loading → DSH failed → HITL question/approval →
-  //   provider not configured → normal
-  //
-  // NOTE: a streaming turn (`busy`) does NOT block the composer — the user
-  // can queue a follow-up or steer the active task while the AI answers.
-  //
-  // We model that as a single nested ternary. `aiStartup.status` is
-  // 'pending' until the renderer's first `app.renderer.ready`
-  // handshake reaches main AND main schedules `bootAiAndDispatch`;
-  // it's 'loading' from then until DSH reaches a terminal state.
-  // Both states must fully block submit + new + history. 'failed'
-  // shows the retry banner (handled separately, NOT here — the
-  // composer must remain interactive so the user can still type /
-  // copy messages during the failure window).
-  const dshNotReady = aiStartup.status === 'pending' || aiStartup.status === 'loading';
-  const composerBlock: ComposerBlock | undefined = dshNotReady
+
+  const aiNotReady = aiStartup.status === 'pending' || aiStartup.status === 'loading';
+  const composerBlock: ComposerBlock | undefined = aiNotReady
     ? { reason: '正在启动 AI 助手，任务列表和详情仍可正常使用…' }
     : awaitingAnswer
       ? { reason: questionSubmitting ? '正在提交答案…' : '请先回答上方的问题…' }
@@ -972,12 +860,6 @@ export const AIPane: React.FC<{
     }
   };
 
-  // "新建对话" no longer pre-creates a conversation with a placeholder
-  // title ("新对话 {time}"). Instead it drops into a centered draft state
-  // (currentId = null) whose body shows a ChatGPT-style input box; the
-  // conversation is allocated only on submit (runSubmit), at which point
-  // DSH's session-title service generates the real title — so no
-  // placeholder row ever enters the history list.
   const startNewDraft = useCallback((): void => {
     setCurrentId(null);
     setInput('');
@@ -988,13 +870,6 @@ export const AIPane: React.FC<{
     setDraftPreset(null);
   }, []);
 
-  // Open the native file picker (main copies the file into
-  // <rootDir>/.todo-list/dsh_workspace/inbox/ and returns just the
-  // absolute path + metadata) and append the result to the chip row above
-  // the textarea. Multi-pick is disabled — adding one file at a time keeps
-  // the prompt length predictable; the user can keep clicking + to add
-  // more. The file body is never loaded into renderer memory; the AI
-  // streams it later via DSH `read` / `read_image`.
   const pickAttachment = async (): Promise<void> => {
     const r = await window.todoList.app.pickFile();
     if (!r.ok) {
@@ -1034,14 +909,6 @@ export const AIPane: React.FC<{
     inflightPastesRef.current.add(task);
   };
 
-  // 粘贴图片走和 `pickFile` 完全相同的落盘通道：字节流先写进
-  // <rootDir>/.todo-list/dsh_workspace/inbox/，chip 只留绝对路径 + 元数据，
-  // prompt 里不 inline dataUrl，AI 之后自己用 DSH `read_image` 读。
-  //
-  // 落盘是异步的（blob → dataUrl → IPC → writeFile，几十到几百 ms）。用户
-  // 「粘完立刻回车」时 `attachments` 还没被 setState 刷出来，直接读 state
-  // 会静默丢图，所以把 in-flight promise 挂 ref，由 runSubmit 开头
-  // await 一次（settlePendingPastes）。
   const inflightPastesRef = useRef<Set<Promise<AttachedFile | null>>>(new Set());
   const pasteSeqRef = useRef(0);
 
@@ -1264,26 +1131,20 @@ export const AIPane: React.FC<{
     }
   };
 
-  // L3-B (extended): stop the in-flight turn. We must settle the OLD
-  // turn synchronously here — the projection useEffect that updates
-  // blocks (lines 388-428) gates on `streamingTurnId` and bails once
-  // we clear it. Without the synchronous mutate below, the OLD
-  // turn's blocks freeze at whatever state they were in at Stop, and
-  // any tool/result event that arrives AFTER Stop but BEFORE the
-  // agent finishes shutting down (DSH's dispatch() promise doesn't
-  // observe abort — see node_modules @deepseek-ai/dsh-agent-loop
-  // runGroup:592) is dropped on the floor, leaving the tool block
-  // permanently `running`. We also clear HITL mirrors locally as a
-  // belt-and-braces guard before the cancel IPC round-trip; main
-  // pushes `ai:user-*-cancelled` once its listeners settle, but
-  // those events may race the Stop click and we want the composer
-  // gate (which checks activeApproval / activeQuestion) to release
-  // synchronously.
   const stop = async (): Promise<void> => {
-    const conv = streamingConvId;
-    const turnId = streamingTurnId;
-    if (!conv) return;
+    const conv = backendBusy ? currentId : streamingConvId;
+    const turnId = conv === streamingConvId ? streamingTurnId : backendInvocations[0]?.invocationId;
+    if (!conv || stoppingConversation === conv) return;
     setQueuePaused((previous) => ({ ...previous, [conv]: true }));
+    setStoppingConversation(conv);
+    try {
+      const cancelled = await window.todoList.ai.cancel(conv, turnId ?? undefined);
+      if (!cancelled.ok) { setQueueNotice(`停止失败：${cancelled.message}`); return; }
+    } catch (error) {
+      setQueueNotice(`停止失败：${String(error)}`); return;
+    } finally { setStoppingConversation(null); }
+    // Only acknowledge cancellation after main has awaited the real turn.
+    setBackendExecution(previous => previous?.conversationId === conv ? null : previous);
     dispatchLockRef.current = null;
     activeStreamRef.current = null;
 
@@ -1328,7 +1189,6 @@ export const AIPane: React.FC<{
     setActiveQuestion((request) => request?.convId === conv ? null : request);
 
     // 4) Tell main to actually stop the agent.
-    await window.todoList.ai.cancel(conv, turnId ?? undefined);
     void refreshList();
   };
 
@@ -1399,17 +1259,10 @@ export const AIPane: React.FC<{
       prompt = retryTurn.user;
       attached = retryTurn.attached ?? [];
     } else if (override) {
-      // Composer→AIPane path. The user typed into the modal; we route
-      // their text + attached images here without going through the
-      // inline textarea. The image markdown is built inline so a
-      // multimodal model can see them — DSH's LLM adapter passes image
-      // URLs through to the underlying vision-capable provider.
+
       prompt = override.prompt.trim();
       if (!prompt && override.images.length === 0) return;
-      // Composer → AIPane 图片：Composer 已经在粘贴时把字节流落盘到
-      // dsh_workspace/inbox/（带 convId 前缀），这里只持有元数据 +
-      // inbox 绝对路径。不再 inline dataUrl 进 prompt —— AI 用 DSH
-      // `read_image` 读磁盘上的 png/jpeg。
+
       attached = override.images.map((img) => ({
         path: img.path,
         name: img.name,
@@ -1431,10 +1284,6 @@ export const AIPane: React.FC<{
       if (!prompt && attached.length === 0) return;
     }
 
-    // User intent drives how main wraps the wire prompt: `create-task`
-    // becomes a tiny JSON envelope (the ten fixed rules live in the DSH
-    // system prompt), plain chat goes through verbatim. The renderer
-    // stays out of envelope construction — see `src/shared/task-creation.ts`.
     const userIntent: 'chat' | 'create-task' | undefined = retryTurn?.userIntent ?? override?.intent;
 
     let convId = targetId ?? currentId;
@@ -1488,8 +1337,7 @@ export const AIPane: React.FC<{
             paths: draftPaths,
           });
         } catch (err) {
-          // Best-effort: 索引跟不上不影响 prompt 投递 —— DSH 仍能
-          // 从磁盘读这些孤儿文件，只是删除对话时不会自动清。
+
           console.warn('[runSubmit] relinkDraft failed:', err);
         }
       }
@@ -1497,9 +1345,7 @@ export const AIPane: React.FC<{
 
     let finalWire = prompt;
     if (attached.length > 0) {
-      // 每个附件塞一个 header + 绝对路径块。prompt 体积不会随附件 size
-      // 增长；DSH 的 path-guard 确保路径必须在 dsh_workspace/ 下。header 里
-      // 点名读工具的原因见 attachmentHeader 的说明。
+
       const blocks = attached.map((a) => `${attachmentHeader(a)}\n${a.path}`);
       finalWire = `${prompt}\n\n---\n\n${blocks.join('\n\n---\n\n')}`;
     }
@@ -1719,15 +1565,6 @@ export const AIPane: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, turnsByConv, streamingConvId, streamingTurnId, activeQuestion, activeApproval]);
 
-  // App queues AI-create requests while opening/lazy-loading this panel, so
-  // submissions are not lost when the panel was collapsed at send time.
-  // App queues AI-create requests while opening/lazy-loading this panel, so
-  // submissions are not lost when the panel was collapsed at send time.
-  //
-  // STARTUP-AI-ASYNC-002 — during the DSH cold-boot window we
-  // additionally queue external submits in a local state slot so
-  // they're not silently consumed. See `pendingExternalSubmit`
-  // below.
   const [pendingExternalSubmit, setPendingExternalSubmit] =
     useState<ExternalAiSubmitDetail | null>(null);
   useEffect(() => {
@@ -1744,7 +1581,7 @@ export const AIPane: React.FC<{
       activeQuestion?.convId === currentId ||
       activeApproval?.convId === currentId
     ) return;
-    if (dshNotReady) {
+    if (aiNotReady) {
       setPendingExternalSubmit(externalSubmit);
       onExternalSubmitConsumed?.();
       return;
@@ -1752,13 +1589,9 @@ export const AIPane: React.FC<{
     onExternalSubmitConsumed?.();
     void submitMessage('queue', externalSubmit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalSubmit, streamingTurnId, activeQuestion, activeApproval, currentId, dshNotReady, aiStartup.status, pendingExternalSubmit]);
+  }, [externalSubmit, streamingTurnId, activeQuestion, activeApproval, currentId, aiNotReady, aiStartup.status, pendingExternalSubmit]);
 
-  const permissionControl = <>{/* 权限预设选择器。只在 DSH 报出选项表时渲染 —— presetState
-                为 null 说明插件没挂载或 DSH 没起来，此时显示一个点了没
-                反应的控件比不显示更糟。draft（无 currentId）也渲染：用户
-                往往想先定好预设再发第一条消息，选中的值暂存在 draftPreset，
-                建行时补写。 */}
+  const permissionControl = <>
             {presetState !== null && (
               <div className="aipane__presets" ref={presetRef}>
                 <button
@@ -1868,13 +1701,10 @@ export const AIPane: React.FC<{
             <button
               type="button"
               className="icon-btn aipane__new-btn"
-              // STARTUP-AI-ASYNC-002: while DSH is loading, the
-              // new-conversation button is disabled per the brief's
-              // "pending/loading → 禁用新建会话" rule. The title
-              // attribute clarifies the state.
+
               onClick={() => startNewDraft()}
-              disabled={dshNotReady}
-              title={dshNotReady ? 'AI 启动中，暂不可新建对话' : '新建对话'}
+              disabled={aiNotReady}
+              title={aiNotReady ? 'AI 启动中，暂不可新建对话' : '新建对话'}
               aria-label="新建对话"
             >
               <IconPlusOutline16 />
@@ -1891,7 +1721,7 @@ export const AIPane: React.FC<{
                 // entirely; the user is better served by seeing the
                 // list with a loading hint.
                 onClick={() => setShowHistory((s) => !s)}
-                title={dshNotReady ? 'AI 启动中，对话历史只读' : '对话历史'}
+                title={aiNotReady ? 'AI 启动中，对话历史只读' : '对话历史'}
                 aria-label="对话历史"
                 aria-haspopup="listbox"
                 aria-expanded={showHistory}
@@ -2131,7 +1961,7 @@ export const AIPane: React.FC<{
           <IconWarningOutline16 size={16} />
           <span className="aipane__provider-notice-copy">
             <strong>AI 初始化失败</strong>
-            <span>{aiStartup.errorMessage ?? 'DSH 启动失败，可点击重试或前往设置检查模型与密钥。'}</span>
+            <span>{aiStartup.errorMessage ?? 'AI 启动失败，可点击重试或前往设置检查模型与密钥。'}</span>
           </span>
           <Button
             variant="ghost"
@@ -2190,18 +2020,8 @@ export const AIPane: React.FC<{
         )}
         <div className="aipane__body" role="log" aria-live="polite" ref={scrollRef}>
           <div className="aipane__messages" ref={contentRef}>
-            {/* STARTUP-AI-ASYNC-002 — while DSH is still booting we
-                replace the entire message pane with a single,
-                unmistakable loading card. Per the brief: "正在启动
-                AI 助手…" + secondary copy "任务列表和详情仍可正常
-                使用" + spinner; no empty-state, no provider-notice,
-                no history, no retry. The card sits inside the
-                messages wrapper so it inherits the same flex / scroll
-                / padding contract as the real message list, and
-                disappears the moment `aiStartup.status` flips to
-                'ready' or 'failed' (no manual cleanup needed — the
-                effects above re-fetch conversations on the same flip). */}
-            {dshNotReady && (
+
+            {aiNotReady && (
               <div className="aipane__boot" role="status" aria-live="polite" data-testid="aipane-boot">
                 <div className="aipane__boot-spinner" aria-hidden="true" />
                 <div className="aipane__boot-title">正在启动 AI 助手…</div>
@@ -2213,7 +2033,7 @@ export const AIPane: React.FC<{
                 <IconWarningOutline16 size={14} /> 会话列表加载失败：{bootError}
               </div>
             )}
-            {!bootError && !dshNotReady && !current && (
+            {!bootError && !aiNotReady && !current && (
               <div className="aipane__empty-composer">
                 <div className="aipane__empty-composer-greet">
                   <h2>有什么可以帮你？</h2>
@@ -2240,17 +2060,13 @@ export const AIPane: React.FC<{
                 />
               </div>
             )}
-            {!bootError && !dshNotReady && current && currentTurns.length === 0 && (
+            {!bootError && !aiNotReady && current && currentTurns.length === 0 && (
               <div className="aipane__empty">
                 <p>这条对话还没有消息。在下方输入问题开始：</p>
               </div>
             )}
-            {/* STARTUP-AI-ASYNC-002 — only render live turns once
-                DSH is ready; the list effect re-runs on the flip and
-                hydrates currentTurns. Rendering turns while loading
-                would be a no-op anyway (empty), but the explicit
-                gate keeps the contract clear. */}
-            {!dshNotReady && currentTurns.map((t, index) => <TurnView key={t.id} turn={t}
+
+            {!aiNotReady && currentTurns.map((t, index) => <TurnView key={t.id} turn={t}
               onRetry={index === currentTurns.length - 1 ? () => void retryTurn(t) : undefined}
               retryDisabled={busy || composerBlock !== undefined || showAiRetryBanner} />)}
           </div>
@@ -2343,6 +2159,9 @@ export const AIPane: React.FC<{
           <span className="muted">当前回复结束后依次发送；停止或失败时暂停队列。</span>
         </div>
       )}
+      {(backendBusy || stoppingConversation === currentId) && <div className="aipane__queue-notice" role="status" aria-label="实际执行状态">
+        {stoppingConversation === currentId || backendInvocations.some(item => item.phase === 'stopping') || backendJobs.some(job => job.status === 'stopping') ? '正在停止，等待后台执行结束…' : backendJobs.length ? `后台正在执行…（${backendJobs.length} 个后台任务）` : '后台正在执行…'}
+      </div>}
       {queueNotice && <div className="aipane__queue-notice" role="status">{queueNotice}</div>}
       {current !== null && (
         <AIComposer

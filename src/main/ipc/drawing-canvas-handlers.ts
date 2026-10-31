@@ -13,8 +13,6 @@ import { logger } from '../logger';
 import { DrawingCanvasHost } from '../drawing/canvas-host';
 import type { DrawingApplyPayload } from '../../shared/drawing-spec';
 
-/** 进程内单例：DSH 工具和 IPC handler 都要拿到同一个 host，否则
- *  工具发出去的 apply 没人接、渲染进程回的 ack 也没人收。 */
 let host: DrawingCanvasHost | null = null;
 
 function broadcast(channel: string, payload: unknown): void {

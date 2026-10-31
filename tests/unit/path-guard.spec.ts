@@ -1,7 +1,7 @@
 // path-guard 单元测试。
 //
 // Workspace path containment 是 host `tools/pre-execute` 监听器在 read 类工具
-// 上唯一一道防线（DSH sandbox 不覆盖读）。覆盖以下 case：
+// 上唯一一道防线（AI sandbox 不覆盖读）。覆盖以下 case：
 //   - 相对路径 workspace 内（'notes.md'）→ true
 //   - 嵌套相对路径（'sub/notes.md'）→ true
 //   - ../ 越界 → false
@@ -19,7 +19,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep, isAbsolute, resolve as pathResolve } from 'node:path';
-import { isWithinWorkspace, isContained } from '../../src/main/dsh/path-guard';
+import { isWithinWorkspace, isContained } from '../../src/main/ai/path-guard';
 
 let workspace: string;
 let outside: string;

@@ -4,7 +4,7 @@
 // 这个测试锁住那个可见性契约本身。
 //
 // 覆盖：
-//   - DSH 报出选项表时，选择器渲染在标题栏，显示当前预设名
+//   - AI 报出选项表时，选择器渲染在标题栏，显示当前预设名
 //   - 打开菜单列出全部选项，当前项标记 aria-selected
 //   - 选普通预设：直接 set，不弹确认
 //   - 选 danger-full-access：**先弹确认**，取消则不 set
@@ -36,31 +36,27 @@ vi.mock('../../src/renderer/hooks/useTodoListApi', async () => {
 });
 vi.mock('../../src/renderer/hooks/useChatAutoFollow', () => ({ useChatAutoFollow: () => harness.follow }));
 vi.mock('../../src/renderer/data-bus', () => ({ useDataVersion: () => 0 }));
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  IconEnhanceOutline16: () => null, IconPlusOutline16: () => null,
-  IconPaperclipOutline16: () => null, IconWarningOutline16: () => null,
-  IconChevronDownOutline14: () => null, Button: () => null,
-}));
+
 vi.mock('../../src/renderer/components/icons', () => ({ IconHistory: () => null, IconCollapseBar: () => null }));
 vi.mock('../../src/renderer/components/Composer', () => ({ AI_SUBMIT_EVENT: 'test:submit' }));
-vi.mock('../../src/renderer/dsh/AIComposer', async () => {
+vi.mock('../../src/renderer/ai/AIComposer', async () => {
   const react = await import('react');
   return { AIComposer: react.forwardRef((props: NonNullable<typeof harness.composer> & { permissionControl?: React.ReactNode }, _ref) => {
     harness.composer = props;
     return <div className="aipane__composer">{props.permissionControl}</div>;
   }) };
 });
-vi.mock('../../src/renderer/dsh/PendingQuestionCard', () => ({ PendingQuestionCard: () => null }));
-vi.mock('../../src/renderer/dsh/PendingApprovalCard', () => ({ PendingApprovalCard: () => null }));
+vi.mock('../../src/renderer/ai/PendingQuestionCard', () => ({ PendingQuestionCard: () => null }));
+vi.mock('../../src/renderer/ai/PendingApprovalCard', () => ({ PendingApprovalCard: () => null }));
 vi.mock('../../src/renderer/components/AiCreateTaskMessage', () => ({ AiCreateTaskMessage: () => null }));
-vi.mock('../../src/renderer/dsh/AssistantTurnContent', async () => {
+vi.mock('../../src/renderer/ai/AssistantTurnContent', async () => {
   const react = await import('react');
   return { AssistantTurnContent: () => react.createElement('output', null, '') };
 });
 
 import { AIPane } from '../../src/renderer/panes/AIPane';
 
-// OPTIONS 跟 resources/dsh/cordis.yml 里的 name/description 一一对应 ——
+// OPTIONS 跟 resources/dsh/system-prompt.md 里的 name/description 一一对应 ——
 // UI 显示的就是这两字段，不是 raw value（key）。同步过来以后测试断言的
 // "Auto" / "完全访问" 这些字符串跟真机一致，回归才会被发现。
 const OPTIONS = [
@@ -152,7 +148,7 @@ afterEach(async () => {
 });
 
 describe('AIPane 权限预设选择器', () => {
-  it('DSH 报出选项表时渲染在输入框工具栏，显示当前预设名', async () => {
+  it('AI 报出选项表时渲染在输入框工具栏，显示当前预设名', async () => {
     await mount();
     const btn = presetButton();
     expect(btn).not.toBeNull();

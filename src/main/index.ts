@@ -4,12 +4,11 @@ import { app, BrowserWindow, shell, protocol, net, Menu, dialog } from 'electron
 import { join } from 'node:path';
 import { CompactWindowController } from './compact-window';
 import { registerAutomations } from './automation/service';
-import { globalSkillRoots } from './dsh/file-access';
 import { registerSkillHandlers } from './skills/service';
 import { mkdirSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { cpSync } from 'node:fs';
 import { basename, extname } from 'node:path';
-import { userInfo, homedir } from 'node:os';
+import { userInfo } from 'node:os';
 import { installRouter, okResult, failResult, register } from './ipc/router';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
@@ -22,7 +21,7 @@ import { registerBackupHandlers } from './ipc/backup-handler';
 import { registerLinkHandlers } from './ipc/link-handlers';
 import { registerCapturePreviewHandler } from './ipc/capture-preview-handler';
 import { registerStartupHandler } from './ipc/startup-handler';
-import { resolveEndpoint } from './dsh/endpoints';
+import { resolveEndpoint } from './ai/endpoints';
 import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
@@ -50,8 +49,6 @@ import {
   TODOS_SUBDIR,
   DRAWINGS_SUBDIR,
   ATTACHMENTS_SUBDIR,
-  DSH_WORKSPACE_SUBDIR,
-  DSH_ATTACHMENT_HOME_SUBDIR,
   APP_PRODUCT_NAME,
   APP_USER_MODEL_ID,
 } from '../shared/constants';
@@ -261,21 +258,15 @@ function bootstrap(): void {
     const todosDir = join(rootDir, TODOS_SUBDIR);
     const drawingsDir = join(rootDir, DRAWINGS_SUBDIR);
     const attachmentsDir = join(rootDir, ATTACHMENTS_SUBDIR);
-    // AI 助手文件系统 / shell 工具的工作区（DSH sandbox-policy 的 workspaceRoot
-    // + host `tools/pre-execute` 路径校验的目标）。在 attachmentsDir 之后一并
-    // 创建；DSH_WORKSPACE_ROOT env 在 boot DSH container 之前再设置（见下）。
-    const dshWorkspaceDir = join(rootDir, DSH_WORKSPACE_SUBDIR);
-    // DSH 持久化附件库根（`ctx.attachments`）。挂载 dsh-attachment-local 后
-    // `read_image` 才注册，AI 才能把图片作为真正的 image block 发给模型。
-    const dshAttachmentHome = join(rootDir, DSH_ATTACHMENT_HOME_SUBDIR);
+
+    const aiWorkspaceDir = settings.getAIWorkspaceDir();
+
     mkdirSync(todosDir, { recursive: true });
     mkdirSync(drawingsDir, { recursive: true });
     mkdirSync(attachmentsDir, { recursive: true });
-    mkdirSync(dshWorkspaceDir, { recursive: true });
-    mkdirSync(dshAttachmentHome, { recursive: true });
-    // Composer inbox lives under the DSH workspace so AI `read` /
-    // `read_image` can find it without sandbox policy edits.
-    composerInbox.initComposerInbox(rootDir);
+    mkdirSync(aiWorkspaceDir, { recursive: true });
+
+    composerInbox.initComposerInbox(rootDir, aiWorkspaceDir);
     mark('data-dirs-created');
 
     startupState.setCorePhase('db-open');
@@ -415,11 +406,7 @@ function bootstrap(): void {
     registerSettingsHandlers(settings, handle, rootDir);
     registerDiagnosticsHandlers(settings, handle.db);
     registerHealthHandlers(handle.db);
-    // Auto-updater (electron-updater → GitCode releases feed).
-    // The IPC handlers register here; the actual auto-check fires
-    // only after the renderer's `app.renderer.ready` handshake
-    // (see onRendererReady below) so the check never races with
-    // the splash or the STARTUP-AI-ASYNC-002 boot window.
+
     registerUpdaterHandlers();
     // REL-01 MVP-1: backup creation only (restore + delete are scoped
     // for the next iteration). The handler is read-only w.r.t. the
@@ -453,48 +440,6 @@ function bootstrap(): void {
     if (pendingFloatingToggle) { pendingFloatingToggle = false; compact.toggle(); }
     if (compact.isEnabled()) compact.show();
 
-    // Set DSH_SESSIONS_ROOT BEFORE importing the DSH container, because the
-    // cordis YAML loader evaluates `!js` expressions (like
-    // `process.env.DSH_SESSIONS_ROOT`) at boot time when it parses
-    // resources/dsh/cordis.yml. The plugin needs an absolute, writable path
-    // (rootDir is the user's chosen data directory; dsh-sessions/ sits beside
-    // the DB + todos + drawings so everything is co-located and survives an
-    // uninstall via the same retention rules).
-    const sessionsRoot = join(rootDir, 'dsh-sessions');
-    mkdirSync(sessionsRoot, { recursive: true });
-    process.env['DSH_SESSIONS_ROOT'] = sessionsRoot;
-    // 同上：DSH sandbox-policy / dsh-fs-sandbox 的 workspaceRoot 来自
-    // `process.env.DSH_WORKSPACE_ROOT`（cordis.yml 用 !!js 表达式读取）。
-    // 在 import DSH container 之前 set；mkdirSync 已在 data-dir 阶段完成。
-    process.env['DSH_WORKSPACE_ROOT'] = dshWorkspaceDir;
-    process.env['DSH_AGENTS_HOME'] = join(homedir(), '.agents');
-    process.env['DSH_CUSTOM_SKILL_DIRS'] = JSON.stringify([...globalSkillRoots().slice(1), ...settings.get().skillDirs]);
-    // 附件库同理：cordis.yml 把 dshHome 读成 `process.env.DSH_ATTACHMENT_HOME`。
-    // 不设的话 dsh-attachment-local 会 fall back 到 `~/.dsh`，把桌面应用的
-    // 持久化数据写进用户家目录。
-    process.env['DSH_ATTACHMENT_HOME'] = dshAttachmentHome;
-
-    // Phase: AI runtime. STARTUP-DSH-001 — the splash now waits for the
-    // DSH bootstrap to reach a terminal state (ready OR failed) before
-    // unmounting, so the user never sees a blank AI pane caused by a
-    // first-click cold boot. The boot body is still extracted to
-    // `bootAiAndDispatch()` so the `app.startup.retry { component: 'ai' }`
-    // IPC handler (UX-01) can re-run the same boot after a previous
-    // failure.
-    //
-    // The first invocation uses `reason: 'boot'` and calls
-    // `setAiPhase('ai-loading')`; retries use `reason: 'retry'` and ask
-    // `startupState.tryStartAiRetry()` to own the loading transition +
-    // single-flight guard.
-    //
-    // Inside the async IIFE we now `await warmupDshRuntime(...)` —
-    // this is the SAME module-scoped `runtimePromise` that ai-handlers
-    // use on the lazy path, so there is exactly one Cordis context per
-    // process lifetime. After warm-up resolves we run the orphan-session
-    // migration against the live runtime's persistence facade; migration
-    // failure is logged at warn but does NOT downgrade ai from ready to
-    // failed (per step 五 compatibility requirements: migration isn't a
-    // hard runtime dependency).
     bootAiAndDispatch = (reason: 'boot' | 'retry'): void => {
       if (reason === 'retry') {
         if (!startupState.tryStartAiRetry()) {
@@ -514,20 +459,17 @@ function bootstrap(): void {
         try {
           // UX-01 retry: dispose any cached runtime (live or rejected)
           // BEFORE re-booting. The first-time boot has nothing to dispose.
-          const { resetDshRuntimeForRetry, warmupDshRuntime, migrateOrphanSessions } =
-            await import('./dsh/dsh-runtime');
-          await resetDshRuntimeForRetry();
-          const { initDshContainer } = await import('./dsh/container');
-          const dsh = await initDshContainer({ repo, md, drawings, settings, db: handle.db });
+          const { resetAIRuntimeForRetry, warmupAIRuntime } =
+            await import('./ai/runtime');
+          await resetAIRuntimeForRetry();
+          const { createAIService } = await import('./ai/service');
+          const aiService = createAIService();
           const { registerAiHandlers, bindAiDeps } = await import('./ipc/ai-handlers');
-          registerAiHandlers(dsh);
-          bindAiDeps({ dsh, settings, repo, conversations, md, drawings, db: handle.db, attachmentsDir, rootDir, getMainWindow: () => main });
-          logger.info(`startup[ai]: DSH handlers registered (${reason}) @ ${Date.now() - aiStart}ms`);
+          registerAiHandlers(aiService);
+          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, db: handle.db, attachmentsDir, rootDir, getMainWindow: () => main });
+          logger.info(`startup[ai]: Pi SDK handlers registered (${reason}) @ ${Date.now() - aiStart}ms`);
 
-          // The splash gate. warmupDshRuntime awaits the live DSH
-          // runtime (Cordis boot + adapter + tools + persistence +
-          // listeners). Throws DshBootFailedError on local failure.
-          const runtime = await warmupDshRuntime({
+          await warmupAIRuntime({
             getEndpoint: () => resolveEndpoint(settings.get()),
             repo,
             md,
@@ -538,21 +480,11 @@ function bootstrap(): void {
             settings,
             drawingCanvasHost: getDrawingCanvasHost(),
           });
-          logger.info(`startup[ai]: DSH runtime warmed (${reason}) @ ${Date.now() - aiStart}ms`);
-
-          // Orphan-session migration. Reuses the SAME persistence
-          // facade that warm-up just built — no second Cordis boot.
-          // Failure here is non-fatal (per migration contract).
-          try {
-            await migrateOrphanSessions(conversations, runtime.persistence);
-            logger.info(`startup[ai]: orphan migration complete (${reason}) @ ${Date.now() - aiStart}ms`);
-          } catch (migErr) {
-            logger.warn(`startup[ai]: orphan migration failed (${reason}, non-fatal): ${(migErr as Error).message}`);
-          }
+          logger.info(`startup[ai]: Pi SDK runtime warmed (${reason}) @ ${Date.now() - aiStart}ms`);
 
           startupState.markAiReady();
         } catch (err) {
-          logger.error(`startup[ai]: DSH init failed (${reason}) after ${Date.now() - aiStart}ms: ${(err as Error).message}`);
+          logger.error(`startup[ai]: Pi SDK init failed (${reason}) after ${Date.now() - aiStart}ms: ${(err as Error).message}`);
           startupState.markAiFailed((err as Error).message);
         } finally {
           // Clear the single-flight guard regardless of outcome. The guard
@@ -563,47 +495,13 @@ function bootstrap(): void {
       })();
     };
 
-    // STARTUP-AI-ASYNC-002 — DO NOT call `bootAiAndDispatch('boot')`
-    // here. Previously the splash gate was `core.ready AND ai.ready/
-    // failed`; under that gate, the renderer held the splash up until
-    // DSH finished booting (measured ~22 s on cold cache) and the
-    // heavy boot sometimes starved Electron's main-process event loop
-    // long enough for Windows to mark the BrowserWindow "未响应".
-    //
-    // The new gate is just `core.status === 'ready'`. We install the
-    // retry hook now and rely on `app.renderer.ready` (the first
-    // `requestAnimationFrame`-settled React paint) to trigger the
-    // actual DSH warm-up. The boot body is still the same single-
-    // flight `runtimePromise` that UX-01 retry uses, so a renderer
-    // reload mid-boot doesn't fork a second Cordis context.
-    //
-    // The renderer is expected to call `app.renderer.ready` after
-    // first paint; if it never does (e.g. a renderer crash), the AI
-    // panel simply stays in 'pending' forever — that is the same
-    // state the user sees at cold-start anyway, and the retry
-    // banner only appears once ai.status flips to 'failed'.
-
-    // Now that bootAiAndDispatch is defined, install the real closures
-    // on the hooks object. The IPC handler dereferences these on
-    // every call, so this single mutation is visible immediately. We
-    // snapshot ai once before and once after to detect the synchronous
-    // transition done inside startupState.tryStartAiRetry(); if status was
-    // not 'failed' to begin with, bootAiAndDispatch early-returns and
-    // after mirrors before.
     retryHooks.retryAi = (): boolean => {
       const beforeStatus = startupState.snapshot().ai.status;
       bootAiAndDispatch('retry');
       const afterStatus = startupState.snapshot().ai.status;
       return beforeStatus === 'failed' && afterStatus === 'loading';
     };
-    // STARTUP-AI-ASYNC-002 — `onRendererReady` is invoked the first
-    // time `app.renderer.ready` arrives. We track the boolean
-    // ourselves so reloads / duplicate signals don't re-trigger
-    // `bootAiAndDispatch` (the underlying `runtimePromise` is
-    // single-flight so the boot itself wouldn't run twice, but we'd
-    // still log spurious "DSH handlers registered" lines). The
-    // hook returns `false` for every duplicate call so the IPC
-    // layer's info log can mention the idempotent path.
+
     let rendererReadyFired = false;
     retryHooks.onRendererReady = (): boolean => {
       const aiSnap = startupState.snapshot().ai;
@@ -620,12 +518,7 @@ function bootstrap(): void {
       }
       rendererReadyFired = true;
       bootAiAndDispatch('boot');
-      // Auto-updater: kick off after the renderer has painted
-      // once. setUpAutoUpdater schedules the first feed check on
-      // a 5 s delay (internally); dev mode is a no-op so this is
-      // safe under `pnpm dev` too. We import lazily so the DSH
-      // boot path doesn't pay for electron-updater's transitive
-      // dependencies (lzma-native etc.).
+
       void (async (): Promise<void> => {
         try {
           const { setUpAutoUpdater } = await import('./updates/updater');
@@ -683,20 +576,6 @@ function bootstrap(): void {
       logger.warn(`startup[maintenance]: migrateV1Layout import failed: ${(err as Error).message}`);
     }
 
-    // STARTUP-DSH-001: orphan-session migration used to run here as a
-    // post-core-ready deferred task. It now runs as part of
-    // `bootAiAndDispatch` AFTER `warmupDshRuntime` so the migration
-    // reuses the live runtime's persistence facade (no second Cordis
-    // boot, see STARTUP-DSH-001 step 五). Migration is awaited inside
-    // the boot body before `markAiReady()`; on failure we log a warn
-    // and still mark ai.ready (migration is not a hard runtime dep).
-
-    // External SDK + JSON-RPC bridge for plugins / scripts. SEC-01: the
-    // bridge is OFF by default and only starts when Settings → 数据 →
-    // 外部访问 has it enabled. When enabled, the bridge requires a
-    // capability token presented on the first line of each connection
-    // (see src/main/sdk/bridge.ts). Deferred so it never blocks window
-    // show / core-ready.
     void (async () => {
       try {
         const sdkBridge = settings.get().sdkBridge;
@@ -812,10 +691,24 @@ function bootstrap(): void {
       // Keep app alive in tray; user quits via tray menu.
     });
 
-    app.on('before-quit', () => {
-      capture.destroy();
-      tray.destroy();
-      handle.close();
+    let shutdown: Promise<void> | undefined;
+    let shutdownComplete = false;
+    app.on('before-quit', event => {
+      if (shutdownComplete) return;
+      event.preventDefault();
+      shutdown ??= (async () => {
+        try {
+          const { resetAIRuntimeForRetry } = await import('./ai/runtime');
+          await resetAIRuntimeForRetry();
+        } finally {
+          capture.destroy();
+          tray.destroy();
+          handle.close();
+        }
+      })().catch(error => logger.warn(`shutdown cleanup failed: ${(error as Error).message}`)).finally(() => {
+        shutdownComplete = true;
+        app.quit();
+      });
     });
   });
 }
@@ -1274,13 +1167,7 @@ function registerAppHandlers(rootDir: string, getMainWindow: () => BrowserWindow
       return failResult('popup_menu_failed', (err as Error).message);
     }
   });
-  // Native file picker for the AI composer. Copies the chosen file into
-  // the composer inbox (<rootDir>/.todo-list/dsh_workspace/inbox/) and
-  // returns the inbox absolute path + metadata. The file body never
-  // leaves main; the AI uses DSH `read` / `read_image` to stream it.
-  // The path is registered under the `draft` index key — AIPane will
-  // call `ai.attachment.relinkDraft` on submit to move it under the
-  // real conversationId so cleanup-on-delete can find it.
+
   register('app.pickFile', async (_e, _req) => {
     try {
       const win = BrowserWindow.getFocusedWindow() ?? undefined;

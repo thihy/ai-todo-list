@@ -8,7 +8,7 @@
 //     not throw if any of the inputs are zero (fresh boot that
 //     finished in <1 ms = no histogram samples yet).
 //
-// We don't actually run a real DSH boot here — that's an
+// We don't actually run a real AI boot here — that's an
 // integration concern. We just pin the helper contracts so
 // changes to the format are caught at unit-test time.
 
@@ -25,7 +25,7 @@ vi.mock('../../src/main/logger', () => ({
 }));
 
 const { startLoopProbe, stopLoopProbe, formatLoopSummary, logBootDone } =
-  await import('../../src/main/dsh/boot-probe');
+  await import('../../src/main/ai/boot-probe');
 
 describe('startLoopProbe / stopLoopProbe', () => {
   it('startLoopProbe returns an enabled histogram with the expected API surface', () => {
@@ -99,7 +99,7 @@ describe('logBootDone', () => {
       {
         totalMs: 22190,
         dynamicImportMs: 12000,
-        cordisBootMs: 9000,
+        runtimeInitMs: 9000,
         assemblyMs: 1190,
       },
       {
@@ -113,10 +113,10 @@ describe('logBootDone', () => {
     );
     expect(logger.info).toHaveBeenCalledTimes(1);
     const [line] = (logger.info as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    expect(line).toContain('startup[ai]: DSH boot ok');
+    expect(line).toContain('startup[ai]: Pi SDK boot ok');
     expect(line).toContain('total=22190ms');
     expect(line).toContain('dynImport=12000ms');
-    expect(line).toContain('cordis=9000ms');
+    expect(line).toContain('runtimeInit=9000ms');
     expect(line).toContain('assembly=1190ms');
     expect(line).toContain('max=12.0ms');
     expect(line).toContain('p99=8.0ms');
@@ -126,12 +126,12 @@ describe('logBootDone', () => {
     const { logger } = await import('../../src/main/logger');
     expect(() => {
       logBootDone(
-        { totalMs: 0, dynamicImportMs: 0, cordisBootMs: 0, assemblyMs: 0 },
+        { totalMs: 0, dynamicImportMs: 0, runtimeInitMs: 0, assemblyMs: 0 },
         { maxMs: 0, p99Ms: 0, p95Ms: 0, meanMs: 0, samples: 0 },
         'skipped',
       );
     }).not.toThrow();
     const [line] = (logger.info as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
-    expect(line).toContain('DSH boot skipped');
+    expect(line).toContain('Pi SDK boot skipped');
   });
 });

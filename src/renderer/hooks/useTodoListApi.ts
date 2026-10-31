@@ -15,8 +15,8 @@ import type { DrawingMeta, DrawingScene, InboxAttachment } from '../../shared/to
 import type { AIModel, AIStreamEvent } from '../../shared/ai-types';
 import type { SettingsGetRes, TagCatalogRow, TagCatalogEntry, StartupComponentState } from '../../shared/ipc-schema';
 import { useDataVersion } from '../data-bus';
-import { compactAiStreamEvents } from '../dsh/stream-buffer';
-import { deriveProviderStatus, type ProviderStatus } from '../dsh/provider-status';
+import { compactAiStreamEvents } from '../ai/stream-buffer';
+import { deriveProviderStatus, type ProviderStatus } from '../ai/provider-status';
 import { useToastBus } from '../components/Toast';
 
 declare global {
@@ -423,12 +423,7 @@ export function useLinks(todoId: string | null): {
 export function useDrawing(id: string | null): { scene: DrawingScene | null; error: string | null } {
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<{ id: string; scene: DrawingScene | null } | null>(null);
-  // 'drawings' scope: AI 的 drawing_save / drawing_delete / drawing_setThumb
-  // 会广播这个 scope（ai-handlers.ts 的 mutatingScopes）。少了这行订阅，DSH
-  // 写完场景后**已经打开的画布不会重载** —— 用户看到的还是旧画面，接着
-  // 随手画一笔，ExcalidrawEditor 里的 600ms autosave 就会把 AI 刚写的场景
-  // 整个覆盖掉。drawing_list（列表）订阅了同一个 scope，所以列表会刷新、
-  // 画布内容却不动，这个不一致在人工操作下完全看不见。
+
   const dataVersion = useDataVersion(['drawings']);
   useEffect(() => {
     if (!id) {
@@ -576,13 +571,7 @@ export function useAppEvent<E extends AppEvent>(
 }
 
 export function useAiStream(): { events: AIStreamEvent[]; clear: () => void } {
-  // L5-A: wire carries raw DSH `sessionEvent`s. We re-emit the narrower
-  // synthesized token / reasoning events that AIPane needs (so it doesn't
-  // have to walk the SessionEventMap vocabulary). Tool-call pairing +
-  // projection lives in `projectStreamTurn` as a pure function against the
-  // raw sessionEvents — it MUST NOT live in this React updater, because
-  // StrictMode runs the updater twice and any side-effect map mutation
-  // here would be lost / duplicated, breaking call/result pairing.
+
   const [events, setEvents] = useState<AIStreamEvent[]>([]);
   const clear = useCallback(() => {
     setEvents([]);

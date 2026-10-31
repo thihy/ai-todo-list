@@ -7,11 +7,11 @@ vi.mock('../../src/main/ipc/router', async importOriginal => {
   return { ...actual, register: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) };
 });
 import { registerAiHandlers } from '../../src/main/ipc/ai-handlers';
-import type { DshHandle } from '../../src/main/dsh/types';
+import type { AIService } from '../../src/main/ai/types';
 import type * as routerModule from '../../src/main/ipc/router';
 
 it.each(['ai.userApproval.grantAlways', 'ai.userApproval.grantSession'])('rejects stale clients invoking %s', async channel => {
-  registerAiHandlers({} as DshHandle);
+  registerAiHandlers({} as AIService);
   const result = await handlers.get(channel)!(null, { reqId: 'pending', toolName: 'pwsh', conversationId: 'conversation' });
   expect(result).toMatchObject({ ok: false, code: 'tool_grants_disabled' });
 });

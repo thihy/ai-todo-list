@@ -2,11 +2,8 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button>,
-  IconCloseOutline16: () => null, IconPaperclipOutline16: () => null, IconPlusOutline16: () => null, IconSendOutline16: () => null, IconStopFill16: () => null,
-}));
-import { AIComposer } from '../../src/renderer/dsh/AIComposer';
+
+import { AIComposer } from '../../src/renderer/ai/AIComposer';
 const hosts: Array<{ root: ReturnType<typeof createRoot>; node: HTMLElement }> = [];
 afterEach(async () => { for (const { root, node } of hosts.splice(0)) { await act(async () => root.unmount()); node.remove(); } });
 

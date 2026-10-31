@@ -13,10 +13,6 @@ import React, { Suspense, useRef } from 'react';
 import { IconChevronLeft, IconSparkle } from '../components/icons';
 import type { ExternalAiSubmitDetail } from '../components/Composer';
 
-// Lazy-load the AI pane: it drags in the whole vendored DSH render tree
-// (ToolRow / ReasoningRow / card primitives + shiki + katex), none of which
-// is needed until the user opens the panel. Keeps the cold-start entry chunk
-// to just the todo-list shell + the collapsed rail.
 const AIPane = React.lazy(() =>
   import('../panes/AIPane').then(m => ({ default: m.AIPane })),
 );

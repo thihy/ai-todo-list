@@ -1,38 +1,6 @@
-// Auto-follow behaviour for a chat-style scroll container.
-//
-// "Following" means: when new content extends the bottom, we keep the viewport
-// pinned to the bottom so the user sees the latest message (typical UX for
-// streaming chat). The user can opt out by scrolling up — that's the whole
-// reason this hook exists instead of `useEffect(() => el.scrollTop = ...)`
-// in the host. Once they scroll back near the bottom we silently resume.
-//
-// Reference: @deepseek-ai/dsh-client-ui-chat ChatView atBottomRef + 25px
-// threshold + observedTopRef pattern. We deliberately do NOT pull in that
-// module's pagination / chat store — those are out of scope here. This hook
-// only handles "sticky-to-bottom" semantics for one container.
-//
-// Scheduler model
-// ---------------
-// Every "go to bottom" intent (historyLoaded first-paint, requestFollow after
-// a new turn commits, ResizeObserver on content growth) is funnelled through
-// `scheduleFollowFrame`. The scheduler keeps the latest rAF handle in a ref so
-// bursts coalesce into one scroll, and so user-driven "stop following" can
-// cancel them before the write happens. We additionally tag each scheduled
-// frame with:
-//
-//   - the target conversation id it was scheduled for
-//   - a monotonically increasing `generation` counter
-//
-// Switching conversations, the user pausing follow, and component unmount all
-// bump the generation AND cancel the pending frame. The frame's check on
-// execution compares both the live id and the live generation — only if
-// BOTH still match the snapshot it carries do we write to scrollTop. This is
-// what stops "user scrolled up, but the rAF queued at send-time yanks them
-// back" after the user has explicitly opted out of following.
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const AT_BOTTOM_THRESHOLD = 25; // px — DSH ChatView's value
+const AT_BOTTOM_THRESHOLD = 25;
 const ARROW_UP = 'ArrowUp';
 const ARROW_DOWN = 'ArrowDown';
 const PAGE_UP = 'PageUp';

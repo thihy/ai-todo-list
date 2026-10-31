@@ -256,9 +256,6 @@ export async function checkNow(): Promise<UpdaterStatus> {
   return getUpdaterStatus();
 }
 
-/** Quit and install the downloaded update. The platform-specific
- *  handshake (NSIS, Squirrel.Mac, AppImage) lives inside
- *  electron-updater; we just expose it. */
 export function quitAndInstall(): void {
   if (installed) return;
   installed = true;

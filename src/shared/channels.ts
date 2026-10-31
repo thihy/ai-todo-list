@@ -86,6 +86,7 @@ const RUNTIME_CHANNEL_KEYS = [
   'inbox.read',
   'inbox.remove',
   'ai.cancel',
+  'ai.execution',
   'ai.ask',
   'ai.steer',
   'ai.health',
@@ -163,8 +164,7 @@ const RUNTIME_CHANNEL_KEYS = [
   // REL-01 MVP-1 — native folder picker for backup destination
   // (separate from settings.chooseDataDir which migrates the live dir).
   'app.backup.chooseDest',
-  // STARTUP-AI-ASYNC-002 — renderer signals first paint so main can
-  // defer the 22 s DSH cold-boot until after the splash is gone.
+
   'app.renderer.ready',
   // Auto-updater (electron-updater → GitCode releases). Renderer
   // can poll `status` for the latest feed state, `check` to force

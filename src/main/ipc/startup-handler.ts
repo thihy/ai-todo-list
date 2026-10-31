@@ -70,18 +70,6 @@ export function registerStartupHandler(retry: StartupRetryHooks): void {
     return okResult(res);
   });
 
-  // STARTUP-AI-ASYNC-002 — renderer signals first paint. Main kicks
-  // off the DSH warm-up at this point (NOT at `markCoreReady()`)
-  // so the splash can come down immediately on core.ready while the
-  // 22 s cold-boot happens in the background behind the AIPane
-  // loading overlay.
-  //
-  // Idempotent: the first call schedules `bootAiAndDispatch('boot')`;
-  // subsequent calls (renderer reload, second window, StrictMode
-  // double-effect) all return success because the runtimePromise is
-  // shared — but the boot itself never runs twice. The IPC promise
-  // ALWAYS resolves with `accepted: true` so the renderer call site
-  // doesn't have to retry on duplicate signals.
   register('app.renderer.ready', () => {
     const accepted = retry.onRendererReady();
     if (!accepted) {

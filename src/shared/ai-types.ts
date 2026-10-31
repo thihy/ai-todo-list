@@ -1,5 +1,3 @@
-// AI request/response/event types. Consumed by both main (DSH agent loop) and renderer.
-
 import type { ULID } from './todo-types';
 
 // Model is a free string so users can configure arbitrary providers/models.
@@ -118,14 +116,6 @@ export interface AIInvocationRequest {
   input: string | { todoId: ULID; hint?: string };
 }
 
-// Stream events use `type` to match DshStreamEvent shape from main/dsh/types.ts.
-//
-// L5-A: the wire carries the **raw DSH SessionEvent** (via the `sessionEvent`
-// variant) instead of a synthesized `toolCall` blob. This keeps main thin
-// (no transformation layer) and lets the renderer reach the full DSH
-// SessionEventMap vocabulary — including future complex components like
-// ToolRow / AssistantMarkdown that consume the raw stream. Tool-call ↔
-// tool-result merge still happens in the renderer (see useAiStream).
 export interface AIStreamEventBase {
   invocationId: string;
   /** Renderer-side arrival timestamp (ms, Date.now()), stamped by useAiStream
@@ -149,22 +139,6 @@ export interface AITokenEvent extends AIStreamEventBase {
   token: string;
 }
 
-/** Synthesized tool-call event is intentionally NOT part of this surface.
- *  Tool-call pairing + projection lives in the renderer as a pure function
- *  (`projectStreamTurn`) over the raw `sessionEvent` stream — see
- *  `src/renderer/dsh/stream-turn.ts`. Keeping pairing OUT of the React
- *  useState updater avoids the StrictMode-double-invocation hazard (a
- *  side-effect map would lose / duplicate entries). Main forwards raw
- *  SessionEvents via `AISessionEvent`; the renderer pairs tool/call and
- *  tool/result keyed by callId. */
-
-/** Raw DSH SessionEvent passthrough. Renderer ingests this and re-emits the
- *  narrower synthesized events (token / reasoning / toolCall) that AIPane
- *  consumes. The wire shape matches `SessionEvent` from
- *  `@deepseek-ai/dsh-session` but the `data` field is typed as `unknown`
- *  here so we don't drag the whole SessionEventMap vocabulary through the
- *  shared boundary (the renderer imports the typed `SessionEventMap` and
- *  narrows by `e.event.type`). */
 export interface AISessionEvent extends AIStreamEventBase {
   type: 'sessionEvent';
   event: { type: string; data?: unknown };
@@ -216,18 +190,6 @@ export interface PermissionResponse {
   rememberForSeconds: number;
 }
 
-// ===== Human-in-the-loop (DSH user-questions + user-approval) =====
-//
-// Wire shapes that mirror @deepseek-ai/dsh-user-questions/types but strip
-// server-only fields (the `agent` runtime ref) so the renderer can carry
-// the request payload without leaking the live agent handle into IPC.
-//
-// `reqId` is a server-minted correlation id so the answerer can match
-// the user's answer back to the pending waterfall call without sharing
-// the agent's internal id (which is a branded string the renderer has
-// no business seeing).
-
-/** One selectable answer offered to the user. */
 export interface UserQuestionOption {
   label: string;
   description?: string;
@@ -248,12 +210,11 @@ export interface UserQuestionItem {
 export interface UserQuestionRequest {
   reqId: string;
   invocationId: string;
-  /** Owning DSH agent/session; optional for older event producers. */
+
   conversationId?: string;
   questions: UserQuestionItem[];
 }
 
-/** One answer entry (mirrors DSH AskUserQuestionAnswerItem). */
 export interface UserQuestionAnswerItem {
   id: string;
   /** Selected option labels. Empty when `custom` is set on a single-select. */
@@ -268,7 +229,6 @@ export interface UserQuestionAnswer {
   answers: UserQuestionAnswerItem[];
 }
 
-/** Binary approval request from main → renderer (DSH user-approval). */
 export interface UserApprovalRequest {
   reqId: string;
   invocationId: string;

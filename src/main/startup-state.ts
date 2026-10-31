@@ -1,15 +1,3 @@
-// 启动状态总线 —— 维护 core / ai 两组独立状态,以及可读的当前阶段、
-// 可恢复错误。Core 表示「任务管理数据已可用」(DB 已打开、文件存储
-// 就绪、IPC 路由就绪、首批迁移完成),AI 表示「DSH runtime + AI IPC
-// 已注册」。渲染端通过 IPC 查询当前快照 + 订阅变化事件。
-//
-// 设计要点：
-// - 阶段编号仅用于日志 / 调试,不在 IPC 表面泄漏。
-// - 错误信息以人话为主,绝不回显原始堆栈、密钥、数据目录绝对路径。
-// - 状态变化通过 `core:changed` / `ai:changed` 事件经 `app:startup`
-//   推送;首次订阅 + 立即读取快照,避免错过已发生的就绪事件。
-// - 启动窗口显示由 core 决定,不等待 ai;DSH 失败不影响任务管理。
-
 import { BrowserWindow } from 'electron';
 import { logger } from './logger';
 
@@ -22,7 +10,7 @@ export type StartupPhase =
   | 'ipc'            // 业务 IPC handler 注册
   | 'window'         // 主窗口创建
   | 'core-ready'     // 核心数据可读 (=> core: ready)
-  | 'ai-loading'     // AI runtime / DSH container 加载中
+  | 'ai-loading'
   | 'ai-ready'       // AI handlers 已注册 (=> ai: ready)
   | 'ai-failed';     // AI 初始化失败 (=> ai: failed,但 core 不变)
 
@@ -107,18 +95,7 @@ class StartupState {
   }
 
   markAiReady(): void {
-    // STARTUP-DSH-001: `ai.ready` now means "the local DSH runtime is
-    // booted" — i.e. Cordis plugins loaded, adapter / tools / persistence
-    // registered, listeners installed, the singleton `DshRuntime` object
-    // exists. It does NOT mean:
-    //   - provider network reachable
-    //   - API key valid
-    //   - any specific model available
-    //   - any user-facing request will succeed
-    // Those checks live in `ai.ask`'s per-request path. The renderer
-    // splash waits for this transition because it wants the user to
-    // not see a blank AI pane on first open, not because every model
-    // call will succeed.
+
     const now = Date.now();
     this.ai = {
       status: 'ready',
@@ -126,16 +103,12 @@ class StartupState {
       startedAt: this.ai.startedAt,
       statusAt: now,
     };
-    logger.info(`startup: ai ready (local DSH booted) in ${now - this.processStart}ms`);
+    logger.info(`startup: ai ready (local Pi SDK ready) in ${now - this.processStart}ms`);
     this.emit('ai');
   }
 
   markAiFailed(message: string): void {
-    // STARTUP-DSH-001: `ai.failed` now means "the LOCAL DSH boot
-    // failed" — cordis.yml missing, plugin tree didn't assemble, a
-    // critical ctx service (llm/tools/agents) was absent. It does NOT
-    // mean provider / API-key / network failures: those are surfaced
-    // by `ai.ask` per request and remain non-fatal to the splash.
+
     const now = Date.now();
     this.ai = {
       status: 'failed',
@@ -144,7 +117,7 @@ class StartupState {
       statusAt: now,
       errorMessage: redactMessage(message),
     };
-    logger.warn(`startup: ai failed (local DSH boot): ${this.ai.errorMessage}`);
+    logger.warn(`startup: ai failed (local Pi SDK initialization): ${this.ai.errorMessage}`);
     this.emit('ai');
   }
 

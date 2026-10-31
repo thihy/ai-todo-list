@@ -1,26 +1,5 @@
-// Tool presentation — maps a single (toolName, args, result, ok) tuple onto the
-// ToolCallView / ToolResultView render-intent vocabulary, mirroring DSH
-// ToolDefinition.presentCall / presentResult.
-//
-// LIVES IN SHARED so the main process can declare presentCall / presentResult
-// on every defineTool() (matching DSH web frontend's tool-presentation
-// contract) AND the renderer can use the same code as a fallback when the
-// wire did not carry a pre-computed view. Pure functions, no React.
-//
-// The DSH frontend ships the same logic as part of each tool's `presentCall
-// / `presentResult` (in main). We centralise it here instead of duplicating
-// 35 branches across main + renderer so:
-//   (a) the main-side defineTool and renderer-side fallback stay in lockstep
-//       (no "fix it in main but forget the renderer" drift), and
-//   (b) tool intent is a UI concern owned by a single source of truth.
-//
-// `presentToolCall` is consulted by main when the tool fires a `tool/call`
-// event (presentCall hook) and by the renderer as a fallback. The renderer
-// always calls `presentToolResult` at render time — either from meta on the
-// wire or from the local fallback.
-
 import { readResultToView, writeEditToView, grepResultToView, globResultToView, bashToView } from './tool-presentation-helpers';
-import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { DiffHunk } from './tool-types';
 import type {
   ToolCallView,
   ToolResultView,
@@ -29,27 +8,10 @@ import type {
   SearchFileMatches,
   SearchLineMatch,
   FileDiff,
-} from '@deepseek-ai/dsh-tools';
+} from './tool-types';
 
-// ContentBlock shape is a discriminated union from `@deepseek-ai/dsh-llm`. We
-// never inspect fields beyond `type: 'text' | text` for generic rendering, so
-// the literal `{ type: 'text', text }` is constructed inline and cast through
-// `unknown` to satisfy the union. Importing `ContentBlock` directly would
-// force callers to depend on dsh-llm transitively.
+export type { ContentBlock } from './ai-content';
 
-// ContentBlock re-export — kept here so callers don't have to chase the import
-// when they extend the presentation layer.
-export type { ContentBlock } from '@deepseek-ai/dsh-llm';
-
-/** Recover the raw tool return value from the rendered ContentBlock[] that
- *  DSH carries on a `tool/result` session event. Every domain tool uses
- *  `jsonOutput`, whose `render` produces `[{type:'text', text: JSON.stringify(value, null, 2)}]`
- *  (the model-visible form). The renderer needs the ORIGINAL value — not the
- *  wrapped block array — to feed `presentToolResult`; otherwise the card body
- *  degenerates to a `<pre>[{"type":"text","text":"..."}]</pre>` dump of the
- *  block array itself. Best-effort: a non-JSON text payload (e.g. an error
- *  message string) is returned as the plain string so `errorResult` can render
- *  it. `undefined`/empty content returns `undefined` (→ "失败" fallback). */
 export function recoverToolResultValue(content: unknown, toolName?: string): unknown {
   if (!Array.isArray(content) || content.length === 0) return undefined;
   if (content.length > 1) {
@@ -64,13 +26,6 @@ export function recoverToolResultValue(content: unknown, toolName?: string): unk
   return content;
 }
 
-/** Parse the `arguments` JSON string carried on a `tool/call` event into the
- *  args object the per-tool `presentResult` handlers expect (they read fields
- *  like `args.id` / `args.markdown`). DSH's `tool/call` `data.arguments` is a
- *  raw JSON string; passing it through un-parsed makes `stringField(args,…)`
- *  miss every field. Falls back to the raw string when the payload isn't valid
- *  JSON (defensive — a misbehaving model can emit malformed JSON). A non-string
- *  input is returned as-is. */
 export function parseToolArgs(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw;
   if (raw === '') return undefined;
@@ -78,6 +33,7 @@ export function parseToolArgs(raw: unknown): unknown {
 }
 
 export type ToolName =
+  | 'todo_write'
   | 'todo_metadata'
   | 'skill'
   | 'skill_list'
@@ -123,10 +79,7 @@ export type ToolName =
   | 'app_currentContext'
   | 'web_search'
   | 'web_fetch'
-  // DSH 自带 fs / shell 工具（resources/dsh/cordis.yml）。每个工具都有
-  // presentToolResult 路由（read → ReadBlock、write/edit → DiffBlock、
-  // grep → SearchMatchesBlock、glob → SearchPathsBlock、bash/pwsh →
-  // TerminalBlock），靠 src/shared/tool-presentation-helpers.ts 投影。
+
   | 'read'
   | 'read_image'
   | 'write'
@@ -137,6 +90,7 @@ export type ToolName =
   | 'glob';
 
 const kindByTool: Record<ToolName, ToolCallKind> = {
+  'todo_write': 'edit',
   'todo_metadata': 'edit',
   'skill': 'read',
   'skill_list': 'search',
@@ -182,9 +136,7 @@ const kindByTool: Record<ToolName, ToolCallKind> = {
   'app_currentContext': 'read',
   'web_search': 'search',
   'web_fetch': 'fetch',
-  // DSH 自带 fs / shell 工具的 kind —— DSH unpack 端期望 read / edit /
-  // search 三类。bash/pwsh 在 presentCall 阶段归 'other'（TerminalCard
-  // 是结果阶段的事，不是 call 阶段）。
+
   'read': 'read',
   'read_image': 'read',
   'write': 'edit',
@@ -195,8 +147,6 @@ const kindByTool: Record<ToolName, ToolCallKind> = {
   'glob': 'search',
 };
 
-/** Pending-call card. DSH default shape: generic title + rawInput +
- *  kind/category. The renderer wraps it with the right card primitive. */
 export function presentToolCall(
   toolName: string,
   args: unknown,
@@ -245,8 +195,7 @@ export function presentToolResult(
       return drawingListToGeneric(result);
     case 'content_writeBody':
       return writeBodyToDiff(args, result);
-    // DSH 自带 fs / shell 工具 → 走 src/shared/tool-presentation-helpers
-    // 投影到对应 UI card。不投影会退化成 JsonBlock（plan O6）。
+
     case 'read':
     case 'read_image':
       if (typeof result === 'string' || Array.isArray(result)) return genericResult(toolName, result);
@@ -286,18 +235,20 @@ export function summarizeToolCall(
   const a = typeof args === 'object' && args !== null
     ? args as Record<string, unknown>
     : undefined;
-  // DSH-native intent slot: when the model fills `description`, prefer it over
-  // the per-tool structured subject. This is the UI hook for the
-  // cordis.yml "工具调用风格" prompt rule ("调起任何工具前先写一句中文意图")
-  // and the DSH primitives' SUMMARY_KEYS (which already put `description`
-  // first for bash/code). A short Chinese phrase here makes the collapsed
-  // row read like "查询 TODO · 看看本周到期" instead of "查询 TODO · {…}".
+
   if (a) {
     const desc = stringField(a, 'description');
     if (desc) return truncate(desc, 60);
   }
   const resultTitle = (): string | undefined => stringField(result, 'title');
   switch (toolName) {
+    case 'todo_write': {
+      const todos = (a?.todos ?? (result as { todos?: unknown } | null)?.todos);
+      if (!Array.isArray(todos)) return '维护本轮 AI 执行计划';
+      const completed = todos.filter(item => item?.status === 'completed').length;
+      const active = todos.find(item => item?.status === 'in_progress');
+      return truncate(`共 ${todos.length} 步，已完成 ${completed} 步${active?.content ? `；进行中：${active.content}` : ''}`, 60);
+    }
     case 'todo_metadata':
       return truncate(stringField(result, 'title') ?? stringField(a, 'id') ?? '更新任务的附加字段', 60);
     case 'skill':
@@ -407,13 +358,7 @@ export function summarizeToolCall(
     }
     case 'conversation_rename':
       return truncate(stringField(a, 'title') ?? '', 60);
-    // DSH 自带 fs / shell 工具的 collapsed-row 摘要：
-    //   read / read_image → 文件路径
-    //   write            → 文件路径 + 字节数（如果 result 带 bytesWritten）
-    //   edit             → 文件路径
-    //   bash / pwsh      → 命令前 60 字
-    //   grep             → pattern
-    //   glob             → pattern
+
     case 'read':
     case 'read_image': {
       const fp = stringField(a, 'file_path') ?? stringField(a, 'path') ?? '';
@@ -472,6 +417,7 @@ function kindFor(toolName: string): ToolCallKind {
 function titleFor(toolName: string): string {
   // Friendly Chinese label for the card title; falls back to the raw toolName.
   const map: Record<string, string> = {
+    'todo_write': '更新执行计划',
     'todo_metadata': '更新任务附加信息',
     'skill': '使用技能',
     'skill_list': '查看技能清单',
@@ -517,7 +463,7 @@ function titleFor(toolName: string): string {
     'app_currentContext': '当前焦点',
     'web_search': '搜索网页',
     'web_fetch': '读取网页',
-    // DSH 自带 fs / shell 工具
+
     'read': '读取文件',
     'read_image': '查看图片',
     'write': '写入文件',
@@ -703,12 +649,7 @@ function drawingListToGeneric(result: unknown): ToolResultView {
 // ─── content_writeBody → DiffResultView ─────────────────────────────────
 
 function writeBodyToDiff(args: unknown, result: unknown): ToolResultView {
-  // L5-A: dsh-runtime's content_writeBody.execute snapshots the previous
-  // body via md.readBody() and attaches it as __oldText on the result before
-  // presentationMeta pass-through. Read it here so DiffBlock renders a real
-  // red/green diff (instead of an all-additions "覆盖" view when oldText
-  // is null). Falls back to null on first-write / missing-file — DiffBlock
-  // handles null gracefully by treating the new content as a full replace.
+
   const id = stringField(args, 'id') ?? 'todo';
   const md = stringField(args, 'markdown') ?? '';
   const oldText = typeof result === 'object' && result !== null

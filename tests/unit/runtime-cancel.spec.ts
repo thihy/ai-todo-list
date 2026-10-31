@@ -1,6 +1,6 @@
 // runtime.cancel / disposeConversation 修复的回归测试。
 //
-// 症状背景：旧 AIPane 的 Stop 按钮点下去后，DSH agent 被 cancel 但 in-flight
+// 症状背景：旧 AIPane 的 Stop 按钮点下去后，AI agent 被 cancel 但 in-flight
 // tool / pending HITL entries 全部卡住。修复路径：
 //   1. `drainPendingForConversation(convId)` 在 runtime.cancel 和
 //      disposeConversation 里被调用，把那个 conv 的 pending question /
@@ -40,7 +40,7 @@ vi.mock('../../src/main/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-const runtime = await import('../../src/main/dsh/dsh-runtime');
+const runtime = await import('../../src/main/ai/runtime');
 const {
   drainPendingForConversation,
   __pendingSnapshotForTest,
@@ -190,7 +190,7 @@ describe('drainPendingForConversation', () => {
     }
   });
 
-  it('rejects pending question promises (DSH waterfall error path)', async () => {
+  it('rejects pending question promises (AI waterfall error path)', async () => {
     const qa = __seedPendingQuestionForTest(CONV_A, 'qa');
     drainPendingForConversation(CONV_A);
     await expect(qa.promise).rejects.toThrow(/aborted before the user answered/);
