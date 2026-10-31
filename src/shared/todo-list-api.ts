@@ -335,6 +335,7 @@ export interface TodoListApi {
     compactSize(count: number): Promise<IpcResponse<'app.compactSize'>>;
     compactConfigure(patch: { enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }): Promise<IpcResponse<'app.compactConfigure'>>;
     compactMenu(): Promise<IpcResponse<'app.compactMenu'>>;
+    compactTaskMenu(todoId: string): Promise<IpcResponse<'app.compactTaskMenu'>>;
     /** Pop the native application menu at the cursor (title-bar 菜单 button). */
     popupMenu(): Promise<IpcResponse<'app.popupMenu'>>;
     /** Pop a single category's submenu (flat topbar buttons). */

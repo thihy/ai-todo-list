@@ -1,0 +1,4 @@
+- [x] Distinguish empty/missing/stopped outputs and expose missing-result diagnostics; localize todo_write.
+- [x] Add authoritative main snapshots and renderer reconciliation, including cancellation acknowledgement and owned background jobs.
+- [x] Cover and label floating children and grandchildren independent of parent completion.
+- [ ] Verify focused and full tests, real Electron reload/PowerShell continuation and production build.
