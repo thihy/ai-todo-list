@@ -13,6 +13,14 @@ export const IconMore: React.FC<IconProps> = (p) => (
   <Svg {...p}><circle cx="3" cy="8" r=".7" /><circle cx="8" cy="8" r=".7" /><circle cx="13" cy="8" r=".7" /></Svg>
 );
 
+/** Settings — follows the shared 16px line-icon convention. */
+export const IconSettings: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M6.5 1.5h3l.4 1.8 1.1.6 1.8-.5 1.5 2.6-1.4 1.3v1.4l1.4 1.3-1.5 2.6-1.8-.5-1.1.6-.4 1.8h-3l-.4-1.8-1.1-.6-1.8.5-1.5-2.6 1.4-1.3V7.3L1.7 6l1.5-2.6 1.8.5 1.1-.6z" />
+    <circle cx="8" cy="8" r="2.3" />
+  </Svg>
+);
+
 export const IconImport: React.FC<IconProps> = (p) => (
   <Svg {...p}><path d="M8 1.8v7.5m-3-3 3 3 3-3M2.5 10v3a.8.8 0 0 0 .8.8h9.4a.8.8 0 0 0 .8-.8v-3" /></Svg>
 );

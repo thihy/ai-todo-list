@@ -1,0 +1,37 @@
+/* Density is local to the task list; both modes reuse the same tree and actions. */
+.task-list__density { display: flex; justify-content: flex-end; gap: 2px; padding: 0 12px 8px; }
+.task-list__density button { border: 0; border-radius: 4px; padding: 4px 10px; background: transparent; color: var(--fg-secondary); font: inherit; cursor: pointer; }
+.task-list__density button[aria-pressed="true"] { background: var(--bg-active); color: var(--accent-primary); }
+.task-list--compact .task-row { min-height: 30px; padding: 3px 6px; border-left-width: 4px; border-radius: 4px; box-shadow: none; background: transparent; }
+.task-list--compact .task-row:hover { background: var(--bg-soft); }
+.task-list--compact .task-row.is-active { background: var(--bg-active); padding-left: 6px; }
+.task-list--compact .task-row__main { flex-direction: row; align-items: center; gap: 4px; }
+.task-list--compact .task-row__title-line { flex: 1; min-width: 0; }
+.task-list--compact .task-row__title { flex: 1; min-width: 0; font-size: 13px; }
+.task-list--compact .task-row__toggle { order: -1; }
+.task-list--compact .task-row__meta-line { flex: 0 0 auto; }
+.task-list--compact .task-row__meta-pills { display: none; }
+.task-list--compact .task-row__actions { display: none; }
+.task-list--compact .task-row:hover .task-row__actions,
+.task-list--compact .task-row:focus-within .task-row__actions,
+.task-list--compact .task-row.is-creating-subtask .task-row__actions { display: flex; }
+.task-list--compact .task-list__root-tasks,
+.task-list--compact .planned-section__list,
+.task-list--compact .other-section__list,
+.task-list--compact .non-today-section__list,
+.task-list--compact .task-branch__children { gap: 0; }
+.task-list.task-list--compact .task-row[data-priority="high"] .task-row__title { color: var(--accent-danger); }
+.task-list.task-list--compact .task-row[data-priority="very-high"] .task-row__title { color: var(--accent-danger); font-weight: 700; }
+.task-list.task-list--compact .task-row[data-priority="medium"] .task-row__title { color: var(--accent-warning, #9a680f); }
+.task-list.task-list--compact .task-row.is-done .task-row__title,
+.task-list.task-list--compact .task-row.is-cancelled .task-row__title { color: var(--fg-muted); }
+@media (pointer: coarse) { .task-list--compact .task-row__actions { display: flex; } .task-list--compact .task-row { min-height: 44px; } }
+.task-list__view-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 12px 10px; }
+.task-list__view-label { color: var(--fg-primary); font-weight: 600; }
+.task-list__view-count { color: var(--fg-secondary); font-size: 12px; }
+.task-list__view-toolbar .task-list__density { margin-left: auto; padding: 2px; border: 1px solid var(--border-default); border-radius: 5px; }
+.task-list--compact .task-row__icon { display: none; }
+.task-list--compact .task-row__title-line > .status-select { order: -1; margin-left: 0; flex-shrink: 0; }
+.task-list--compact .task-row__toggle { order: -2; }
+.task-list .other-section__header,
+.task-list .non-today-section__header { display: none; }

@@ -3,6 +3,7 @@
 import { app, BrowserWindow, shell, protocol, net, Menu, dialog } from 'electron';
 import { join } from 'node:path';
 import { CompactWindowController } from './compact-window';
+import { PetService } from './pet/service';
 import { registerAutomations } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
 import { mkdirSync, readFileSync, statSync, readdirSync } from 'node:fs';
@@ -415,6 +416,8 @@ function bootstrap(): void {
       }
     });
     registerSettingsHandlers(settings, handle, rootDir);
+    const pet = new PetService({ getEndpoint: () => resolveEndpoint(settings.get()), repo, md, drawings,
+      conversations, db: handle.db, attachmentsDir, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
     registerDiagnosticsHandlers(settings, handle.db);
     registerHealthHandlers(handle.db);
 
@@ -710,6 +713,7 @@ function bootstrap(): void {
       shutdown ??= (async () => {
         try {
           const { resetAIRuntimeForRetry } = await import('./ai/runtime');
+          await pet.close();
           await resetAIRuntimeForRetry();
         } finally {
           capture.destroy();

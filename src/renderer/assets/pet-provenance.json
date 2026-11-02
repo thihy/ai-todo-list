@@ -1,0 +1,239 @@
+{
+  "source": "thihy_ai_pet",
+  "importedAt": "2026-11-01",
+  "purpose": "Existing reviewed cat and dog runtime media; copied without image edits",
+  "files": [
+    {
+      "path": "src/renderer/assets/companion-graph/crouch_to_sit.webm",
+      "sha256": "0403386321222de6b909fd9aeb5be76fc464a257ae0d2c93b1aeeb609c599015"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/drag_hold.webm",
+      "sha256": "91a0dcb4ad22d5a9b8d248432cfc0d21562a1be406b3bc92b16bf370d8fec53f"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/fall_asleep.webm",
+      "sha256": "32449e41deb8cfdf0d98311b95d81fb72988b856fcdfa92f9f8a72f4995ed1ec"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/front_blink.webm",
+      "sha256": "dc62e27461e8df706a8bd5f5917a2958ec2d1ed985dc8cf850715cf3b9ce8b37"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/front_breathe.webm",
+      "sha256": "180131cbcfc2504c634f979ce5d86b1959ffa26943a44ab722c2859829d5bde9"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/front_ears.webm",
+      "sha256": "dc5a3dd6d942adc2770840d7b6c056b5d5c6f5d26cb3b036d8b6738540680d37"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/front_step_left.webm",
+      "sha256": "2e495b7d2999f7887613b35314656b52d89dac8a3ea9ee29fd757120f5d8922c"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/front_step_right.webm",
+      "sha256": "c766621fc46a60c42f03b92f4852a6975dbcd4f67a8fb0099ad412adaaecc09f"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/land.webm",
+      "sha256": "6eacaa5ad55a3f6f0027c51282f08f4f8d69f51dcf18c468b1e3f686ffb4016b"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/left_step_front.webm",
+      "sha256": "f96ec2312ab987d94903a74a541fc7927829744f1a74e16d95577e62a2b1f716"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/left_step_home.webm",
+      "sha256": "fd74dd0fb4b67adf61d24242aa774d070dac47cde51e74224d04925806530867"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/left_to_sit.webm",
+      "sha256": "af2918bc85536d5e53a0023d15cc2ed8781d462a074722b7cd8f1bb9df77dd43"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/lift_paw.webm",
+      "sha256": "a8ed33cf2a77e2a36646ae036d8ab4872786ebb07cc15c68dd67ab96456503b1"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/lower_paw.webm",
+      "sha256": "e47f41c09029fb0cab33a07ae2bd6a46d3385ca583c656df28deb7fd293bce60"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/poster.png",
+      "sha256": "3f030714f4397e7101ead1bfad197db5ab1fc34b234374c631b8e29a937e402e"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/pounce_quick.webm",
+      "sha256": "caca17f25d29f4a1aa2d6e914094bf0a63f6724568df05a0123569b2c685aa0c"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/pounce.webm",
+      "sha256": "be754b724fab8885fae9c0474a106b007d8eb87d09fcbdd3f6319701f1a7f0da"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/prepare_pounce.webm",
+      "sha256": "cf4ba5b8cfdddb0fd3365d55a350b256fe1e2bc6a52ad43f7bc31efea516fe3e"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/recover_crouch.webm",
+      "sha256": "2a6afdf9280c505ad398b73be5f7de015facaac4c94f30fe12e4e74851d7b0fb"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/right_step_front.webm",
+      "sha256": "a43289df04c881996185e4db8491f7032dfe30de0e6ffbb892b512fa36a86766"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/right_step_home.webm",
+      "sha256": "05d4e6301390ad5b33d85724e159796dd96f3dea186b5187ff73f8028a7ca9df"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/scratch.webm",
+      "sha256": "f43f78281fd2550a72f8b7c95ff9ce30f046319115653fbd3291c02c7c63b8aa"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/sit_breathe.webm",
+      "sha256": "6b6f62662de97b92e3bf8306cbd3ac94836cfed84ae1ec473fb1e13815324e07"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/sit_down_curious.webm",
+      "sha256": "e84ae1ff0032ef0471e2bb294bff06560d5be51a74ff318f7e4778bbc2d5cff6"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/sit_down.webm",
+      "sha256": "f74373cb1e7066165a2b9bbb460fde14a4c82ee938ab65a7ae6fc9d03f9bbd0b"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/sleep_breathe.webm",
+      "sha256": "0e4d00fc31de2539e6e15bf0f5f7cd7780022f98328c7a81cc59cbfd560df1d4"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/stand_up.webm",
+      "sha256": "e620005e386afe97f9bc5f0f4af2ce7f8e42b2b3937461fc9d0d683e3283e813"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/start_walk_right.webm",
+      "sha256": "0ea9ffce8c10cd4ed4136b634877171ff0e457fc8112323d1b61deaf8d1f19d7"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/step_to_left.webm",
+      "sha256": "1cd2b646360ca52b2c8289dd93d5e3c24616fdab1e48f9fe7dba671ad1638835"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/step_to_right.webm",
+      "sha256": "a31695d1469b6aa4462f382e001f01bfaf9b67471c51604513297a8049d94013"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/stop_walk_right.webm",
+      "sha256": "5b22a0aa13c9cbe2bd437781f6e3e872e7b1f7827b3c0c485ae4b5406cd84666"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/wake_up.webm",
+      "sha256": "e3496e9a2d08cb661494b4cb018e0252aabed852364bc203088cfc56e1c4c89c"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/walk_left.webm",
+      "sha256": "6c5a0ed36465df689034464d86f1a19f86d4687ab7678f763a32f29cf0ea586c"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/walk_right.webm",
+      "sha256": "ee3fca4c291049e5bf81f51bddaed2c1a03a320e353b0c1acc325e60bc17b654"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/crouch.png",
+      "sha256": "bfc2f22180817f8f3c5b0de225d2d3726e5b69efaa5ec30fd76dda30acd31856"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/front.png",
+      "sha256": "3f030714f4397e7101ead1bfad197db5ab1fc34b234374c631b8e29a937e402e"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/gait_right.png",
+      "sha256": "c2f335d747254da572e2aa294657ebe0882b4a562856526b7a5b5bf87e328268"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/left.png",
+      "sha256": "f52112ebab7bfecb665e9e0ff4e72a9ea1e57a78c4a5d2dfa22f2fba3cbbe5f1"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/lifted.png",
+      "sha256": "f7995d7aa11e403de9babff7cf60310dcd304c62128a985182850a86a3a03523"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/paw_front.png",
+      "sha256": "90f4a9309b303aaa497df0877372f4242191ab1d9d6a9aa7fb2436471073a006"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/right.png",
+      "sha256": "c0c07b468c0a8486d95c861a7e451be4bd9c56b97f8e76c977bbb3c73560be18"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/sit_front.png",
+      "sha256": "d239d62594bc7e69fc157daddbaf4715704daadd881445e3d4a99eaa34c7dd9d"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/sleep_front.png",
+      "sha256": "1e7fd5d975524fb0c7f8cd050bb50305edebf8b8b99efe1126c248877c00500d"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/step_left.png",
+      "sha256": "5c79a310ce2a0df4e52ed84dc3a71298cf073cff7254bf3f3afcdf0f36602fc4"
+    },
+    {
+      "path": "src/renderer/assets/companion-graph/keyframes-rgba/step_right.png",
+      "sha256": "5fb2e88287050b9fd79a7d013ca174c5452bbe14f1ac8cc8c012dc14d62fcacd"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/keyframes/front.png",
+      "sha256": "c377c07b15417101ac13084f0af837471d94b08f7f6587c9161aac96cea6cac0"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/keyframes/paw_front.png",
+      "sha256": "d199f57e43d2018b8fd04cd31df9ba03c765ff1122374848a39086ddb4ff73d8"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/keyframes/sit_front.png",
+      "sha256": "414051d74bb101c2301614fcef30786fb59692c9fa188a7049cab5e36b899521"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/keyframes/sleep_front.png",
+      "sha256": "9ad3d369870478c50290ebd06772cde5a27db3f28a3b90b27ecd04f24d6e32ff"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/fall_asleep.webm",
+      "sha256": "e51d993a401c6feea9e8d2cb2431bb65ba55fce24efa0155693bec3576307800"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/lift_paw.webm",
+      "sha256": "bfcc7a4c8cc25bf6ea37618d2a2bb67a58e5e4a9b801bb6ef6d441f0a0297fc6"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/lower_paw.webm",
+      "sha256": "0ff3679f88c036dafdb83800168cd3130a50a7e8313788be95ff07c22f377bab"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/sit_down.webm",
+      "sha256": "3483df780379cbcde65dde694bea4ab9659cef817ed80907acc6ad2f988d0f33"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/sit_idle.webm",
+      "sha256": "c48ad642d4c673d86c3868bc930e658b6356d7882f9a8cc529068b081e879aca"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/sleep_idle.webm",
+      "sha256": "16408738478571955ad06a49cfde105a10f7a2f2c88f835120105f88167eb540"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/stand_idle.webm",
+      "sha256": "6aa807ec33f4f0219c6d42f8287d1260da18d38420fc81f995f01f49d4eb0ef4"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/stand_up.webm",
+      "sha256": "2b76d620a5f7cd96f54a85e047ad7b9bbdcb4fe82bdf64dcbb7b99c2eb8d7237"
+    },
+    {
+      "path": "src/renderer/assets/puppy-graph/runtime/wake_up.webm",
+      "sha256": "fcf3d2250b4e4756cf0d4d992c22a79f4f7b76aa5980cfb66ff362647b25eafc"
+    }
+  ]
+}

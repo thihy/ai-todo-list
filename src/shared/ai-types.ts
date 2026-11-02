@@ -208,6 +208,7 @@ export interface UserQuestionItem {
 
 /** Single-question batch as it travels main → renderer. */
 export interface UserQuestionRequest {
+  expiresAtMs?: number;
   reqId: string;
   invocationId: string;
 
@@ -230,6 +231,7 @@ export interface UserQuestionAnswer {
 }
 
 export interface UserApprovalRequest {
+  conversationId?: string;
   reqId: string;
   invocationId: string;
   toolName: string;

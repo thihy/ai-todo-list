@@ -43,6 +43,7 @@ function invoke<C extends IpcChannelName>(
 // Channel-list listeners: map event name to renderer-side listener.
 // Each `app:*` event coming from main is re-emitted on window.todoList.on*.
 const APP_EVENTS: AppEvent[] = [
+  'pet:changed',
   'app:compact-interaction',
   'app:todo-created',
   'app:navigate',
@@ -87,6 +88,16 @@ function onAppEvent<E extends AppEvent>(
 }
 
 const api: TodoListApi = {
+  pet: {
+    snapshot: () => invoke('pet.snapshot', undefined),
+    configure: input => invoke('pet.configure', input),
+    send: input => invoke('pet.send', input),
+    work: input => invoke('pet.work', input),
+    stop: () => invoke('pet.stop', undefined),
+    hit: hit => invoke('pet.hit', { hit }),
+    drag: active => invoke('pet.desktop.drag', { active }),
+    animation: input => invoke('pet.desktop.animation', input),
+  },
   skill: {
     list: () => invoke('skill.list', undefined),
     install: (source) => invoke('skill.install', { source }),

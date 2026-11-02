@@ -70,6 +70,7 @@ export type HistoryTurn =
 export type AIRawEvent = { type: string; data?: unknown };
 
 export interface AIRuntime {
+  appendContext?(conversationId: string, id: string, text: string): Promise<void>;
   isConversationRunning?(conversationId: string): boolean;
   backgroundJobs?(conversationId: string): Array<{ id: string; kind: string; status: string; invocationId?: string }>;
   skillCatalog(): Promise<import('../../shared/assistant-capabilities').SkillItem[]>;

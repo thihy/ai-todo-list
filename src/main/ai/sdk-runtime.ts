@@ -15,7 +15,7 @@ import { encodeTaskCreationEnvelope } from '../../shared/task-creation';
 import { tierFor } from '../../shared/permission-tiers';
 import { globalSkillRoots } from '../ai/file-access';
 import { isWithinWorkspace } from '../ai/path-guard';
-import { handleUserQuestionRequest, handleUserApprovalRequest, drainPendingForConversation, cancelAllPending } from './interactions';
+import { handleUserQuestionRequest, handleUserApprovalRequest, drainPendingForConversation } from './interactions';
 import { CanvasImageStore } from './image-store';
 import { createWebTools } from './web-tools';
 import { createWindowsShellOperations } from './windows-shell';
@@ -30,7 +30,12 @@ import { reviewAutoTool } from './auto-review';
 import { createDrawingAgentContext } from '../drawing/agent-context';
 import { connectDrawingTools } from './sdk-drawing-tools';
 
-export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> {
+export interface SdkRuntimeOptions {
+  toolFilter?: (conversationId: string, toolName: string) => boolean;
+  tools?: (conversationId: string) => ToolDefinition[];
+  systemPrompt?: (conversationId: string) => string;
+}
+export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeOptions = {}): Promise<AIRuntime> {
   const root = join(deps.attachmentsDir, '..', 'pi-sdk');
   const workspace = deps.settings.getAIWorkspaceDir();
   await mkdir(workspace, { recursive: true });
@@ -182,7 +187,9 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
           return { content: [{ type: 'text', text: await readFile(skill.filePath, 'utf8') }], details: { name: skill.name, path: skill.filePath } };
         } });
         const drawingContext = deps.drawingCanvasHost ? createDrawingAgentContext(deps.drawingCanvasHost, id => deps.drawings.get(id)?.todoId) : undefined;
-        const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona, tools, sessionManager, skillCatalog: skills,
+        tools.push(...(options.tools?.(id) ?? []));
+        if (options.toolFilter) for (let index = tools.length - 1; index >= 0; index--) if (!options.toolFilter(id, tools[index].name)) tools.splice(index, 1);
+        const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona + '\n' + (options.systemPrompt?.(id) ?? ''), tools, sessionManager, skillCatalog: skills,
           extensions: drawingContext ? [pi => {
             pi.on('context', async event => {
               const content = await drawingContext.read();
@@ -200,6 +207,11 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
     return pending;
   }
   const runtime: AIRuntime = {
+    async appendContext(id, noticeId, text) {
+      const session = await ensureSession(id);
+      const exists = session.sessionManager.getEntries().some(entry => entry.type === 'custom_message' && entry.customType === 'pet-agent-report' && (entry.details as { noticeId?: string } | undefined)?.noticeId === noticeId);
+      if (!exists) await session.sendCustomMessage({ customType: 'pet-agent-report', content: text, display: false, details: { noticeId } }, { triggerTurn: false });
+    },
     isConversationRunning: id => active.has(id), backgroundJobs: id => jobs.list(id),
     skillCatalog: async () => skills().map(skill => ({ name: skill.name, description: skill.description, path: skill.filePath, source: 'application', userInvocable: true })),
     commandCatalog: async () => [{ name: 'help', description: '查看命令' }, { name: 'skills', description: '查看技能' }, { name: 'compact', description: '压缩模型上下文' }, { name: 'automations', description: '查看自动化' }],
@@ -288,7 +300,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps): Promise<AIRuntime> 
     pinPermissionPreset() { return true; },
     async dispose() {
       try { await Promise.all([...sessions.keys()].map(id => runtime.disposeConversation(id))); }
-      finally { cancelAllPending(); await (await drawingTools)?.dispose(); drawingTools = undefined; }
+      finally { for (const id of sessions.keys()) drainPendingForConversation(id); await (await drawingTools)?.dispose(); drawingTools = undefined; }
     },
   };
   return runtime;

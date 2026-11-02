@@ -1,0 +1,21 @@
+{
+  "name": "pet-agent",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Persistent conversational agent and long-running work coordinator",
+  "files": ["dist/*.js", "dist/*.d.ts", "examples", "README.md"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./storage": { "types": "./dist/storage.d.ts", "import": "./dist/storage.js" },
+    "./pi": { "types": "./dist/pi.d.ts", "import": "./dist/pi.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.contracts.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "0.85.1" },
+  "peerDependenciesMeta": { "@earendil-works/pi-coding-agent": { "optional": true } },
+  "engines": { "node": ">=20.19.0" },
+  "devDependencies": { "@earendil-works/pi-coding-agent": "0.85.1", "typescript": "^5.6.3", "vitest": "^2.1.6", "@types/node": "^22.10.0" }
+}

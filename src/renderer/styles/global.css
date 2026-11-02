@@ -3686,7 +3686,9 @@ a:hover {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, #34D399, #047857);
+  background: var(--accent-primary);
+  box-shadow: none;
+  border: none;
   color: #fff;
   font-size: var(--font-xs);
   font-weight: 700;

@@ -41,6 +41,7 @@ import type { TagDef } from './todo-types';
 // --- App events pushed from main ---
 
 export type AppEvent =
+  | 'pet:changed'
   | 'app:todo-created'
   | 'app:navigate'
   | 'app:update-available'
@@ -81,6 +82,7 @@ export type AppEvent =
 export type DataScope = 'todos' | 'content' | 'drawings' | 'conversations' | 'tags' | 'automations';
 
 export interface AppEventMap {
+  'pet:changed': Record<string, never>;
   'app:drawing-context': import('./drawing-engine').DrawingContextRequest;
   'app:drawing-engine': import('./drawing-engine').DrawingEngineCommand;
   'app:compact-interaction': { active: boolean; opacity: number; titleHovered: boolean };
@@ -195,6 +197,16 @@ export interface SettingsPatchArgs {
 // --- TodoListApi ---
 
 export interface TodoListApi {
+  pet: {
+    snapshot(): Promise<IpcResponse<'pet.snapshot'>>;
+    configure(input: IpcRequest<'pet.configure'>): Promise<IpcResponse<'pet.configure'>>;
+    send(input: IpcRequest<'pet.send'>): Promise<IpcResponse<'pet.send'>>;
+    work(input: IpcRequest<'pet.work'>): Promise<IpcResponse<'pet.work'>>;
+    stop(): Promise<IpcResponse<'pet.stop'>>;
+    hit(hit: boolean): Promise<IpcResponse<'pet.hit'>>;
+    drag(active: boolean): Promise<IpcResponse<'pet.desktop.drag'>>;
+    animation(input: IpcRequest<'pet.desktop.animation'>): Promise<IpcResponse<'pet.desktop.animation'>>;
+  };
   skill: {
     list(): Promise<IpcResponse<'skill.list'>>;
     install(source?: string): Promise<IpcResponse<'skill.install'>>;

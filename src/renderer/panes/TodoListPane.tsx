@@ -30,6 +30,7 @@ import { StatusSelect } from '../components/StatusSelect';
 import { IconCalendar, IconCollapseBar, IconDrawing, IconInboxEmpty, IconTrash } from '../components/icons';
 import { todayDateKey } from '../components/PlanGuideModal';
 import TodayGlyph from '../components/TodayGlyph';
+import './todo-list-density.css';
 
 export const TodoListPane: React.FC<{
   filter: ListFilter;
@@ -47,6 +48,14 @@ export const TodoListPane: React.FC<{
 }> = ({ filter, sort, selectedId, onSelect, onSubtaskCreated, onAiCreated, onCompose, onCollapse, toastBus }) => {
   const repoFilter = filterToRepoFilter(filter);
   const { data, loading, refresh } = useTodos(repoFilter);
+  const [density, setDensity] = useState<'card' | 'compact'>(() => {
+    try { return localStorage.getItem('todo-list-density') === 'compact' ? 'compact' : 'card'; }
+    catch { return 'card'; }
+  });
+  const changeDensity = (next: 'card' | 'compact') => {
+    setDensity(next);
+    try { localStorage.setItem('todo-list-density', next); } catch { /* Display remains usable without storage. */ }
+  };
 
   // Auto-refresh when a new todo is created elsewhere (capture window, AI).
   // 主进程在 AI 走 todo_create 建完任务后会推 app:todo-created { id }，
@@ -299,7 +308,7 @@ export const TodoListPane: React.FC<{
   const viewEmpty = todayEmpty || nonTodayEmpty || allEmpty;
   const isEmpty = !loading && data.length === 0;
   return (
-    <section className="task-list" aria-label="任务列表">
+    <section className={`task-list task-list--${density}`} aria-label="任务列表">
       {/* This pane owns the column's visible chrome. The resizable width and
           the right border live on the TaskListPanel shell that wraps it —
           width in particular MUST stay on the wrapper, because that is the
@@ -347,6 +356,15 @@ export const TodoListPane: React.FC<{
           )}
         </div>
       </header>
+
+      <div className="task-list__view-toolbar">
+        <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : filter.kind === 'all' ? '全部待办' : '当前筛选'}</span>
+        <span className="task-list__view-count">{data.length}</span>
+      <div className="task-list__density" role="group" aria-label="任务列表显示方式">
+        <button type="button" aria-pressed={density === 'card'} onClick={() => changeDensity('card')}>卡片</button>
+        <button type="button" aria-pressed={density === 'compact'} onClick={() => changeDensity('compact')}>紧凑</button>
+      </div>
+      </div>
 
       <div className="task-list__body">
         <>
@@ -1026,7 +1044,7 @@ const TaskRow: React.FC<{
           <span className="task-row__icon" aria-hidden="true">
             {hasSubtasks ? <TaskBranchGlyph open={subtasksExpanded} done={recede} /> : <TaskGlyph done={recede} />}
           </span>
-          <span className="task-row__title">{todo.title || '(无标题)'}</span>
+          <span className="task-row__title" title={todo.title || '(无标题)'}>{todo.title || '(无标题)'}</span>
           {/* 今日状态指示不再在行内以图标方式展示 —— 改为让下方的
               "+ 今日" 按钮同时承担 toggle：实心 = 已加入今日，空心 = 未加入。
               这样上下半区不需要靠一个重复的小绿点区分。 */}

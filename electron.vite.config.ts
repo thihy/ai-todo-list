@@ -58,6 +58,7 @@ export default defineConfig({
           index: resolve('src/renderer/index.html'),
           capture: resolve('src/renderer/capture.html'),
           screenshot: resolve('src/renderer/screenshot.html'),
+          pet: resolve('src/renderer/pet.html'),
         },
       },
     },

@@ -263,6 +263,7 @@ export function handleUserQuestionRequest(
     }
     const payload = {
       ...questionRequestPayload(reqId, request),
+      expiresAtMs: Date.now() + INTERACTION_TIMEOUT_MS,
       ...(conversationId ? { conversationId } : {}),
     };
     logger.info(`AI user-questions/request: reqId=${reqId} questions=${payload.questions.length} conv=${conversationId}`);
@@ -319,6 +320,7 @@ export function handleUserApprovalRequest(req: {
       for (const w of BrowserWindow.getAllWindows()) {
         if (!w.isDestroyed()) {
           w.webContents.send('ai:user-approval-request', {
+            conversationId: convId,
             reqId,
             invocationId: '',
             toolName: req.toolName,

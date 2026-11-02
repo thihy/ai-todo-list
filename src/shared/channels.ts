@@ -26,6 +26,8 @@ import type { IpcChannelName, IpcRegistry, IpcRequest, IpcResponse } from './ipc
  *  `IpcRegistryKeysExhaustive` type assertion at the bottom of this
  *  file errors at compile time if you forget. */
 const RUNTIME_CHANNEL_KEYS = [
+  'pet.snapshot', 'pet.configure', 'pet.send', 'pet.work', 'pet.stop', 'pet.hit',
+  'pet.desktop.drag', 'pet.desktop.animation',
   'skill.list',
   'skill.install',
   'ai.commands',

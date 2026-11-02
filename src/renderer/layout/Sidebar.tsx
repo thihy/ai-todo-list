@@ -14,9 +14,13 @@
 //   - onSelectFilter triggers App.tsx's listFilter state update + hash
 //     sync (same path the Topbar filter buttons use).
 
-import React from 'react';
+import React, { useRef } from 'react';
 import type { ListFilter } from '../router';
 import { UserMenu } from '../components/UserMenu';
+import { useTodos } from '../hooks/useTodoListApi';
+import { todayDateKey } from '../components/PlanGuideModal';
+import { IconCalendar, IconSettings } from '../components/icons';
+import './sidebar-navigation.css';
 
 type Item = {
   kind: ListFilter['kind'];
@@ -34,7 +38,26 @@ export const Sidebar: React.FC<{
   listFilter: ListFilter;
   onSelectFilter: (f: ListFilter) => void;
   onOpenSettings: () => void;
-}> = ({ listFilter, onSelectFilter, onOpenSettings }) => (
+}> = ({ listFilter, onSelectFilter, onOpenSettings }) => {
+  const { data } = useTodos({});
+  const petToggleBusy = useRef(false);
+  const togglePet = async () => {
+    if (petToggleBusy.current) return;
+    petToggleBusy.current = true;
+    try {
+      const result = await window.todoList.pet.snapshot();
+      if (!result.ok) return;
+      const visible = result.data.enabled;
+      await window.todoList.pet.configure(visible ? { enabled: false } : { enabled: true, panelOpen: true });
+    } finally { petToggleBusy.current = false; }
+  };
+  const today = todayDateKey();
+  const counts = {
+    today: data.filter(t => t.plannedFor === today).length,
+    'non-today': data.filter(t => t.plannedFor !== today).length,
+    all: data.length,
+  };
+  return (
   <nav className="sidebar" aria-label="侧边导航">
     {ITEMS.map((it) => {
       const active = listFilter.kind === it.kind;
@@ -48,16 +71,29 @@ export const Sidebar: React.FC<{
           aria-current={active ? 'page' : undefined}
           onClick={() => onSelectFilter({ kind: it.kind } as ListFilter)}
         >
-          <Glyph name={it.icon} />
+          {it.icon === 'today' ? <IconCalendar size={22} /> : <Glyph name={it.icon} />}
+          <span className="sidebar__label">{it.label}</span>
+          <span className="sidebar__count">{counts[it.kind as keyof typeof counts] ?? 0}</span>
         </button>
       );
     })}
     <div className="sidebar__spacer" />
+    <button type="button" className="sidebar__item" title="显示 / 隐藏桌宠" aria-label="显示 / 隐藏桌宠"
+      onClick={() => { void togglePet(); }}>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <ellipse cx="12" cy="16" rx="5" ry="4" /><ellipse cx="5" cy="9" rx="2" ry="3" /><ellipse cx="10" cy="5.5" rx="2" ry="3" /><ellipse cx="16" cy="5.5" rx="2" ry="3" /><ellipse cx="20" cy="10" rx="2" ry="3" />
+      </svg>
+      <span className="sidebar__label">宠物</span>
+    </button>
+    <button type="button" className="sidebar__item" onClick={onOpenSettings} aria-label="设置" title="设置">
+      <IconSettings size={22} /><span className="sidebar__label">设置</span>
+    </button>
     <div className="sidebar__avatar-slot">
       <UserMenu onOpenSettings={onOpenSettings} />
     </div>
   </nav>
-);
+  );
+};
 
 // SVG glyph collection — 24×24 viewBox, stroke width 1.8, heavier than the
 // generic 16px icon-btn set so the rail's icons read at a glance

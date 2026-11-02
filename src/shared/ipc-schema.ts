@@ -543,6 +543,14 @@ export interface CleanupApplyResult {
 // ----- Channel registry -----
 
 export interface IpcRegistry {
+  'pet.snapshot': IpcChannel<void, IpcResult<import('./pet-types').PetSnapshot>>;
+  'pet.configure': IpcChannel<{ enabled?: boolean; character?: 'cat' | 'dog'; panelOpen?: boolean; motion?: boolean }, IpcResult<void>>;
+  'pet.send': IpcChannel<{ id: string; text: string; workId?: string }, IpcResult<void>>;
+  'pet.work': IpcChannel<{ id: string; action: 'retry' | 'cancel' }, IpcResult<void>>;
+  'pet.stop': IpcChannel<void, IpcResult<void>>;
+  'pet.hit': IpcChannel<{ hit: boolean }, IpcResult<void>>;
+  'pet.desktop.drag': IpcChannel<{ active: boolean }, IpcResult<void>>;
+  'pet.desktop.animation': IpcChannel<{ clip?: string | null; [key: string]: unknown }, IpcResult<void>>;
   'skill.list': IpcChannel<void, IpcResult<import('./assistant-capabilities').SkillItem[]>>;
   'skill.install': IpcChannel<{ source?: string }, IpcResult<{ name: string; path: string } | null>>;
   'ai.commands': IpcChannel<{ conversationId?: string }, IpcResult<import('./assistant-capabilities').AssistantCommand[]>>;

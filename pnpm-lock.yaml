@@ -101,6 +101,9 @@ importers:
       nanoid:
         specifier: ^5.0.9
         version: 5.1.16
+      pet-agent:
+        specifier: link:packages/pet-agent
+        version: link:packages/pet-agent
       react:
         specifier: ^18.3.1
         version: 18.3.1

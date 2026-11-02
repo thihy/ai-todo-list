@@ -40,6 +40,7 @@ let root: Root | null = null;
 let toastBus: ToastBus;
 
 beforeEach(() => {
+  localStorage.removeItem('todo-list-density');
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   container = document.createElement('div');
   document.body.append(container);
@@ -81,6 +82,24 @@ const headers = () =>
   )];
 
 describe('任务列表分组标题不可折叠', () => {
+  it('切换密度保留任务节点，并在重新挂载时恢复偏好', () => {
+    render({ kind: 'all' } as ListFilter);
+    const pane = container.querySelector('.task-list')!;
+    const row = container.querySelector('.task-row');
+    expect(pane.classList.contains('task-list--card')).toBe(true);
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.task-list__density button')];
+    act(() => buttons[1].click());
+    expect(pane.classList.contains('task-list--compact')).toBe(true);
+    expect(container.querySelector('.task-row')).toBe(row);
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    act(() => root!.unmount());
+    root = createRoot(container);
+    render({ kind: 'all' } as ListFilter);
+    expect(container.querySelector('.task-list--compact')).not.toBeNull();
+    act(() => container.querySelector<HTMLButtonElement>('.task-list__density button')!.click());
+    expect(localStorage.getItem('todo-list-density')).toBe('card');
+  });
+
   it('header 不是 <button>，没有 section-toggle 类', () => {
     render({ kind: 'all' } as ListFilter);
     expect(headers()).toHaveLength(1);
