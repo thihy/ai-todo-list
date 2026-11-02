@@ -274,12 +274,16 @@ export const ExcalidrawEditor: React.FC<{
         },
         handleKeyboardGlobally: false,
         autoFocus: false,
-        UIOptions: { canvasActions: { saveToActiveFile: true } },
+        langCode: 'zh-CN',
+        UIOptions: { canvasActions: { saveToActiveFile: true, export: { saveFileToDisk: true } } },
         onChange: (elements, state) => {
           if (cancelled || !ready || state.isLoading) return;
           autosave(elements as unknown[], state as unknown as Record<string, unknown>);
         },
-      }));
+      }, React.createElement(mod.MainMenu, null,
+        ...['LoadScene', 'SaveToActiveFile', 'Export', 'SaveAsImage', 'SearchMenu', 'ClearCanvas', 'ToggleTheme', 'ChangeCanvasBackground'].map(name =>
+          React.createElement(mod.MainMenu.DefaultItems[name as 'LoadScene'], { key: name })),
+      )));
       const onKeyDown = (event: KeyboardEvent): void => {
         if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
         if (!(event.target instanceof Node) || !hostRef.current?.contains(event.target)) return;

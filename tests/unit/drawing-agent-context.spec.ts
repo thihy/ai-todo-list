@@ -25,7 +25,7 @@ it('refreshes actual engine state for each Pi request, isolates conversations an
     const before = requests;
     expect(await other.read()).toBe(''); expect(requests).toBe(before);
     host.canvasGone('drawing', 10); host.canvasReady({ drawingId: 'drawing' }, 10);
-    expect(await read()).toContain('"available":false'); expect(requests).toBe(before);
+    expect(await read()).toContain('"revision":"two"'); expect(requests).toBe(before + 1);
     sync.bind(undefined); expect(await read()).toBe('');
     sync.bind(host.activeTarget()); sync.dispose(); expect(await read()).toBe('');
   } finally { sync.dispose(); other.dispose(); }

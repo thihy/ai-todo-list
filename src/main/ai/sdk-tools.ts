@@ -1,7 +1,7 @@
 import {
   createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition,
   createFindToolDefinition, createGrepToolDefinition, createLsToolDefinition,
-  createPowerShellToolDefinition, createBashToolDefinition,
+  createPowerShellToolDefinition,
   type ToolDefinition,
   type PowerShellOperations,
 } from '@earendil-works/pi-coding-agent';
@@ -19,6 +19,7 @@ export function createSdkTools(workspace: string, options?: { powershell?: Power
     createLsToolDefinition(workspace),
     ...(process.platform === 'win32'
       ? [createPowerShellToolDefinition(workspace, { operations: options?.powershell })]
-      : [createBashToolDefinition(workspace)]),
+      // No uncontained command backend on platforms without network isolation.
+      : []),
   ];
 }

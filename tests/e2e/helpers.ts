@@ -33,7 +33,7 @@ export const TEXT_PROMPT = '用一句话回答：1+1等于几？不要调用任�
  *  before we abort. Keep it non-trivial so cancel has a window to land. */
 export const LONG_PROMPT = '写一段 200 字左右的中文短文，介绍光的作用。不要调用工具。';
 
-export async function launchApp(seed: { compactWindow?: Partial<import('../../src/shared/compact-preferences').CompactPreferences>; aiConfigPath?: string } = {}, prepareData?: (dataDir: string) => Promise<void>): Promise<AppHandle> {
+export async function launchApp(seed: { compactWindow?: Partial<import('../../src/shared/compact-preferences').CompactPreferences>; aiConfigPath?: string; settings?: { aiWorkspaceDir: string; externalFileAccess: 'ask' | 'deny'; skillDirs: string[] } } = {}, prepareData?: (dataDir: string) => Promise<void>): Promise<AppHandle> {
   // Test runners in this repository use Electron itself as the Node runtime.
   // Do not leak that switch into the child process: Playwright needs to start
   // the binary in normal Electron mode, otherwise Chromium flags are rejected
@@ -51,11 +51,12 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../sr
   const userDataDir = mkdtempSync(join(tmpdir(), 'ai-todo-e2e-'));
   // Explicit opt-in real-provider tests copy connection settings only, never the
   // user's task data, automation catalog, or global permission grants.
-  const source = seed.aiConfigPath ? JSON.parse(readFileSync(seed.aiConfigPath, 'utf8')) : {};
+  const configPath = seed.aiConfigPath ?? process.env.TODO_E2E_REAL_AI_CONFIG;
+  const source = configPath ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
   const connection = Object.fromEntries(['provider', 'apiKey', 'model', 'streaming', 'customProviders', 'customProviderId', 'userAgent'].filter(key => key in source).map(key => [key, source[key]]));
   writeFileSync(
     join(userDataDir, 'config.json'),
-    JSON.stringify({ ...connection, compactWindow: seed.compactWindow, dataDir: join(userDataDir, 'data') }),
+    JSON.stringify({ ...connection, ...seed.settings, compactWindow: seed.compactWindow, dataDir: join(userDataDir, 'data') }),
     'utf8',
   );
   await prepareData?.(join(userDataDir, 'data'));
@@ -217,6 +218,10 @@ export async function askViaIpc(
 
 /** Create a conversation row and return its id. */
 export async function createConversation(win: Page, title = 'e2e'): Promise<string> {
+  await expect.poll(async () => {
+    const state = await win.evaluate(() => window.todoList.app.startupGet());
+    return state.ok ? state.data.ai.status : 'unavailable';
+  }, { timeout: 30000 }).toBe('ready');
   const id = await win.evaluate(async (t: string) => {
     const w = window as unknown as {
       todoList: { conversation: { create: (i?: { title?: string }) => Promise<{ ok: boolean; data?: { conversation: { id: string } }; message?: string }> } };

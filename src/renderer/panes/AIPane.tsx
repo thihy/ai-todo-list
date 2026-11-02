@@ -16,7 +16,6 @@ import type {
   UserQuestionRequest,
   UserQuestionAnswerItem,
 } from '../../shared/ai-types';
-import { PROVIDER_LABELS } from '../../shared/ai-types';
 import { AI_SUBMIT_EVENT, type ExternalAiSubmitDetail } from '../components/Composer';
 import { recoverToolResultValue, parseToolArgs } from '../tool-presentation';
 import type { ComposerBlock } from '../components/ai-ui/contracts';
@@ -549,7 +548,22 @@ export const AIPane: React.FC<{
       if (!alive || activeStreamRef.current?.conversationId === currentId) return;
       if (res.ok) {
         const turns = res.data.turns.map(historyToTurn);
-        setTurnsByConv((prev) => ({ ...prev, [currentId]: turns }));
+        setTurnsByConv((prev) => {
+          // History has no timing metadata. Preserve measured values when a
+          // background conversation refresh replays a locally completed reply.
+          const text = (turn: Turn) => turn.blocks.filter(block => block.kind === 'text').map(block => block.text).join('');
+          const measured = new Map<string, TurnMetrics[]>();
+          for (const turn of prev[currentId] ?? []) {
+            if (!turn.metrics || turn.metrics.endMs == null) continue;
+            const key = text(turn);
+            if (key) measured.set(key, [...(measured.get(key) ?? []), turn.metrics]);
+          }
+          const merged = turns.map(turn => {
+            const metrics = !turn.user ? measured.get(text(turn))?.shift() : undefined;
+            return metrics ? { ...turn, metrics } : turn;
+          });
+          return { ...prev, [currentId]: merged };
+        });
         setHistoryLoaded((prev) => new Set(prev).add(currentId));
       }
     })();
@@ -1953,7 +1967,7 @@ export const AIPane: React.FC<{
           <IconWarningOutline16 size={16} />
           <span className="aipane__provider-notice-copy">
             <strong>AI 尚未配置</strong>
-            <span>请先配置 {PROVIDER_LABELS[aiSettings.provider]}，再开始对话。</span>
+            <span>请先配置本机 AI 服务，再开始对话。</span>
           </span>
           <Button
             variant="ghost"

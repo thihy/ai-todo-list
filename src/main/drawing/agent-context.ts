@@ -55,10 +55,12 @@ export function createDrawingAgentContext(host: DrawingCanvasHost,
       const todoId = todoForDrawing(current.drawingId);
       let data: string;
       try {
-        const result = todoId ? await host.readContext(todoId, current.drawingId, current) : undefined;
+        // Bind the document identity, not a React mount generation. The host resolves
+        // the current editor and activates the same drawing after a remount.
+        const result = todoId ? await host.readContext(todoId, current.drawingId) : undefined;
         if (target !== current) return '';
         if (result?.ok) { data = drawingContextData(result.context, previous); previous = result.context; }
-        else { data = JSON.stringify({ drawingId: current.drawingId, available: false, error: result && !result.ok ? result.error : '绘图已不存在' }); previous = undefined; }
+        else { data = JSON.stringify({ drawingId: current.drawingId, available: false, exists: !!todoId, recovery: todoId ? '使用 mcp__drawing__activate 激活此 drawingId，再 get_context；不要新建替代画布' : '使用 list_drawings 重新定位真实绘图', error: result && !result.ok ? result.error : '绘图已不存在' }); previous = undefined; }
       } catch {
         if (target !== current) return '';
         data = JSON.stringify({ drawingId: current.drawingId, available: false, error: '实时画布读取失败，请重新查询，不得假设旧快照仍有效' }); previous = undefined;

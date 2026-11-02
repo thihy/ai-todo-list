@@ -214,7 +214,7 @@ export function useDrawings(todoId: string | null): {
   refresh: () => Promise<void>;
 } {
   const [drawings, setDrawings] = useState<DrawingMeta[]>([]);
-  const dataVersion = useDataVersion(['drawings']);
+  const dataVersion = useDataVersion(['drawings', 'content']);
   const refresh = useCallback(async () => {
     if (!todoId) {
       setDrawings([]);

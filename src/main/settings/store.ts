@@ -119,7 +119,7 @@ const DEFAULTS: PersistedSettings = {
   lastPlanGuideDate: null,
   snoozePlanGuideUntil: null,
   sdkBridge: { enabled: false, token: null },
-  autoUpdate: true,
+  autoUpdate: false,
   maxConversations: 100,
   aiGrantedTools: {},
   aiWorkspaceDir: null,
@@ -176,6 +176,7 @@ export class SettingsStore {
     try {
       const raw = JSON.parse(readFileSync(this.path, 'utf8'));
       const merged = { ...DEFAULTS, ...raw };
+      merged.autoUpdate = false;
       // Read the former setting once, then persist only the application name.
       merged.aiWorkspaceDir = typeof raw.aiWorkspaceDir === 'string' ? raw.aiWorkspaceDir
         : typeof raw.dshWorkspaceDir === 'string' ? raw.dshWorkspaceDir : null;
@@ -208,7 +209,7 @@ export class SettingsStore {
   }
 
   get(): PersistedSettings {
-    return { ...this.cache };
+    return { ...this.cache, autoUpdate: false };
   }
 
   /** Resolved data directory (absolute). Falls back to the default location. */
@@ -288,7 +289,7 @@ export class SettingsStore {
           ? '\\\\.\\pipe\\todo-list'
           : '/tmp/todo-list.sock',
       },
-      autoUpdate: v.autoUpdate,
+      autoUpdate: false,
       maxConversations: v.maxConversations,
       aiGrantedTools: { ...v.aiGrantedTools },
       // 显示解析后的默认路径（dataDir + /ai-workspace），让 settings UI 知道
@@ -343,6 +344,7 @@ export class SettingsStore {
     if (patch.aiEnterAction !== undefined && patch.aiEnterAction !== 'queue' && patch.aiEnterAction !== 'steer') throw new Error('消息发送快捷键无效');
     patch = { ...patch, ...validateFileAccessPatch(patch) };
     const next: PersistedSettings = { ...this.cache, ...patch };
+    next.autoUpdate = false;
     next.compactWindow = normaliseCompactPreferences(next.compactWindow);
     // Never let streaming default override true if patch omits it
     if (patch.streaming === undefined && DEFAULTS.streaming) next.streaming = DEFAULTS.streaming;

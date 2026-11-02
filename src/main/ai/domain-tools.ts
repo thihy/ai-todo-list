@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '../logger';
 import { resolveEndpoint, healthCheck } from './endpoints';
 import { getFocus } from '../app-context';
-import { layoutDrawingSpec } from '../drawing/layout';
+import { layoutDrawingGraph } from '../drawing/graph-layout';
 import { renderDrawingForModel, drawingRenderContent } from '../drawing/render';
 import { mimeExt, sanitizeName } from '../util/mime';
 import { assistantToolDefinitions } from '../automation/tools';
@@ -410,7 +410,7 @@ export function registerDomainTools(
         'Draw a diagram (flowchart / architecture / mind map) into an Excalidraw drawing on a task.',
         'For editing an existing live selection or existing nodes, use mcp__drawing__get_context and mcp__drawing__apply_operations instead.',
         'Describe WHAT to draw. Never generate or rewrite full scene JSON as a fallback.',
-        'You supply nodes (shape + label + grid position) and edges (from/to + optional edge label); the app computes',
+        'You supply nodes (shape + visible label) and edges (from/to + optional edge label); auto layout is the default and the app computes',
         'coordinates, arrow geometry, and every Excalidraw element field. Give each node a short unique `key` (lowercase',
         'ascii, e.g. "start", "check") and reference it from edges. `column` runs left-to-right, `row` top-to-bottom;',
         'leave gaps (column 0, 2, 4) so arrows have room. If the drawing tab is not open the app opens it automatically,',
@@ -418,13 +418,16 @@ export function registerDomainTools(
       ].join(' '),
       parameters: {
         description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+        layout: { type: 'string', enum: ['auto', 'grid'], description: 'Default auto: topology-based layered layout with orthogonal obstacle-avoiding routes. Use grid only for explicit row/column placement.' },
+        direction: { type: 'string', enum: ['DOWN', 'RIGHT'], description: 'Flow direction for automatic layout; defaults to DOWN.' },
+        focus: { type: 'boolean', description: 'Show and fit the newly drawn subgraph in the viewport. Defaults to true for a new drawing, false when appending.' },
         todoId: { type: 'string', required: true, description: 'TODO id this diagram belongs to' },
         id: { type: 'string', description: 'Existing drawing id to append to (omit to create a new drawing)' },
         title: { type: 'string', description: 'Label when creating a new drawing (omit for the default 绘图)' },
         nodes: {
           type: 'array',
           required: true,
-          description: 'Shapes to draw. Each needs a unique `key`, a `kind`, and a grid `column`/`row`.',
+          description: 'Shapes to draw. Each needs a unique key and kind. Auto layout needs no column/row; provide grid coordinates only with layout=grid.',
           items: {
             type: 'object',
             additionalProperties: false,
@@ -452,14 +455,15 @@ export function registerDomainTools(
         },
       },
       output: jsonOutput,
-      async execute(args: { todoId: string; id?: string; title?: string; nodes?: unknown[]; edges?: unknown[] }) {
+      async execute(args: { todoId: string; id?: string; title?: string; layout?: 'auto' | 'grid'; direction?: 'DOWN' | 'RIGHT'; focus?: boolean; nodes?: unknown[]; edges?: unknown[] }) {
         const host = deps.drawingCanvasHost;
         if (!host) {
           throw new Error('drawing_draw unavailable: canvas host not wired');
         }
         // 校验 + 排版放最前面：非法 spec 要立刻把可读的原因抛回给模型，
         // 让它在下一轮纠正，而不是先建出一张空画布。
-        const skeletons = layoutDrawingSpec({
+        const skeletons = await layoutDrawingGraph({
+          layout: args.layout, direction: args.direction,
           nodes: (args.nodes ?? []) as never,
           edges: (args.edges ?? []) as never,
         });
@@ -485,7 +489,7 @@ export function registerDomainTools(
           drawingId,
           skeletons,
           // 新建的绘图滚到内容，追加到已有绘图不动用户的视口。
-          scrollToContent: created,
+          scrollToContent: args.focus ?? created,
         });
         if (!outcome.ok) {
           throw new Error(`绘制失败：${outcome.error ?? '未知原因'}`);

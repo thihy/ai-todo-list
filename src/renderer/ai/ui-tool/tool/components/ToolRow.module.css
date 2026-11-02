@@ -67,6 +67,10 @@
 
 .title {
   font-weight: 400;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  max-width: 60%;
+  overflow: hidden;
 }
 
 .sep {

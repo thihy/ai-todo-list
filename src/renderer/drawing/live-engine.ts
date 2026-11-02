@@ -268,7 +268,7 @@ export class LiveDrawingEngine {
       } else after = prepareDrawingOperations(before, command.operations);
       const checkpointId = crypto.randomUUID();
       this.beforeMutation?.();
-      if (command.kind !== 'native-action') this.api.updateScene({ elements: after, captureUpdate: CaptureUpdateAction.NEVER });
+      if (command.kind !== 'native-action') this.api.updateScene({ elements: after, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       const actual = clone(this.api.getSceneElements()) as Element[];
       liveChanged = !equal(before, actual);
       if (!equal(after.map(element => element.id), actual.map(element => element.id))) throw Error('画布未完整应用元素修改');

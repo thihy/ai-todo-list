@@ -77,3 +77,22 @@ describe('router non-list routes unaffected by sort', () => {
     expect(r).toMatchObject({ name: 'todo', id: '01ABC' });
   });
 });
+
+describe('drawing links use the task document workspace', () => {
+  const drawingId = 'file:01ABC:%E7%BB%98%E5%9B%BE%20%26%20%E5%9B%BE.excalidraw';
+  it('round-trips opaque file references through the canonical query', () => {
+    const route = { name: 'todo' as const, id: '01ABC', drawingId };
+    const hash = routeToHash(route);
+    expect(hash).toBe(`#/todo/01ABC?drawing=${encodeURIComponent(drawingId)}`);
+    expect(parseHash(hash)).toEqual(route);
+  });
+  it('converts legacy drawing links without decoding the opaque reference', () => {
+    const route = parseHash(`#/todo/01ABC/drawing/${drawingId}`);
+    expect(route).toEqual({ name: 'todo', id: '01ABC', drawingId });
+    expect(routeToHash(route)).not.toContain('/drawing/');
+  });
+  it('opens the task workspace for legacy drawing-list links', () => {
+    expect(parseHash('#/todo/01ABC/drawing')).toEqual({ name: 'todo', id: '01ABC' });
+    expect(routeToHash(parseHash('#/todo/01ABC/drawing'))).toBe('#/todo/01ABC');
+  });
+});

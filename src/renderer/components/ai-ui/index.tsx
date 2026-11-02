@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
+import { IconChevronDown, IconChevronRight } from '../icons';
 import type { DisclosureRowProps, DiffHunk, DiffBlockProps, ReadBlockProps, SearchBlockProps, TerminalBlockProps, WebBlockProps, JsonTreeProps } from './types';
 import './ui.css';
 export * from './types';
@@ -29,7 +30,7 @@ export function Modal({ open, onClose, title, description, closeLabel = '关闭'
   return open ? createPortal(<div className="ai-modal-mask" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={`ai-modal ${className ?? ''}`}>{!headless && <header><h2 id={titleId}>{title}</h2><Button aria-label={closeLabel} onClick={onClose}>×</Button>{description && <p>{description}</p>}</header>}<div className={contentClassName}>{children}</div>{footer && <footer>{footer}</footer>}</div></div>, document.body) : null;
 }
 export function DisclosureRow(props: DisclosureRowProps) {
-  return <div className={props.className}><div className={`ai-disclosure ${props.rowClassName ?? ''}`}><span className={props.leadingClassName}>{props.icon}</span>{props.expandable ? <button type="button" data-disclosure-header aria-expanded={props.open} onClick={props.onToggle} className={props.titleClassName}><span className={props.chevronClassName} aria-hidden>{props.open ? '⌄' : '›'}</span>{props.title}</button> : <span className={props.titleClassName}>{props.title}</span>}{(!props.open || props.keepContentWhenOpen) && props.collapsedContent}</div>{props.open && props.children}</div>;
+  return <div className={props.className}><div className={`ai-disclosure ${props.rowClassName ?? ''}`}><span className={props.leadingClassName}>{props.icon}</span>{props.expandable ? <button type="button" data-disclosure-header aria-expanded={props.open} onClick={props.onToggle} className={props.titleClassName}><span className={props.chevronClassName} aria-hidden>{props.open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</span>{props.title}</button> : <span className={props.titleClassName}>{props.title}</span>}{(!props.open || props.keepContentWhenOpen) && props.collapsedContent}</div>{props.open && props.children}</div>;
 }
 export function StateDot({ state }: { state: string }) { return <span className={`ai-state-dot ai-state-dot--${state}`} aria-hidden />; }
 function TextBlock({ text, maxLines = 16, className, copy = '复制', copied = '已复制' }: { text: string; maxLines?: number; className?: string; copy?: string; copied?: string }) {

@@ -38,6 +38,9 @@ vi.mock('@excalidraw/excalidraw', async () => {
   );
   return {
     ...excalMock,
+    MainMenu: Object.assign(() => null, { DefaultItems: Object.fromEntries(
+      ['LoadScene', 'SaveToActiveFile', 'Export', 'SaveAsImage', 'SearchMenu', 'ClearCanvas', 'ToggleTheme', 'ChangeCanvasBackground'].map(name => [name, () => null]),
+    ) }),
     getCommonBounds: () => [0, 0, 100, 100],
     // 假的 Excalidraw 组件：挂载时把假 API 交给 excalidrawAPI 回调。
     Excalidraw: (props: {
@@ -81,6 +84,9 @@ beforeEach(() => {
   excalMock.loading = false;
   excalMock.mounts = 0;
   excalMock.updateScene.mockClear();
+  excalMock.updateScene.mockImplementation((update: { elements?: unknown[] }) => {
+    if (update.elements) excalMock.liveElements = update.elements;
+  });
   excalMock.liveElements = [];
   harness.listeners.clear();
   harness.canvasReady = [];

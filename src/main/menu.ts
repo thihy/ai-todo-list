@@ -113,10 +113,6 @@ function buildSubmenus(h: AppMenuHandlers): Record<MenuCategory, MenuItemConstru
           void showAbout();
         },
       },
-      {
-        label: '检查更新',
-        click: () => send('app.action', { action: 'checkUpdate' }),
-      },
     ],
   };
 }

@@ -66,16 +66,22 @@ type Tab = {
  *
  *  提示语必须点名磁盘上将被删掉的那个文件 —— 既然文件就是文档，只说「删除
  *  「架构_1」？」会让人不确定到底动了什么。 */
-function removeTab(tab: Tab, todoId: string, after: () => void): void {
+function removeTab(tab: Tab, todoId: string, after: () => void, onError: (message: string) => void): void {
   if (tab.kind === 'progress') return;
   if (!window.confirm(`删除「${tab.label}」？\n磁盘上的文件 ${tab.fileName} 会一起删除。`)) return;
   // 有 drawings 行的绘图走 DrawingStore（顺带清缩略图和 DB 行），
   // 其余一律直接删文件 —— 文件才是文档本身。
   if (tab.kind === 'drawing' && tab.drawingId) {
-    void window.todoList.drawing.delete(tab.drawingId).then(after);
+    void window.todoList.drawing.delete(tab.drawingId).then(result => {
+      if (!result.ok) { onError(result.message ?? '绘图删除失败'); return; }
+      after();
+    }).catch(cause => onError(String(cause)));
     return;
   }
-  void window.todoList.document.remove(todoId, tab.fileName).then(after);
+  void window.todoList.document.remove(todoId, tab.fileName).then(result => {
+    if (!result.ok) { onError(result.message ?? '文档删除失败'); return; }
+    after();
+  }).catch(cause => onError(String(cause)));
 }
 
 const DocEditor: React.FC<{ todoId: string; tab: Tab }> = ({ todoId, tab }) => {
@@ -249,7 +255,7 @@ export const DocumentsView: React.FC<{
 
   // 绘图: create the drawing in-place, refresh the tab list, and select it.
   // The Excalidraw editor mounts directly inside the tab body — no separate
-  // page navigation. (DrawingPane still exists for deep-link back-compat.)
+  // page navigation. AI activation and old links use this same workspace.
   // 标题交给 main 端的 DrawingStore 决定（默认「绘图」）：在这里写死一个
   // '新绘图' 会让磁盘文件名变成 新绘图.excalidraw，和默认规则对不上。
   const addDrawing = useCallback(async (): Promise<void> => {
@@ -350,7 +356,7 @@ export const DocumentsView: React.FC<{
                     aria-label="删除"
                     onClick={(e) => {
                       e.stopPropagation();
-                      removeTab(t, todoId, refreshAll);
+                      removeTab(t, todoId, refreshAll, setCreateError);
                     }}
                   >
                     <IconClose size={12} />

@@ -11,11 +11,12 @@ afterEach(async () => { await bridge?.dispose(); await client?.close(); await se
 async function setup() {
   const host = {
     activeDrawingId: () => 'drawing', isLive: () => true,
+    activateDrawing: vi.fn().mockResolvedValue({ ok: true, context: { revision: 'activated', selectedElementIds: [] } }),
     readContext: vi.fn().mockResolvedValue({ ok: true, context: { drawingId: 'drawing', revision: 'live', selectedElementIds: ['a'], viewport: { scrollX: 1, scrollY: 2, zoom: 1 }, elements: [{ id: 'a', type: 'rectangle', x: 4, y: 5, text: '未保存', boundElements: [{ id: 'label', type: 'text' }] }, { id: 'label', type: 'text', containerId: 'a', text: '选区文字' }] } }),
     runEngineCommand: vi.fn().mockResolvedValue({ drawingId: 'drawing', opId: 'once', state: 'completed', ok: true, durable: true }),
     exportDrawing: vi.fn().mockResolvedValue({ ok: true, width: 1, height: 1, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=' }),
   };
-  service = await startDrawingMcpServer({ host: host as unknown as DrawingCanvasHost, drawings: { get: (id: string) => id === 'drawing' ? { id, todoId: 'todo', title: '测试绘图' } : null, saveRender: () => '/tmp/drawing.png' } as unknown as DrawingStore });
+  service = await startDrawingMcpServer({ host: host as unknown as DrawingCanvasHost, drawings: { get: (id: string) => id === 'drawing' ? { id, todoId: 'todo', title: '测试绘图' } : null, list: () => [{ id: 'drawing', todoId: 'todo', title: '测试绘图' }], saveRender: () => '/tmp/drawing.png' } as unknown as DrawingStore });
   return host;
 }
 
@@ -26,7 +27,14 @@ it('uses actual SDK HTTP initialize/list/call and enforces bearer and browser-or
   client = new Client({ name: 'test', version: '1' });
   await client.connect(new StreamableHTTPClientTransport(new URL(service!.url), { requestInit: { headers: { Authorization: `Bearer ${service!.token}` } } }));
   const tools = await client.listTools();
-  expect(tools.tools.map(tool => tool.name)).toEqual(['get_actions', 'execute_action', 'get_context', 'read_elements', 'apply_operations', 'get_operation', 'restore_checkpoint', 'render_snapshot']);
+  expect(tools.tools.map(tool => tool.name)).toEqual(['get_current', 'list_drawings', 'activate', 'get_actions', 'execute_action', 'get_context', 'read_elements', 'apply_operations', 'get_operation', 'restore_checkpoint', 'render_snapshot']);
+  const current = await client.callTool({ name: 'get_current', arguments: {} });
+  expect(JSON.parse((current.content as any)[0].text)).toMatchObject({ drawingId: 'drawing', todoId: 'todo', live: true });
+  const listed = await client.callTool({ name: 'list_drawings', arguments: {} });
+  expect(JSON.parse((listed.content as any)[0].text).drawings).toEqual([expect.objectContaining({ drawingId: 'drawing', live: true })]);
+  const activated = await client.callTool({ name: 'activate', arguments: { drawingId: 'drawing' } });
+  expect(JSON.parse((activated.content as any)[0].text)).toMatchObject({ drawingId: 'drawing', revision: 'activated' });
+  expect(host.activateDrawing).toHaveBeenCalledWith('todo', 'drawing');
   const live = await client.callTool({ name: 'get_context', arguments: { drawingId: 'drawing' } });
   expect(JSON.parse((live.content as any)[0].text)).toMatchObject({ revision: 'live', selectedElementIds: ['a'] });
   const read = await client.callTool({ name: 'read_elements', arguments: { drawingId: 'drawing' } });

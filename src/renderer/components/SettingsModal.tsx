@@ -4,7 +4,8 @@
 // + API key + streaming.
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useSettings, useSettingsPatchWithToast, useStartupAiState, useAppEvent } from '../hooks/useTodoListApi';
+import { isLoopbackUrl, OFFLINE_POLICY_MESSAGE } from '../../shared/network-policy';
+import { useSettings, useSettingsPatchWithToast, useStartupAiState } from '../hooks/useTodoListApi';
 import { useDimTitleBar } from '../hooks/useDimTitleBar';
 import { useToastBus } from './Toast';
 import type { BackupManifest, HealthIssue, HealthIssueKind, HealthSeverity, SettingsGetRes } from '../../shared/ipc-schema';
@@ -293,14 +294,14 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
 
   return (
     <div className="settings-pane">
-      <Field label="模型提供商" hint="选择 AI 服务来源；切换后请重新选择模型并填写对应的 API Key。">
+      <Field label="模型提供商" hint="仅允许本机 AI 服务。外网及局域网模型地址已禁用。">
         <select
           className="input"
           value={data.provider}
           onChange={(e) => void onProviderChange(e.target.value as AIProvider)}
         >
           {AI_PROVIDERS.map((p) => (
-            <option key={p} value={p}>
+            <option key={p} value={p} disabled={!['ollama', 'custom', 'shim'].includes(p)}>
               {PROVIDER_LABELS[p]}
             </option>
           ))}
@@ -495,6 +496,7 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
 
   const onSave = async (): Promise<void> => {
     if (!editingId) return;
+    if (!isLoopbackUrl(baseUrl)) { setSaveError(OFFLINE_POLICY_MESSAGE); return; }
     const next = toInputs(custom).map((c) =>
       c.id === editingId
         ? { id: c.id, name, protocol, baseUrl, model, supportsImageInput, ...(apiKey ? { apiKey } : {}) }
@@ -611,14 +613,14 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
 
           <Field
             label="Base URL"
-            hint="服务根地址，通常含版本号，例如 https://api.openai.com/v1 或 https://api.anthropic.com。"
+            hint="仅允许本机回环地址，例如 http://127.0.0.1:9999/v1。"
           >
             <input
               type="text"
               className="input mono"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.example.com/v1"
+              placeholder="http://127.0.0.1:9999/v1"
               autoComplete="off"
               disabled={busy}
             />
@@ -1210,7 +1212,7 @@ function kindLabel(k: HealthIssueKind): string {
   }
 }
 
-const AboutPane: React.FC<PaneProps> = ({ data, patch }) => {
+const AboutPane: React.FC<PaneProps> = ({ data }) => {
   // OBS-01 — drive a Save-As dialog from the renderer. Two-step:
   // build the bundle (redacted in main), then ask main to write it.
   // The button is gated on `busy` to prevent double-clicks.
@@ -1296,59 +1298,7 @@ const AboutPane: React.FC<PaneProps> = ({ data, patch }) => {
     return (): void => { alive = false; };
   }, []);
 
-  useAppEvent('app:update-available', (p) => {
-    setUpdater((prev) => ({ ...prev, latestVersion: p.version, checking: false }));
-  });
-  useAppEvent('app:update-downloaded', (p) => {
-    setUpdater((prev) => ({
-      ...prev,
-      latestVersion: p.version,
-      downloaded: true,
-      checking: false,
-    }));
-  });
 
-  // User-initiated check. The auto-check is fire-and-forget; this
-  // path surfaces failure via `error` so the user knows the
-  // network round-trip failed.
-  const onCheckUpdate = async (): Promise<void> => {
-    setUpdater((prev) => ({ ...prev, checking: true }));
-    setError(null);
-    try {
-      const res = await window.todoList.app.updaterCheck();
-      if (!res.ok) {
-        setError(`检查更新失败：${res.message ?? res.code ?? '未知错误'}`);
-        setUpdater((prev) => ({ ...prev, checking: false }));
-        return;
-      }
-      setUpdater({ ...res.data, checking: false });
-    } catch (err) {
-      setError(`检查更新失败：${(err as Error).message}`);
-      setUpdater((prev) => ({ ...prev, checking: false }));
-    }
-  };
-
-  // Quit + install the already-downloaded update. The renderer's
-  // job ends here — main's quitAndInstall tears down the app
-  // and applies the binary on next launch.
-  const onInstallUpdate = (): void => {
-    void window.todoList.app.updaterInstall();
-  };
-
-  // Compose the update-status copy the user sees. Five discrete
-  // states instead of a generic blob so the user always knows
-  // whether an action is pending.
-  const updateLabel = updater.devMode
-    ? '开发模式下不可用'
-    : updater.checking
-      ? '正在检查更新…'
-      : updater.downloaded
-        ? `已下载版本 ${updater.latestVersion}，重启后生效`
-        : updater.latestVersion && updater.latestVersion !== updater.currentVersion
-          ? `发现新版本 ${updater.latestVersion}，下载中…`
-          : updater.latestVersion
-            ? `已是最新版本（${updater.latestVersion}）`
-            : '尚未检查';
   return (
     <div className="settings-pane">
       <p className="muted" style={{ lineHeight: 1.8 }}>
@@ -1357,56 +1307,8 @@ const AboutPane: React.FC<PaneProps> = ({ data, patch }) => {
       <Field label="当前版本">
         <div className="muted mono">版本 {updater.currentVersion || '—'}</div>
       </Field>
-      <Field
-        label="自动更新"
-        hint={
-          updater.devMode
-            ? '开发模式下不可用'
-            : '启用后，应用启动约 5 秒会自动检查一次更新；下载完成后重启即生效。关闭后仍可手动「检查更新」获取版本。'
-        }
-      >
-        <label className="toggle">
-          <input
-            type="checkbox"
-            checked={data.autoUpdate}
-            disabled={updater.devMode}
-            onChange={(e) => { void patch({ autoUpdate: e.target.checked }); }}
-          />
-          <span>{data.autoUpdate ? '已启用' : '已禁用'}</span>
-        </label>
-      </Field>
-      <Field
-        label="更新"
-        hint={
-          updater.devMode
-            ? '开发模式下自动更新不可用；请通过 pnpm dist:win / dist:mac / dist:linux 生成新版本。'
-            : '自动检查启动后约 5 秒进行一次；也可点击下方按钮手动检查。下载完成后重启应用即生效。'
-        }
-      >
-        <div className="row" style={{ alignItems: 'center', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
-          <div className="muted" style={{ flex: '1 1 auto', minWidth: 0 }}>{updateLabel}</div>
-          {!updater.devMode && (
-            <>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={updater.checking}
-                onClick={() => void onCheckUpdate()}
-              >
-                {updater.checking ? '检查中…' : '检查更新'}
-              </button>
-              {updater.downloaded && (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={onInstallUpdate}
-                >
-                  立即重启更新
-                </button>
-              )}
-            </>
-          )}
-        </div>
+      <Field label="网络策略" hint="仅允许本机回环服务；外网、局域网及在线更新均已禁用。升级请使用离线安装包。">
+        <div className="muted">本机离线模式</div>
       </Field>
       <Field label="用量统计">
         <div className="muted mono">

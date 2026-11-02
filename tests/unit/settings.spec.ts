@@ -15,6 +15,14 @@ beforeEach(() => {
 });
 
 describe('SettingsStore', () => {
+  it('disables legacy update preferences and refuses to re-enable them', () => {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ autoUpdate: true }));
+    const migrated = new SettingsStore(dir);
+    expect(migrated.get().autoUpdate).toBe(false);
+    expect(migrated.publicView().autoUpdate).toBe(false);
+    expect(migrated.patch({ autoUpdate: true }).autoUpdate).toBe(false);
+    expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).autoUpdate).toBe(false);
+  });
   it('adopts a former workspace setting without retaining the former config key', () => {
     const workspace = join(dir, 'existing-work');
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ dshWorkspaceDir: workspace }));

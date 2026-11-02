@@ -78,7 +78,6 @@ export const UserMenu: React.FC<{ onOpenSettings: () => void }> = ({ onOpenSetti
         <div className="user-menu__popup" role="menu">
           {item('设置', onOpenSettings)}
           {item('关于', () => void window.todoList.app.action('about'))}
-          {item('检查更新', () => void window.todoList.app.action('checkUpdate'))}
           <button type="button" role="menuitem" className="user-menu__item" disabled={compactEnabled === null} onClick={async () => {
             setOpen(false);
             const current = await window.todoList.app.compactConfigure({});

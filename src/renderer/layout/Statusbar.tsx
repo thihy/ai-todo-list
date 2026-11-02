@@ -18,7 +18,6 @@ const ROUTE_LABEL: Record<string, string> = {
   home: '全部',
   list: '列表',
   todo: '编辑',
-  'todo-drawing': '绘图',
   settings: '设置',
   stats: '统计',
   ai: 'AI',

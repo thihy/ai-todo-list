@@ -26,11 +26,14 @@ describe.skipIf(process.platform !== 'win32')('MXC Windows shell', () => {
       expect(mocks.spawn).not.toHaveBeenCalled(); expect(mocks.local).not.toHaveBeenCalled();
     } finally { await rm(workspace, { recursive: true, force: true }); }
   });
-  it('uses local execution only for an explicitly selected unrestricted preset', async () => {
-    mocks.local.mockClear();
-    const operations = createWindowsShellOperations({ workspace: 'unused', tempRoot: 'unused', policy: () => ({ allowWrite: true, unrestricted: true }) });
-    await operations.exec('echo hello', 'unused', { onData() {} });
-    expect(mocks.local).toHaveBeenCalledOnce();
+  it('never bypasses the network-denying container in full-access mode', async () => {
+    const workspace = await mkdtemp(join(tmpdir(), 'mxc-full-access-'));
+    try {
+      mocks.local.mockClear(); mocks.spawn.mockClear();
+      const operations = createWindowsShellOperations({ workspace, tempRoot: join(workspace, 'temp'), policy: () => ({ allowWrite: true, unrestricted: true }) });
+      await expect(operations.exec('echo hello', workspace, { onData() {} })).rejects.toThrow('native PSEC unavailable');
+      expect(mocks.local).not.toHaveBeenCalled(); expect(mocks.spawn).not.toHaveBeenCalled();
+    } finally { await rm(workspace, { recursive: true, force: true }); }
   });
   it('enforces filesystem and network policy, exits, timeout and cancellation in the Electron runtime', async ({ skip }) => {
     const electron = createRequire(import.meta.url)('electron') as string;

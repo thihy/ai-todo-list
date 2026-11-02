@@ -120,8 +120,8 @@ export function layoutDrawingSpec(spec: DrawingDrawSpec): DrawingSkeleton[] {
   // 必须先按行聚合，再在行内分列。
   const byRow = new Map<number, Map<number, DrawingNodeSpec[]>>();
   for (const node of nodes) {
-    const col = Number.isFinite(node.column) ? Math.max(0, Math.trunc(node.column)) : 0;
-    const row = Number.isFinite(node.row) ? Math.max(0, Math.trunc(node.row)) : 0;
+    const col = typeof node.column === 'number' && Number.isFinite(node.column) ? Math.max(0, Math.trunc(node.column)) : 0;
+    const row = typeof node.row === 'number' && Number.isFinite(node.row) ? Math.max(0, Math.trunc(node.row)) : 0;
     let columns = byRow.get(row);
     if (!columns) {
       columns = new Map<number, DrawingNodeSpec[]>();

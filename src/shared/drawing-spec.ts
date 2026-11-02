@@ -20,9 +20,9 @@ export interface DrawingNodeSpec {
   /** 容器内的文字 / 纯文字节点的内容。 */
   text?: string;
   /** 栅格列，从 0 开始，决定水平位置。 */
-  column: number;
+  column?: number;
   /** 栅格行，从 0 开始，决定垂直位置。 */
-  row: number;
+  row?: number;
 }
 
 export interface DrawingEdgeSpec {
@@ -35,6 +35,8 @@ export interface DrawingEdgeSpec {
 }
 
 export interface DrawingDrawSpec {
+  layout?: 'auto' | 'grid';
+  direction?: 'DOWN' | 'RIGHT';
   nodes: DrawingNodeSpec[];
   edges: DrawingEdgeSpec[];
 }
@@ -48,6 +50,13 @@ export interface DrawingDrawSpec {
  * 函数负责的部分，我们不去重复实现，也就不会和 Excalidraw 的版本漂移。
  */
 export interface DrawingSkeleton {
+  text?: string;
+  fontSize?: number;
+  strokeColor?: string;
+  backgroundColor?: string;
+  fillStyle?: 'solid';
+  roughness?: number;
+  groupIds?: string[];
   type: 'rectangle' | 'ellipse' | 'diamond' | 'arrow' | 'text';
   id: string;
   x: number;

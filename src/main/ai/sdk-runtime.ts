@@ -17,7 +17,6 @@ import { globalSkillRoots } from '../ai/file-access';
 import { isWithinWorkspace } from '../ai/path-guard';
 import { handleUserQuestionRequest, handleUserApprovalRequest, drainPendingForConversation } from './interactions';
 import { CanvasImageStore } from './image-store';
-import { createWebTools } from './web-tools';
 import { createWindowsShellOperations } from './windows-shell';
 import { BackgroundJobRegistry } from './background-jobs';
 import { createBackgroundTools, withBackgroundShell } from './sdk-background-tools';
@@ -29,6 +28,8 @@ import { restoreHistoricalConversations } from './restore-conversations';
 import { reviewAutoTool } from './auto-review';
 import { createDrawingAgentContext } from '../drawing/agent-context';
 import { connectDrawingTools } from './sdk-drawing-tools';
+import { approvalFailureMessage } from './approval-outcome';
+import { assertLoopbackUrl } from '../../shared/network-policy';
 
 export interface SdkRuntimeOptions {
   toolFilter?: (conversationId: string, toolName: string) => boolean;
@@ -41,6 +42,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
   await mkdir(workspace, { recursive: true });
   const promptFile = app.isPackaged ? join(process.resourcesPath, 'ai', 'system-prompt.md') : join(app.getAppPath(), 'resources', 'ai', 'system-prompt.md');
   const persona = await readFile(promptFile, 'utf8');
+  const builtinSkillsDir = join(promptFile, '..', 'skills');
   const images = new CanvasImageStore(join(root, 'images'), [join(root, '..', 'dsh_attachments', 'attachments', 'v1')]);
   const storage = new SdkSessionStorage(root, workspace, images);
   const restored = await restoreHistoricalConversations(storage.legacy, deps.conversations, (id, error) => logger.warn(`Historical conversation ${id} could not be restored: ${(error as Error).message}`))
@@ -70,7 +72,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
   });
   const currentPreset = (id: string) => presets.get(id) ?? deps.conversations.get(id)?.permissionPreset ?? 'auto';
   const skills = (): Skill[] => {
-    const roots = [...globalSkillRoots(), join(workspace, '.agents', 'skills'), join(workspace, '.pi', 'skills'), ...deps.settings.get().skillDirs];
+    const roots = [builtinSkillsDir, ...globalSkillRoots(), join(workspace, '.agents', 'skills'), join(workspace, '.pi', 'skills'), ...deps.settings.get().skillDirs];
     const result = new Map<string, Skill>();
     for (const dir of roots) for (const skill of loadSkillsFromDir({ dir, source: 'application' }).skills) if (!result.has(skill.name)) result.set(skill.name, skill);
     return [...result.values()];
@@ -80,18 +82,20 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     if (!pending) {
       pending = (async () => {
         const endpoint = deps.getEndpoint(); if (!endpoint) throw new Error('请先配置模型');
+        assertLoopbackUrl(endpoint.baseUrl);
         const sessionManager = await storage.get(id);
         const agent = { id, options: { provider: 'todo-list', model: endpoint.model }, session: { requestHeader: () => ({ config: { provider: 'todo-list', model: deps.getEndpoint()?.model } }) } };
         const approve = async (name: string, args: unknown, signal: AbortSignal): Promise<boolean> => {
           const settings = deps.settings.get();
           const signature = `${name}:${JSON.stringify(args)}`;
-          if (active.get(id)?.denied.has(signature)) return false;
+          if (active.get(id)?.denied.has(signature)) throw new Error('APPROVAL_NOT_GRANTED: 相同请求此前未获允许。停止该写入意图，不要重试或换工具试探。');
           const deniedByPolicy = active.get(id)?.policyDenied.get(signature);
           if (deniedByPolicy) throw new Error(deniedByPolicy);
           const ask = async (reason: string) => {
-            const allowed = await handleUserApprovalRequest({ agent, toolName: name, reason, signal }) === 'allowed-once';
-            if (!allowed) active.get(id)?.denied.add(signature);
-            return allowed;
+            const outcome = await handleUserApprovalRequest({ agent, toolName: name, reason, signal });
+            if (outcome === 'allowed-once') return true;
+            active.get(id)?.denied.add(signature);
+            throw new Error(approvalFailureMessage(outcome));
           };
           const policy = await handlePreExecute({ name, arguments: args }, async () => ({ kind: 'allow' }), { settings: deps.settings, currentPreset: () => currentPreset(id), workspace });
           if (policy.kind === 'deny') throw new Error(policy.reason);
@@ -102,7 +106,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           if (typeof path === 'string' && !isWithinWorkspace(workspace, path) && !full) {
             const readOnly = ['read', 'read_image', 'grep', 'find', 'glob', 'ls'].includes(name);
             if (!readOnly) throw new Error('PATH_OUTSIDE_WORKSPACE: 写入目标不在工作区内');
-            const allowed = [...globalSkillRoots(), ...settings.skillDirs, ...settings.externalReadDirs];
+            const allowed = [builtinSkillsDir, ...globalSkillRoots(), ...settings.skillDirs, ...settings.externalReadDirs];
             if (!allowed.some(dir => isWithinWorkspace(dir, resolve(workspace, path)))) {
               if (settings.externalFileAccess === 'deny') throw new Error('PATH_OUTSIDE_WORKSPACE');
               return ask(`读取工作区外的路径：${path}`);
@@ -138,7 +142,6 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         const tools = createSdkDomainTools(deps, services, { agent }, approve, async (blocks, signal) => piToolContent(blocks as never, images as never, signal));
         const drawingMcp = await ensureDrawingTools();
         if (drawingMcp) tools.push(...drawingMcp.tools(approve, () => !!deps.getEndpoint()?.supportsImageInput));
-        tools.push(...createWebTools());
         tools.push(...createBackgroundTools(jobs, id));
         tools.push({ name: 'todo_write', label: '更新执行计划', description: 'Maintain the assistant internal execution checklist. This does not create or modify user tasks.', parameters: Type.Object({ todos: Type.Array(Type.Object({ content: Type.String(), status: Type.Union([Type.Literal('pending'), Type.Literal('in_progress'), Type.Literal('completed')]) })) }), execute: async (_callId, args) => {
           sessionManager.appendCustomEntry('assistant-plan', args);
@@ -150,7 +153,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           policy: () => ({
             allowWrite: currentPreset(id) !== 'read-only',
             unrestricted: currentPreset(id) === 'danger-full-access',
-            readonlyPaths: [...globalSkillRoots(), ...deps.settings.get().skillDirs, ...deps.settings.get().externalReadDirs],
+            readonlyPaths: [builtinSkillsDir, ...globalSkillRoots(), ...deps.settings.get().skillDirs, ...deps.settings.get().externalReadDirs],
           }),
         }) : undefined });
         for (const builtin of builtins) {

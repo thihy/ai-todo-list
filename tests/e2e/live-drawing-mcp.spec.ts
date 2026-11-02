@@ -93,6 +93,9 @@ test('Pi calls native MCP tools against the mounted editor, deduplicates, reject
     await handle.win.waitForSelector('.excalidraw canvas', { timeout: 30000 });
     const guide = handle.win.getByRole('dialog', { name: '今日待办', exact: true });
     if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
+    // The unified entry is embedded in the task workspace. Use its ordinary
+    // fullscreen control for the wide/narrow canvas assertions below.
+    await handle.win.getByRole('button', { name: '全屏编辑', exact: true }).click();
     const editor = handle.win.locator('.excalidraw');
     await editor.evaluate(element => { (element as HTMLElement).tabIndex = -1; (element as HTMLElement).focus(); });
     const bounds = await editor.boundingBox(); if (!bounds) throw Error('Missing canvas bounds');
@@ -146,7 +149,7 @@ test('Pi calls native MCP tools against the mounted editor, deduplicates, reject
     const restored = await handle.win.evaluate(id => window.todoList.drawing.read(id), drawingId);
     expect((restored as any).data.elements).toHaveLength(1);
     expect((restored as any).data.elements[0].id).toBe(firstContext.selectedElementIds[0]);
-    await handle.win.evaluate(id => { location.hash = `/todo/${id}`; }, ids.todoId);
+    await handle.win.getByRole('tab', { name: /进展/ }).click();
     await expect(editor).toHaveCount(0);
     await handle.win.evaluate(ids => { location.hash = `/todo/${ids.todoId}/drawing/${ids.drawingId}`; }, ids);
     await expect(editor.locator('canvas').first()).toBeVisible();

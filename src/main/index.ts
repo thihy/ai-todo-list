@@ -1,6 +1,7 @@
 // Single source of truth for IPC handlers wiring, window factory, lifecycle.
 
-import { app, BrowserWindow, shell, protocol, net, Menu, dialog } from 'electron';
+import { app, BrowserWindow, protocol, net, Menu, dialog } from 'electron';
+import { installOfflineNetworkPolicy } from './security/offline-network';
 import { join } from 'node:path';
 import { CompactWindowController } from './compact-window';
 import { PetService } from './pet/service';
@@ -42,7 +43,6 @@ import { SettingsStore } from './settings/store';
 import { CaptureController } from './shortcuts/capture';
 import { TrayController } from './tray/tray';
 import { ClipboardWatcher } from './clipboard/watcher';
-import { installAutoUpdater } from './updater/updater';
 import { installAppMenu, showAbout, popupCategory } from './menu';
 import { schedulePlanReminder } from './notification/plan-reminder';
 import {
@@ -54,6 +54,8 @@ import {
   APP_USER_MODEL_ID,
 } from '../shared/constants';
 import type { ULID } from '../shared/todo-types';
+
+installOfflineNetworkPolicy();
 
 // Headless/CI Windows images do not always ship the GPU runtime DLLs Chromium
 // probes at startup. Disable acceleration only for E2E so the real application
@@ -533,35 +535,7 @@ function bootstrap(): void {
       rendererReadyFired = true;
       bootAiAndDispatch('boot');
 
-      void (async (): Promise<void> => {
-        try {
-          const { setUpAutoUpdater } = await import('./updates/updater');
-          // Forward electron-updater's two key events to all
-          // BrowserWindows so the renderer can keep its about /
-          // status UI in sync without polling. The autoUpdate flag
-          // is read from the persisted settings store; when false
-          // the 5 s post-startup background check is skipped but
-          // the listener wiring still happens so manual checkNow /
-          // quitAndInstall calls work.
-          setUpAutoUpdater(
-            {
-              onAvailable: (version) => {
-                for (const w of BrowserWindow.getAllWindows()) {
-                  if (!w.isDestroyed()) w.webContents.send('app:update-available', { version });
-                }
-              },
-              onDownloaded: (version) => {
-                for (const w of BrowserWindow.getAllWindows()) {
-                  if (!w.isDestroyed()) w.webContents.send('app:update-downloaded', { version });
-                }
-              },
-            },
-            { autoUpdate: settings.get().autoUpdate },
-          );
-        } catch (err) {
-          logger.warn(`updater: failed to start: ${(err as Error).message}`);
-        }
-      })();
+
       return true;
     };
 
@@ -662,7 +636,6 @@ function bootstrap(): void {
     });
 
     // Auto-update
-    installAutoUpdater();
 
     // Auto-archive: sweep done tasks older than the configured threshold
     // (archiveAfterDays) into the archived bin so the active list stays
@@ -786,8 +759,7 @@ function createMainWindow(): BrowserWindow {
     void win.loadURL('app://todo-list/index.html');
   }
 
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+  win.webContents.setWindowOpenHandler(() => {
     return { action: 'deny' };
   });
   return win;
@@ -1264,34 +1236,7 @@ function registerAppHandlers(rootDir: string, getMainWindow: () => BrowserWindow
       } else if (req.action === 'about') {
         await showAbout();
       } else if (req.action === 'checkUpdate') {
-        // The "检查更新" user-menu item: trigger a user-initiated
-        // feed check and broadcast the result back to the
-        // focused window so the renderer can update its about
-        // pane immediately. We don't await — the renderer also
-        // subscribes to `app:update-available` events for the
-        // auto-check path, so this just primes the result.
-        const win = BrowserWindow.getFocusedWindow();
-        void (async (): Promise<void> => {
-          try {
-            const { checkNow } = await import('./updates/updater');
-            await checkNow();
-            const { getUpdaterStatus } = await import('./updates/updater');
-            const s = getUpdaterStatus();
-            if (s.latestVersion) {
-              if (win && !win.isDestroyed()) {
-                win.webContents.send('app:update-available', { version: s.latestVersion });
-              }
-            } else {
-              // No update found. We don't have a dedicated
-              // event for this; the renderer will see the
-              // status-quo UI. Logged here so the user has a
-              // breadcrumb if they file a bug.
-              logger.info('updater: user-initiated check — no update available');
-            }
-          } catch (err) {
-            logger.warn(`updater: user check failed: ${(err as Error).message}`);
-          }
-        })();
+        return failResult('offline_policy', '在线更新已禁用，请使用离线安装包升级。');
       }
       return okResult(undefined);
     } catch (err) {

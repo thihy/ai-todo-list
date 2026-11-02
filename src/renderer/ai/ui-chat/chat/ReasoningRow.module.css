@@ -1,6 +1,8 @@
 .root {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  margin-bottom: 8px;
 }
 
 .root:not([data-expanded]) {
@@ -44,6 +46,9 @@
 
 .title {
   font-weight: 400;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0;
 }
 
 .separator {
@@ -96,6 +101,8 @@
   line-height: calc(20px + var(--ai-content-font-delta-secondary, 0px));
   white-space: pre-wrap;
   word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

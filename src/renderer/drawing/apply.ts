@@ -12,9 +12,7 @@
 //    直接调 save() 把场景写进磁盘，再回执 —— 「AI 说画好了」必须等于
 //    「文件里真的有」。
 //
-// 2) **captureUpdate 用 NEVER。** 官方注释：远程更新 / 场景初始化用这个，
-//    不进 undo 栈。AI 的绘制如果能 Ctrl+Z 撤销，会让用户以为自己画的
-//    东西没了。
+// 2) 每次 AI 批次使用 IMMEDIATELY，进入原生撤销栈，用户可直接 Ctrl+Z。
 
 import { convertToExcalidrawElements, CaptureUpdateAction } from '@excalidraw/excalidraw';
 import type { DrawingSkeleton } from '../../shared/drawing-spec';
@@ -88,26 +86,56 @@ export async function applySkeletonBatch(opts: {
     const usedIds = new Set(existing.map((element) => (element as { id?: string }).id));
     const remappedIds = new Map(skeletons.map((element) => [element.id,
       usedIds.has(element.id) ? `${element.id}-${crypto.randomUUID()}` : element.id]));
+    const groupIds = new Map(skeletons.flatMap(element => element.groupIds ?? []).map(id => [id, `${id}-${crypto.randomUUID()}`]));
+    const bounds = existing.filter((value): value is { x: number; y: number; width: number; height: number } => {
+      const element = value as Record<string, unknown>;
+      return !element.isDeleted && ['x', 'y', 'width', 'height'].every(key => typeof element[key] === 'number' && Number.isFinite(element[key]));
+    });
+    const overlaps = bounds.some(previous => skeletons.some(next =>
+      next.x < previous.x + previous.width && next.x + next.width > previous.x
+      && next.y < previous.y + previous.height && next.y + next.height > previous.y));
+    const offsetY = overlaps ? Math.max(...bounds.map(element => element.y + element.height)) + 120 - Math.min(...skeletons.map(element => element.y)) : 0;
     const batch = skeletons.map((element) => ({
       ...element,
+      y: element.y + offsetY,
       id: remappedIds.get(element.id)!,
+      ...(element.groupIds ? { groupIds: element.groupIds.map(id => groupIds.get(id)!) } : {}),
       ...(element.start ? { start: { id: remappedIds.get(element.start.id) ?? element.start.id } } : {}),
       ...(element.end ? { end: { id: remappedIds.get(element.end.id) ?? element.end.id } } : {}),
     }));
     const created = convertToExcalidrawElements(batch as never, {
       regenerateIds: false,
     });
+    const convertedIds = new Set((created as Array<{ id: string }>).map(element => element.id));
+    if (batch.some(element => !convertedIds.has(element.id))) {
+      return { ok: false, error: `绘图转换缺少目标元素（输入 ${batch.length}，转换 ${created.length}），未修改或保存场景。` };
+    }
 
     const merged = [...existing, ...(created as unknown[])];
 
     opts.beforeApply?.();
     api.updateScene(
-      { elements: merged, collaborators: new Map(), captureUpdate: CaptureUpdateAction.NEVER },
+      { elements: merged, collaborators: new Map(), captureUpdate: CaptureUpdateAction.IMMEDIATELY },
     );
+
+    // updateScene schedules a React commit. Reading immediately can return the
+    // old scene, save it over the new scene and still acknowledge success.
+    const addedIds = new Set((created as Array<{ id: string }>).map(element => element.id));
+    const committed = () => {
+      const present = new Set((api.getSceneElements() as Array<{ id: string }>).map(element => element.id));
+      return [...addedIds].every(id => present.has(id));
+    };
+    for (let frame = 0; !committed() && frame < 60; frame++) {
+      await new Promise<void>(resolve => {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+        else setTimeout(resolve, 16);
+      });
+    }
+    if (!committed()) return { ok: false, error: '画布未确认新增元素，未保存旧场景；请查询实时状态后再决定后续操作。' };
 
     if (scrollToContent && typeof api.scrollToContent === 'function') {
       try {
-        api.scrollToContent(merged as never);
+        api.scrollToContent(created as never, { fitToContent: true, animate: false, maxZoom: 1 });
       } catch {
         // 视口滚动是纯体验增强，失败不该让绘制整体失败。
       }

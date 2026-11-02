@@ -12,6 +12,7 @@
 
 import { okResult, register } from './router';
 import { logger } from '../logger';
+import { isLoopbackUrl } from '../../shared/network-policy';
 
 /** Hard cap on how many bytes of the response body we parse. The <head>
  *  metadata we want is always near the top, so 256 KB is generous and keeps
@@ -77,6 +78,7 @@ function extractDescription(html: string): string {
  *  the caller (IPC handler) wraps this so a throw becomes an ok-with-empties
  *  result, never an error to the renderer. */
 export async function fetchLinkMeta(rawUrl: string): Promise<LinkMeta> {
+  if (!isLoopbackUrl(rawUrl)) return { title: '', description: '', resolvedUrl: rawUrl };
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);

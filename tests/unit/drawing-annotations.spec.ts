@@ -6,6 +6,9 @@ const live: LiveDrawingContext = { drawingId: 'drawing', revision: 'current', el
 const drafts = [{ id: 'note-1', elementIds: ['real-a'], text: '修改颜色', versions: { 'real-a': 1 } }, { id: 'note-2', elementIds: ['real-b'], text: '移动到右侧', versions: { 'real-b': 2 } }];
 it('keeps separate real targets and literal instructions in one ordinary-chat batch', () => {
   const prompt = annotationPrompt('drawing', drafts, live);
+  expect(prompt).toContain('绘图引用（MCP 参数 drawingId）：drawing');
+  expect(prompt).toContain('提交时场景版本（MCP 参数 baseRevision）：current');
+  expect(prompt).toContain('不得沿用过期版本');
   expect(prompt).toContain('这 2 条绘图标注'); expect(prompt).toContain('1. 修改颜色\n   元素引用：real-a');
   expect(prompt).toContain('2. 移动到右侧\n   元素引用：real-b'); expect(prompt).toContain('不要创建待办任务');
   expect(() => annotationPrompt('drawing', [{ ...drafts[0]!, elementIds: ['deleted'] }], live)).toThrow('第 1 条标注的目标已被删除');

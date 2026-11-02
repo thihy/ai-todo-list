@@ -1,4 +1,5 @@
 // Hash router. Routes per ui-wireframe.md §1.
+import { drawingWorkspaceHash } from '../shared/drawing-route';
 
 export type SortKey = 'alpha' | 'created' | 'due' | 'priority';
 export const SORT_KEYS: readonly SortKey[] = ['alpha', 'created', 'due', 'priority'];
@@ -7,8 +8,7 @@ export const DEFAULT_SORT: SortKey = 'alpha';
 export type Route =
   | { name: 'home' }
   | { name: 'list'; filter: ListFilter; sort: SortKey }
-  | { name: 'todo'; id: string }
-  | { name: 'todo-drawing'; id: string; drawingId?: string }
+  | { name: 'todo'; id: string; drawingId?: string }
   | { name: 'settings' }
   | { name: 'stats' }
   | { name: 'ai' };
@@ -42,9 +42,11 @@ export function parseHash(hash: string): Route {
     case 'todo': {
       const [id, sub, subId] = rest;
       if (sub === 'drawing') {
-        return { name: 'todo-drawing', id, drawingId: subId };
+        // Accept old bookmarks and MCP links, but render the current workspace.
+        return subId ? { name: 'todo', id, drawingId: subId } : { name: 'todo', id };
       }
-      return { name: 'todo', id };
+      const drawingId = new URLSearchParams(queryPart).get('drawing');
+      return drawingId ? { name: 'todo', id, drawingId } : { name: 'todo', id };
     }
     case 'settings':
       return { name: 'settings' };
@@ -82,9 +84,7 @@ export function routeToHash(r: Route): string {
       return r.sort === DEFAULT_SORT ? base : `${base}?sort=${r.sort}`;
     }
     case 'todo':
-      return `#/todo/${r.id}`;
-    case 'todo-drawing':
-      return r.drawingId ? `#/todo/${r.id}/drawing/${r.drawingId}` : `#/todo/${r.id}/drawing`;
+      return drawingWorkspaceHash(r.id, r.drawingId);
     case 'settings':
       return '#/settings';
     case 'stats':

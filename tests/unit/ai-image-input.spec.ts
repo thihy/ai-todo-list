@@ -9,8 +9,11 @@ const SYSTEM_PROMPT = resolve(__dirname, '../../resources/ai/system-prompt.md');
 vi.mock('electron', () => ({ app: { getPath: () => '.', getAppPath: () => '.' }, BrowserWindow: { getAllWindows: () => [] } }));
 
 describe('Pi custom model image capability', () => {
+  it('rejects cloud endpoints before constructing a provider client', () => {
+    expect(() => createPiModel({ protocol: 'openai', baseUrl: 'https://api.example.com/v1', apiKey: 'never-sent', model: 'test' }, '')).toThrow('离线安全策略');
+  });
   it.each([true, false, undefined])('uses the configured capability (%s)', supportsImageInput => {
-    const endpoint = resolveEndpoint({ provider: 'custom', customProviderId: 'fixture', model: 'vision', apiKey: null, customProviders: [{ id: 'fixture', name: 'Fixture', protocol: 'openai', baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'vision', supportsImageInput }] })!;
+    const endpoint = resolveEndpoint({ provider: 'custom', customProviderId: 'fixture', model: 'vision', apiKey: null, customProviders: [{ id: 'fixture', name: 'Fixture', protocol: 'openai', baseUrl: 'http://127.0.0.1:9999/v1', apiKey: 'test', model: 'vision', supportsImageInput }] })!;
     expect(createPiModel(endpoint, '').model.input).toEqual(supportsImageInput ? ['text', 'image'] : ['text']);
   });
 });

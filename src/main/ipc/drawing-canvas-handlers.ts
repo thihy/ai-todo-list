@@ -12,6 +12,7 @@ import { register, okResult, failResult } from './router';
 import { logger } from '../logger';
 import { DrawingCanvasHost } from '../drawing/canvas-host';
 import type { DrawingApplyPayload } from '../../shared/drawing-spec';
+import { drawingWorkspaceHash } from '../../shared/drawing-route';
 
 let host: DrawingCanvasHost | null = null;
 
@@ -39,12 +40,10 @@ export function getDrawingCanvasHost(): DrawingCanvasHost {
         if (!target || target.isDestroyed()) throw new Error('实时画布渲染进程不可用');
         target.send('app:drawing-engine', payload);
       },
-      // 复用既有的独立绘图路由（App.tsx 的 'todo-drawing' 分支直接挂载
-      // ExcalidrawEditor）。走独立路由而不是 DocumentsView 的 tab，是因为
-      // 后者的选中 tab 状态在 App 里托管着，从 main 推一个「选中某个绘图
-      // tab」的意图过去要跨两层 state，握手窗口更容易丢。
+      // Use the same task-document workspace as manual drawing-tab clicks.
+      // App selects the requested tab before the canvas-ready handshake.
       navigate: (todoId, drawingId) => {
-        broadcast('app:navigate', { route: `#/todo/${todoId}/drawing/${drawingId}` });
+        broadcast('app:navigate', { route: drawingWorkspaceHash(todoId, drawingId) });
       },
       log: (msg) => logger.info(`[drawing-canvas] ${msg}`),
     });

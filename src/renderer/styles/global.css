@@ -4,7 +4,6 @@
  * themed via titleBarOverlay and the topbar reserves space with env() insets.
  */
 
-@import url('https://rsms.me/inter/inter.css');
 
 /* AI design platform 鈥?vendored verbatim from
  * deepseek-harness/packages/client/ui-theme/src/styles/. These sheets declare
@@ -924,6 +923,8 @@ a:hover {
 
 .aipane {
   display: flex;
+  container-type: inline-size;
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   flex-direction: column;
   height: 100%;
   /* Single flex child of .ai-panel: takes the panel's full width. The
@@ -985,6 +986,23 @@ a:hover {
      actually has slack to absorb; min-width: 0 lets long titles give
      way instead of forcing the actions off-screen. */
 }
+
+@container (max-width: 340px) {
+  .aipane__title-row { flex-wrap: wrap; gap: 4px; padding: 6px 12px; }
+  .aipane__actions { gap: 0; }
+  .aipane__actions .icon-btn { width: 28px; min-width: 28px; }
+  .aipane__title-row .aipane__conv-title { order: 4; flex: 1 0 100%; font-size: var(--font-sm); }
+}
+
+.aipane .ai-markdown { font-family: inherit; }
+.aipane .ai-markdown h1 { font-size: 1.35em; }
+.aipane .ai-markdown h2 { font-size: 1.2em; }
+.aipane .ai-markdown h3 { font-size: 1.1em; }
+.aipane .ai-markdown :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 .5em; line-height: 1.45; }
+.aipane .ai-markdown > :first-child { margin-top: 0; }
+.aipane .ai-markdown > :last-child { margin-bottom: 0; }
+.aipane .ai-markdown :is(ul, ol) { padding-left: 1.5em; margin: .6em 0; }
+.aipane .ai-markdown li + li { margin-top: .3em; }
 
 .aipane__title-spacer {
   flex: 1 1 auto;
@@ -6561,6 +6579,21 @@ a:hover {
    force it back down. */
 .docs-workspace__excalidraw > .excalidraw {
   min-height: 0 !important;
+}
+/* The library remains local: no public catalog, publishing or external links. */
+.excalidraw .library-menu-browse-button,
+.excalidraw [data-testid="lib-dropdown--remove"],
+.excalidraw .library-menu-items__no-items__hint,
+.excalidraw a[href^="http://"],
+.excalidraw a[href^="https://"] {
+  display: none !important;
+}
+.excalidraw .library-menu-items__no-items::after {
+  content: '可将画布元素加入本地图库，或从本机导入图库文件。';
+  display: block;
+  margin-top: 12px;
+  color: var(--fg-muted);
+  line-height: 1.6;
 }
 .docs-workspace__drawing-thumb {
   max-width: 100%;

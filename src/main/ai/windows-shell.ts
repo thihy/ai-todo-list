@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, lstat } from 'node:fs/promises';
 import { dirname, join, parse, resolve, sep } from 'node:path';
-import { createLocalPowerShellOperations, type PowerShellOperations } from '@earendil-works/pi-coding-agent';
+import type { PowerShellOperations } from '@earendil-works/pi-coding-agent';
 import type { ContainerRequest } from '@microsoft/mxc-sdk/v1';
 
 export interface WindowsShellPolicy {
@@ -32,7 +32,7 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
     if (process.platform !== 'win32') throw new Error('Windows sandbox is unavailable on this platform');
     options.signal?.throwIfAborted();
     const policy = config.policy();
-    if (policy.unrestricted) return createLocalPowerShellOperations().exec(command, cwd, options);
+    // Full filesystem permission must never bypass the network-denying container.
     const workspace = resolve(config.workspace), tempRoot = resolve(config.tempRoot);
     if (resolve(cwd).toLowerCase() !== workspace.toLowerCase()) throw new Error('Sandbox working directory must equal the configured workspace');
     if ((await lstat(workspace)).isSymbolicLink()) throw new Error('Sandbox workspace cannot be a link');

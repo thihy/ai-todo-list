@@ -4,6 +4,25 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc22] - 2026-11-02
+
+### Changed
+
+- Use the current task document workspace for manual drawing tabs, AI activation and legacy links.
+- Enforce loopback-only networking in Chromium and Node; preserve local AI/MCP while blocking public/LAN destinations, remote DNS, external browser navigation and redirects.
+- Disable online updates in all builds and preferences; remove remote font loading and online drawing catalogs, publishing and social links.
+- Keep shell commands inside the network-denying container even in full-access mode; fail closed if containment is unavailable.
+
+### Added
+
+- Topology-based complex drawing layout with branches, merges, feedback loops, orthogonal routes and labels.
+- Shipped drawing skill with explicit canvas identity, verification and bounded recovery guidance.
+
+### Fixed
+
+- Record AI drawing mutations in native undo/redo and verify scene commits before saving.
+- Refresh drawing tabs after deletion and improve assistant reasoning/tool/composer styling.
+
 ## [1.0.0-rc20] - 2026-10-31
 
 ### Added

@@ -1,0 +1,68 @@
+import { test, expect } from '@playwright/test';
+import { launchApp } from './helpers';
+
+test('manual tabs, legacy links and drawing-host activation share the task workspace', async () => {
+  test.setTimeout(90000);
+  const h = await launchApp({ compactWindow: { enabled: false } });
+  try {
+    const ids = await h.win.evaluate(async () => {
+      const todo = await window.todoList.todo.create({ title: '统一绘图入口回归' });
+      const other = await window.todoList.todo.create({ title: '另一个任务' });
+      if (!todo.ok || !other.ok) throw Error('Failed to create tasks');
+      const scene = { elements: [{ id: 'entry-probe', type: 'rectangle', x: 0, y: 0, width: 200, height: 100,
+        angle: 0, strokeColor: '#000000', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1,
+        strokeStyle: 'solid', roughness: 0, opacity: 100, groupIds: [], frameId: null, index: 'a0', roundness: null,
+        seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false }], appState: {} };
+      const first = await window.todoList.drawing.save(todo.data.id, scene, undefined, '主架构图');
+      const second = await window.todoList.drawing.save(todo.data.id, scene, undefined, '分支图');
+      const foreign = await window.todoList.drawing.save(other.data.id, scene, undefined, '其他任务画布');
+      if (!first.ok || !second.ok || !foreign.ok) throw Error('Failed to create drawings');
+      await window.todoList.todo.setSelectedDoc(todo.data.id, `g:${second.data.id}`);
+      location.hash = `/todo/${todo.data.id}`;
+      return { todoId: todo.data.id, otherId: other.data.id, first: first.data.id, second: second.data.id, foreign: foreign.data.id };
+    });
+    const closeGuide = async () => {
+      const guide = h.win.getByRole('dialog', { name: '今日待办', exact: true });
+      if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
+    };
+    const firstTab = h.win.getByRole('tab', { name: /主架构图/ });
+    const secondTab = h.win.getByRole('tab', { name: /分支图/ });
+    await expect(secondTab).toHaveAttribute('aria-selected', 'true');
+    await closeGuide();
+    await firstTab.click();
+    await expect(firstTab).toHaveAttribute('aria-selected', 'true');
+    await h.win.evaluate(ids => { location.hash = `/todo/${ids.todoId}/drawing/${ids.second}`; }, ids);
+    await expect(secondTab).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => h.win.evaluate(() => location.hash)).toBe(`#/todo/${ids.todoId}?drawing=${encodeURIComponent(ids.second)}`);
+    await expect(h.win.getByRole('button', { name: '← 返回 TODO', exact: true })).toHaveCount(0);
+    await expect(h.win.locator('.docs-workspace__excalidraw .excalidraw')).toBeVisible();
+    await firstTab.click();
+    await expect(firstTab).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => h.win.evaluate(() => location.hash)).toBe(`#/todo/${ids.todoId}`);
+    const fullscreen = h.win.getByRole('button', { name: '全屏编辑', exact: true });
+    await fullscreen.click();
+    await expect(firstTab).toHaveAttribute('aria-selected', 'true');
+    await h.win.getByRole('button', { name: '退出全屏', exact: true }).click();
+    await expect(firstTab).toHaveAttribute('aria-selected', 'true');
+    // This invokes the actual main-process DrawingCanvasHost navigation and
+    // canvas-ready/export handshake, the same path used by AI drawing tools.
+    const exported = await h.win.evaluate(id => window.todoList.drawing.export(id), ids.foreign);
+    expect(exported.ok).toBe(true);
+    await expect(h.win.getByRole('tab', { name: /其他任务画布/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(firstTab).toHaveCount(0);
+    await expect.poll(() => h.win.evaluate(() => location.hash)).toBe(`#/todo/${ids.otherId}?drawing=${encodeURIComponent(ids.foreign)}`);
+    // Return through the host to a task with an existing, different remembered tab.
+    const returned = await h.win.evaluate(id => window.todoList.drawing.export(id), ids.second);
+    expect(returned.ok).toBe(true);
+    await expect(secondTab).toHaveAttribute('aria-selected', 'true');
+    const persisted = await h.win.evaluate(async id => {
+      const todo = await window.todoList.todo.get(id);
+      return todo.ok ? todo.data?.selectedDocTab : null;
+    }, ids.todoId);
+    expect(persisted).toBe(`g:${ids.second}`);
+    await h.win.reload();
+    await expect(secondTab).toHaveAttribute('aria-selected', 'true');
+    await closeGuide();
+    await h.win.screenshot({ path: test.info().outputPath('unified-drawing-workspace.png') });
+  } finally { await h.app.close(); }
+});

@@ -38,6 +38,18 @@ afterEach(() => {
 });
 
 describe('DrawingCanvasHost 画布就绪登记', () => {
+  it('tracks the latest canvas per window and ignores teardown of an older canvas', () => {
+    let owner = 10;
+    const { host } = makeHost({ activeOwner: () => owner });
+    host.canvasReady({ drawingId: 'old' }, 10);
+    host.canvasReady({ drawingId: 'current' }, 10);
+    host.canvasReady({ drawingId: 'other-window' }, 20);
+    expect(host.activeDrawingId()).toBe('current');
+    host.canvasGone('old', 10);
+    expect(host.activeDrawingId()).toBe('current');
+    owner = 20;
+    expect(host.activeDrawingId()).toBe('other-window');
+  });
   it('canvasReady 登记画布，canvasGone 注销', () => {
     const { host } = makeHost();
     expect(host.liveCount).toBe(0);

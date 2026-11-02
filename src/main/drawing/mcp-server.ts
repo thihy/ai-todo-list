@@ -21,7 +21,7 @@ function createDrawingMcp(deps: DrawingMcpDependencies): McpServer {
   const server = new McpServer({ name: 'todo-live-drawing', version: '1.0.0' });
   const drawing = (requested?: string) => {
     const focus = getFocus();
-    const drawingId = requested ?? deps.host.activeDrawingId() ?? (focus?.kind === 'drawing' && deps.host.isLive(focus.drawingId) ? focus.drawingId : undefined);
+    const drawingId = requested ?? deps.host.activeDrawingId() ?? (focus?.kind === 'drawing' ? focus.drawingId : undefined);
     if (!drawingId) throw Error('没有当前绘图，请指定 drawing_list 返回的真实 drawingId');
     const meta = deps.drawings.get(drawingId);
     if (!meta) throw Error(`找不到绘图：${drawingId}`);
@@ -38,6 +38,35 @@ function createDrawingMcp(deps: DrawingMcpDependencies): McpServer {
     try { return await fn(...args); }
     catch (cause) { return response({ ok: false, error: cause instanceof Error ? cause.message : String(cause) }, true); }
   };
+  server.registerTool('get_current', {
+    description: '定位当前打开的绘图和当前待办。返回真实 drawingId、todoId 与 live 状态；没有实时编辑器不表示文件不存在，先 list_drawings 再 activate，不要新建替代画布。只读，不切换页面。',
+    inputSchema: {}, annotations: readAnnotations,
+  }, safe(async () => {
+    const focus = getFocus();
+    const id = deps.host.activeDrawingId() ?? (focus?.kind === 'drawing' ? focus.drawingId : undefined);
+    const meta = id ? deps.drawings.get(id) : null;
+    return response({ drawing: meta, drawingId: meta?.id ?? null, todoId: focus?.todoId ?? meta?.todoId ?? null, live: !!meta && deps.host.isLive(meta.id) });
+  }));
+  server.registerTool('list_drawings', {
+    description: '列出当前待办已有绘图（或指定 todoId），包含真实 drawingId 和 live 状态。若有多个候选按用户名称定位，歧义时询问。列表为空才表示该待办没有绘图；读取失败不等于为空。',
+    inputSchema: { todoId: z.string().min(1).optional() }, annotations: readAnnotations,
+  }, safe(async ({ todoId }: { todoId?: string }) => {
+    const focus = getFocus();
+    const activeId = deps.host.activeDrawingId();
+    const resolved = todoId ?? focus?.todoId ?? (activeId ? deps.drawings.get(activeId)?.todoId : undefined);
+    if (!resolved) throw Error('没有当前待办，请提供真实 todoId');
+    return response({ todoId: resolved, drawings: deps.drawings.list(resolved).map(meta => ({ ...meta, drawingId: meta.id, live: deps.host.isLive(meta.id) })) });
+  }));
+  server.registerTool('activate', {
+    description: '激活已有 drawingId 对应的画布并等待编辑器就绪，返回最新实时 revision 和选区。不会创建绘图。画布未挂载、关闭或切换页面时先用此工具打开原图，失败则报告具体错误，不要创建替代图。',
+    inputSchema: { drawingId: drawingEngineId }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  }, safe(async ({ drawingId }: { drawingId: string }) => {
+    const meta = drawing(drawingId);
+    const activated = await deps.host.activateDrawing(meta.todoId, meta.id);
+    if (!activated.ok) throw Error(activated.error);
+    const live = activated.context;
+    return response({ drawingId: meta.id, todoId: meta.todoId, revision: live.revision, selectedElementIds: live.selectedElementIds, live: true });
+  }));
   server.registerTool('get_actions', {
     description: '读取当前 Excalidraw 实际注册的全部原生 action、可用前提和 value 示例。包括组合/解组、对齐/分布、层级、复制/粘贴、原生撤销/重做、文字/颜色/连线样式、框架、锁定、缩放、菜单、导入/导出等。此清单来自实际引擎，不是固定子集；enabled/available 反映当前选区与配置。需要用户交互的动作会打开其原生界面。先查询清单再 execute_action，不能猜动作名或退回 JSON 文件操作。',
     inputSchema: { drawingId: drawingEngineId.optional() }, annotations: readAnnotations,

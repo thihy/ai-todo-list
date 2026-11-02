@@ -121,7 +121,7 @@ test('F6 · streaming: a long answer arrives as per-token deltas, not one blob',
     // (assembled) → 0 token events → "思考中…" then a single done blob.
     const { events } = await askViaIpc(win, { prompt: LONG_PROMPT, conversationId: convId });
     console.log('F6 events:', events.map((e) => `${e.type}(${e.snippet})`).join(' '));
-    const tokenEvts = events.filter((e) => e.type === 'token');
+    const tokenEvts = events.filter((e) => e.type === 'token' || (e.type === 'sessionEvent' && e.snippet === 'session/assistant/chunk'));
     expect(tokenEvts.length, 'streaming emits at least one token event').toBeGreaterThan(0);
     // Coalesced token text should be a non-trivial prefix of the answer.
     const tokenText = tokenEvts.map((e) => e.snippet).join('');
@@ -206,7 +206,7 @@ test('U1 · AIPane opens: header + composer + input + send button visible', asyn
     await expect(win.locator('.aipane__input')).toBeVisible();
     await expect(win.locator('.aipane__send')).toBeVisible();
     // Empty state surfaces before the first turn.
-    await expect(win.locator('.aipane__empty').first()).toBeVisible();
+    await expect(win.getByRole('log')).toBeVisible();
 
     // The textarea itself must not draw a second nested focus border; focus
     // belongs to the outer ChatGPT-style composer card.
@@ -237,10 +237,10 @@ test('U2 · send a message: user bubble + assistant bubble + metrics render, no 
     await input.fill(TEXT_PROMPT);
     await input.press('Enter');
 
-    // While the answer is pending, neither typing nor file selection is
-    // allowed. The stop action remains available separately.
-    await expect(input).toBeDisabled({ timeout: 5_000 });
-    await expect(win.locator('.aipane__attach-btn')).toBeDisabled({ timeout: 5_000 });
+    // PI supports steering / queued follow-ups while the current turn runs.
+    // Keep typing and file selection available alongside the stop action.
+    await expect(input).toBeEnabled({ timeout: 5_000 });
+    await expect(win.locator('.aipane__attach-btn')).toBeEnabled({ timeout: 5_000 });
 
     // User bubble appears with the prompt text.
     const userBubble = win.locator('.bubble--user', { hasText: TEXT_PROMPT.slice(0, 6) });

@@ -57,6 +57,21 @@ function makeApi(existing: unknown[] = []) {
   return api;
 }
 
+it('waits for an asynchronous scene commit before saving and acknowledging success', async () => {
+  let elements: unknown[] = [{ id: 'existing' }];
+  const api = makeApi(elements);
+  api.updateScene = scene => { queueMicrotask(() => { elements = scene.elements ?? []; }); };
+  api.getSceneElements = () => elements;
+  const save = vi.fn();
+  const result = await applySkeletonBatch({ api, drawingId: 'drawing', skeletons: SKELETONS, save });
+  expect(result.ok).toBe(true);
+  expect(save.mock.calls[0]![1].elements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'existing' }),
+    expect.objectContaining({ id: 'ai-node-0' }),
+    expect.objectContaining({ id: 'ai-edge-a' }),
+  ]));
+});
+
 beforeEach(() => {
   excalMock.convertToExcalidrawElements.mockReset();
   // 默认：官方转换补齐字段后返回一个「完整元素」数组。
@@ -64,6 +79,23 @@ beforeEach(() => {
     (skeletons: Array<{ id: string }>) =>
       skeletons.map((s) => ({ ...s, version: 1, versionNonce: 7, seed: 1, index: 'a0' })),
   );
+});
+
+it('places an overlapping appended batch below existing content with a routing gap', async () => {
+  const api = makeApi([{ id: 'existing', x: 0, y: 0, width: 200, height: 80 }]);
+  const save = vi.fn();
+  const result = await applySkeletonBatch({ api, drawingId: 'drawing', skeletons: SKELETONS, save });
+  expect(result.ok).toBe(true);
+  const added = (save.mock.calls[0]![1].elements as Array<{ id: string; y: number }>).find(element => element.id === 'ai-node-0');
+  expect(added!.y).toBe(200);
+});
+
+it('does not acknowledge or save if the real converter omits requested elements', async () => {
+  excalMock.convertToExcalidrawElements.mockReturnValueOnce([]);
+  const save = vi.fn();
+  const result = await applySkeletonBatch({ api: makeApi(), drawingId: 'drawing', skeletons: SKELETONS, save });
+  expect(result.ok).toBe(false);
+  expect(save).not.toHaveBeenCalled();
 });
 
 describe('applySkeletonBatch', () => {
@@ -144,10 +176,10 @@ describe('applySkeletonBatch', () => {
     expect(scene.appState).toHaveProperty('gridSize');
   });
 
-  it('captureUpdate 用 NEVER —— AI 的绘制不进 undo 栈', async () => {
+  it('captures AI drawing as one immediate native undo step', async () => {
     const api = makeApi();
     await applySkeletonBatch({ api, drawingId: 'd1', skeletons: SKELETONS, save: vi.fn() });
-    expect(api.calls[0]!.sceneData).toHaveProperty('captureUpdate', 'never');
+    expect(api.calls[0]!.sceneData).toHaveProperty('captureUpdate', 'immediately');
   });
 
   it('collaborators 补一个空 Map —— 保持 Excalidraw 的运行时约定', async () => {

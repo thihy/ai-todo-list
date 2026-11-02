@@ -47,6 +47,7 @@ export class DrawingCanvasHost {
   private readonly owners = new Map<string, Set<number>>();
   private readonly generations = new Map<string, number>();
   private nextGeneration = 0;
+  private readonly currentByOwner = new Map<number, string>();
   private readonly contextRequests = new Map<string, { drawingId: string; ownerId: number; settle: (result: DrawingContextResult) => void }>();
   private readonly engineRequests = new Map<string, { fingerprint: string; ownerId?: number; promise: Promise<DrawingEngineResult>; result?: DrawingEngineResult; settle: (result: DrawingEngineResult) => void }>();
   private readonly waiters = new Map<string, Array<() => void>>();
@@ -88,6 +89,8 @@ export class DrawingCanvasHost {
 
   activeDrawingId(): string | undefined {
     const owner = this.opts.activeOwner?.();
+    const current = owner === undefined ? undefined : this.currentByOwner.get(owner);
+    if (current && this.owners.get(current)?.has(owner!)) return current;
     const candidates = [...this.live].filter(id => owner === undefined || this.owners.get(id)?.has(owner));
     if (candidates.length === 1) return candidates[0];
     return this.live.size === 1 ? [...this.live][0] : undefined;
@@ -168,6 +171,15 @@ export class DrawingCanvasHost {
     return promise;
   }
 
+  async activateDrawing(todoId: string, drawingId: string): Promise<DrawingContextResult> {
+    if (this.activeDrawingId() !== drawingId) {
+      const ready = this.waitForReady(drawingId);
+      this.opts.navigate(todoId, drawingId);
+      if (!await ready) return { drawingId, opId: randomUUID(), ok: false, error: '激活已有绘图超时；绘图文件未被替换' };
+    }
+    return this.readContext(todoId, drawingId);
+  }
+
   async readContext(todoId: string, drawingId: string, target?: DrawingCanvasTarget, includeActions?: boolean): Promise<DrawingContextResult> {
     const opId = randomUUID();
     const failure = (error: string): DrawingContextResult => ({ drawingId, opId, ok: false, error });
@@ -225,6 +237,7 @@ export class DrawingCanvasHost {
   canvasReady(payload: DrawingCanvasReadyPayload, ownerId?: number): void {
     const { drawingId } = payload;
     if (ownerId !== undefined) {
+      this.currentByOwner.set(ownerId, drawingId);
       this.generations.set(`${drawingId}\0${ownerId}`, ++this.nextGeneration);
       const owners = this.owners.get(drawingId) ?? new Set<number>();
       owners.delete(ownerId); owners.add(ownerId); this.owners.set(drawingId, owners);
@@ -241,6 +254,8 @@ export class DrawingCanvasHost {
 
   /** 渲染进程报告画布卸载。 */
   canvasGone(drawingId: string, ownerId?: number): void {
+    if (ownerId !== undefined && this.currentByOwner.get(ownerId) === drawingId) this.currentByOwner.delete(ownerId);
+    if (ownerId === undefined) for (const [owner, current] of this.currentByOwner) if (current === drawingId) this.currentByOwner.delete(owner);
     if (ownerId !== undefined) {
       this.generations.delete(`${drawingId}\0${ownerId}`);
       const owners = this.owners.get(drawingId);

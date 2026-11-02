@@ -50,7 +50,7 @@ it('reports a missing live renderer response instead of fabricating context', as
   expect(await host.readContext('todo', 'drawing')).toMatchObject({ ok: false, error: '实时画布查询超时' });
 });
 
-it('prefers the focused owner and refuses to guess the current drawing when several canvases are mounted', async () => {
+it('tracks the focused owner’s current canvas and refuses to guess without a focused owner', async () => {
   let active: number | undefined = 10;
   let target = -1;
   const host = new DrawingCanvasHost({ send: () => {}, navigate: () => {}, activeOwner: () => active,
@@ -59,7 +59,7 @@ it('prefers the focused owner and refuses to guess the current drawing when seve
   host.canvasReady({ drawingId: 'a' }, 10); host.canvasReady({ drawingId: 'a' }, 20);
   await host.readContext('todo', 'a'); expect(target).toBe(10); expect(host.activeDrawingId()).toBe('a');
   host.canvasReady({ drawingId: 'b' }, 20); active = 20;
-  expect(host.activeDrawingId()).toBeUndefined();
+  expect(host.activeDrawingId()).toBe('b');
   active = 10; expect(host.activeDrawingId()).toBe('a');
   active = undefined; expect(host.activeDrawingId()).toBeUndefined();
 });

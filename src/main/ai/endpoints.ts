@@ -1,5 +1,6 @@
 import { logger } from '../logger';
 import type { AIProvider, AICustomProtocol, CustomProviderConfig } from '../../shared/ai-types';
+import { assertLoopbackUrl } from '../../shared/network-policy';
 
 /** Built-in provider → default endpoint. */
 const BUILTIN_ENDPOINTS: Record<
@@ -61,6 +62,7 @@ export function resolveEndpoint(s: {
 export async function healthCheck(ep: ResolvedEndpoint): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
   const start = Date.now();
   try {
+    assertLoopbackUrl(ep.baseUrl);
     let res: Response;
     if (ep.protocol === 'anthropic') {
       res = await fetch(`${ep.baseUrl}/v1/models`, {

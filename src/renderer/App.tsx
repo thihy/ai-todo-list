@@ -30,7 +30,7 @@ import type { Todo } from '../shared/todo-types';
 // TodoEditorPane is the task-detail body. Only rendered when the user has
 // actually selected a task — split it off so the typical cold-start (no
 // selection yet) doesn't pay for its dependencies (MarkdownEditor +
-// DocumentsView + DrawingPane chains).
+// DocumentsView chains).
 const TodoEditorPane = React.lazy(() =>
   import('./panes/TodoEditorPane').then((m) => ({ default: m.TodoEditorPane })),
 );
@@ -38,11 +38,6 @@ const TodoEditorPane = React.lazy(() =>
 // deps isn't worth it for a route most users only open occasionally.
 const StatsPane = React.lazy(() =>
   import('./panes/StatsPane').then((m) => ({ default: m.StatsPane })),
-);
-// DrawingPane wraps an Excalidraw canvas — heavy and isolated. Only
-// loaded when the user navigates to the drawing route.
-const DrawingPane = React.lazy(() =>
-  import('./panes/DrawingPane').then((m) => ({ default: m.DrawingPane })),
 );
 // Lazy-load DocumentsView: it statically pulls MarkdownEditor + the mermaid
 // dependency tree, which is heavy and only needed in the fullscreen-doc route.
@@ -88,14 +83,12 @@ function runLegacyCollapseMigration(): boolean {
   }
 }
 
-type View = 'list' | 'stats' | 'drawing';
+type View = 'list' | 'stats';
 
 function deriveView(route: Route): View {
   switch (route.name) {
     case 'stats':
       return 'stats';
-    case 'todo-drawing':
-      return 'drawing';
     default:
       return 'list'; // home, list, todo, settings, ai
   }
@@ -381,7 +374,19 @@ export const App: React.FC = () => {
   // DocumentsView on `todo` loaded — so the persisted value is available
   // synchronously at mount, avoiding a race where DocumentsView's auto-
   // select effect fires before the persisted tab is known and clobbers it.
-  const selectedDocId = selectedId ? (selectedDocByTodo[selectedId] ?? null) : null;
+  const requestedDrawingId = route.name === 'todo' ? route.drawingId : undefined;
+  const selectedDocId = requestedDrawingId ? `g:${requestedDrawingId}` : selectedId ? (selectedDocByTodo[selectedId] ?? null) : null;
+  useEffect(() => {
+    if (route.name !== 'todo') return;
+    // Normalize old drawing links without adding a second history entry.
+    const canonical = routeToHash(route);
+    if (location.hash !== canonical) history.replaceState(history.state, '', canonical);
+    if (!route.drawingId) return;
+    setComposing(false);
+    const tabId = `g:${route.drawingId}`;
+    setSelectedDocByTodo(previous => ({ ...previous, [route.id]: tabId }));
+    void window.todoList.todo.setSelectedDoc(route.id, tabId);
+  }, [route]);
   const onSelectDoc = useCallback(
     (tabId: string) => {
       if (!selectedId) return;
@@ -389,8 +394,14 @@ export const App: React.FC = () => {
       // fire-and-forget: persist to task metadata so the tab survives
       // restart. Does not bump updated_at, so no list reorder.
       void window.todoList.todo.setSelectedDoc(selectedId, tabId);
+      // A link is an opening intent; it must not pin the user to that tab.
+      if (requestedDrawingId && tabId !== `g:${requestedDrawingId}`) {
+        const next: Route = { name: 'todo', id: selectedId };
+        history.replaceState(history.state, '', routeToHash(next));
+        setRoute(next);
+      }
     },
-    [selectedId],
+    [selectedId, requestedDrawingId],
   );
 
   const closeSettings = useCallback(() => {
@@ -547,11 +558,6 @@ export const App: React.FC = () => {
                 <StatsPane />
               </Suspense>
             )}
-            {view === 'drawing' && route.name === 'todo-drawing' && (
-              <Suspense fallback={<div className="ai-panel__loading" role="status" aria-live="polite">加载中…</div>}>
-                <DrawingPane todoId={route.id} drawingId={route.drawingId} navigate={navigate} />
-              </Suspense>
-            )}
           </main>
           {aiOpen && <PaneDivider onDrag={(dx) => setAiWidth(aiWidth - dx)} />}
           <AIPanel
@@ -618,6 +624,7 @@ const TaskDetail: React.FC<{
     <div className="task-detail">
       <Suspense fallback={<div className="ai-panel__loading" role="status" aria-live="polite">加载任务详情…</div>}>
         <TodoEditorPane
+          key={todoId}
           todoId={todoId}
           onFullscreen={() => onFullscreen(todoId)}
           selectedDocId={selectedDocId}

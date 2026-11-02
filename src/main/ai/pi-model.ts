@@ -3,9 +3,11 @@ import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completio
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import type { ResolvedEndpoint } from './endpoints';
+import { assertLoopbackUrl } from '../../shared/network-policy';
 
 /** Uses only explicit application credentials; no ambient provider discovery. */
 export function createPiModel(endpoint: ResolvedEndpoint, userAgent: string) {
+  assertLoopbackUrl(endpoint.baseUrl);
   const api = endpoint.protocol === 'anthropic' ? anthropicMessagesApi()
     : endpoint.protocol === 'openresponses' ? openAIResponsesApi() : openAICompletionsApi();
   const model: Model<Api> = {
