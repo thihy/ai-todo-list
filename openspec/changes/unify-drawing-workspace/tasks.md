@@ -5,4 +5,4 @@
 - [x] Remove online UI/update capabilities and enforce loopback-only transport and shell policies.
 - [x] Verify denied external/LAN/DNS/redirect requests and working local connections in real Electron.
 - [x] Build and smoke-test the packaged Windows application.
-- [ ] Publish rc22 binaries, manifest and matching source tag to GitCode.
+- [x] Publish rc22 binaries, manifest and matching source tag to GitCode.
