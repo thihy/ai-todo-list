@@ -14,7 +14,9 @@ export const AssistantTurnContent: React.FC<{
    *  distinct user-facing message in the footer. */
   status: 'streaming' | 'done' | 'error' | 'cancelled';
   error?: string;
-}> = ({ blocks, status, error }) => {
+  reasoningActive?: boolean;
+  activity?: 'waiting' | 'compacting' | 'retrying';
+}> = ({ blocks, status, error, reasoningActive = false, activity }) => {
   const streaming = status === 'streaming';
 
   return (
@@ -27,7 +29,7 @@ export const AssistantTurnContent: React.FC<{
             <DomainReasoningRow
               key={`r-${index}`}
               text={block.text}
-              running={streaming}
+              running={streaming && reasoningActive && index === blocks.length - 1}
             />
           );
         }
@@ -56,7 +58,7 @@ export const AssistantTurnContent: React.FC<{
           );
         }
         // 文本块空 / 纯空白时不渲染 .bubble——否则会留下一块带 padding /
-        // border 的空方块（"空白小块"）。流式中也跳：流式阶段的"思考中…"
+        // border 的空方块（"空白小块"）。流式中也跳：流式阶段的等待提示
         // 提示由下方的 blocks.length === 0 分支承担，不重复占位。
         if (block.text.trim() === '') return null;
         return (
@@ -70,9 +72,9 @@ export const AssistantTurnContent: React.FC<{
           </div>
         );
       })}
-      {streaming && blocks.length === 0 && (
+      {streaming && (blocks.length === 0 || activity === 'compacting' || activity === 'retrying') && (
         <div className="aipane__thinking" role="status">
-          <span className="aipane__dot" aria-hidden="true" />思考中…
+          <span className="aipane__dot" aria-hidden="true" />{activity === 'compacting' ? '正在压缩对话历史…' : activity === 'retrying' ? '模型请求失败，正在重试…' : '等待 AI 回复…'}
         </div>
       )}
       {status === 'error' && (

@@ -1,0 +1,9 @@
+- [x] Remove the send-mode selector and preserve shortcut behavior.
+- [x] Replace queue glyphs/text actions with shared SVG controls and responsive styling.
+- [x] Correct waiting, reasoning and background status semantics.
+- [x] Verify lifecycle/shortcut tests, real queue interactions, visual layout and production build.
+- [x] Diagnose long-conversation waiting using a copy of the real session.
+- [x] Surface compaction/retry stages and fail explicitly on summary truncation or empty model output.
+- [x] Verify failure handling against native SDK fixtures and rebuild the running app.
+- [x] Keep failed native responses visible after history refresh/restart.
+- [x] Add collapsed reasoning dots, a ten-line expanded viewport and automatic tail scrolling; verify in Electron.

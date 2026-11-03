@@ -5,6 +5,9 @@ import { connectDrawingTools } from '../../src/main/ai/sdk-drawing-tools';
 import { startDrawingMcpServer, type DrawingMcpService } from '../../src/main/drawing/mcp-server';
 import type { DrawingStore } from '../../src/main/files/drawings';
 import type { DrawingCanvasHost } from '../../src/main/drawing/canvas-host';
+import { validateToolArguments } from '@earendil-works/pi-ai';
+import { readFileSync } from 'node:fs';
+import { DRAWING_OPERATION_EXAMPLES, DRAWING_APPLY_DESCRIPTION } from '../../src/shared/drawing-engine-schema';
 
 let service: DrawingMcpService | undefined; let client: Client | undefined; let bridge: Awaited<ReturnType<typeof connectDrawingTools>> | undefined;
 afterEach(async () => { await bridge?.dispose(); await client?.close(); await service?.close(); bridge = undefined; client = undefined; service = undefined; });
@@ -46,7 +49,7 @@ it('uses actual SDK HTTP initialize/list/call and enforces bearer and browser-or
   expect((snapshot.content as any)[0].text).toContain('/tmp/drawing.png');
 });
 
-it('discovers real MCP tools through Pi and preserves errors, approvals and image capability', async () => {
+it('executes trusted canvas tools without approvals and preserves validation, conflicts and image capability', async () => {
   const host = await setup();
   bridge = await connectDrawingTools({ host: host as unknown as DrawingCanvasHost, drawings: { get: (id: string) => ({ id, todoId: 'todo' }), saveRender: () => '/tmp/drawing.png' } as unknown as DrawingStore });
   const approve = vi.fn().mockResolvedValue(true);
@@ -71,9 +74,54 @@ it('discovers real MCP tools through Pi and preserves errors, approvals and imag
   expect(rejected).toBeInstanceOf(Error);
   expect(JSON.parse((rejected as Error).message)).toMatchObject({ ok: false, code: 'conflict' });
   approve.mockResolvedValue(false); host.runEngineCommand.mockClear();
-  await expect(execute('apply_operations', {})).rejects.toThrow('rejected');
+  await execute('apply_operations', { drawingId: 'drawing', opId: 'safe', baseRevision: 'live', operations: [{ kind: 'update', id: 'a', changes: { text: '安全编辑' } }] });
+  expect(approve).not.toHaveBeenCalled();
+  expect(host.runEngineCommand).toHaveBeenCalledOnce();
+  host.runEngineCommand.mockClear();
+  await expect(execute('apply_operations', {})).rejects.toThrow();
+  expect(host.runEngineCommand).not.toHaveBeenCalled();
+  await execute('apply_operations', { drawingId: 'drawing', opId: 'quoted-coordinate', baseRevision: 'live', operations: [{ kind: 'add', element: { id: 'label', type: 'text', x: '120', y: '262.92', text: '说明' } }] });
+  expect(host.runEngineCommand).toHaveBeenLastCalledWith('todo', expect.objectContaining({ operations: [{ kind: 'add', element: { id: 'label', type: 'text', x: 120, y: 262.92, text: '说明' } }] }));
+  host.runEngineCommand.mockClear();
+  await expect(execute('apply_operations', { drawingId: 'drawing', opId: 'expression', baseRevision: 'live', operations: [{ kind: 'add', element: { id: 'label', type: 'text', x: 120, y: '260+3', text: '说明' } }] })).rejects.toThrow('operations.0.element.y');
   expect(host.runEngineCommand).not.toHaveBeenCalled();
   approve.mockResolvedValue(true);
   await expect(execute('apply_operations', { drawingId: 'drawing', opId: 'bad', baseRevision: 'live', operations: [{ kind: 'update', id: 'a', changes: { version: 5 } }] })).rejects.toThrow();
   expect(host.runEngineCommand).not.toHaveBeenCalled();
+});
+
+it('advertises one schema across MCP, Pi and generated references and normalizes decimals at every boundary', async () => {
+  const host = await setup();
+  client = new Client({ name: 'schema-test', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(service!.url), { requestInit: { headers: { Authorization: `Bearer ${service!.token}` } } }));
+  const definition = (await client.listTools()).tools.find(tool => tool.name === 'apply_operations')!;
+  bridge = await connectDrawingTools({ host: host as unknown as DrawingCanvasHost, drawings: { get: (id: string) => ({ id, todoId: 'todo' }) } as unknown as DrawingStore });
+  const tool = bridge.tools(vi.fn().mockResolvedValue(false), () => true).find(tool => tool.name === 'mcp__drawing__apply_operations')!;
+  expect(JSON.parse(JSON.stringify(tool.parameters))).toEqual(definition.inputSchema);
+  expect(definition.inputSchema).toEqual(JSON.parse(readFileSync('resources/ai/skills/drawing-mcp/references/operations.schema.json', 'utf8')));
+  expect(tool.description).toBe(DRAWING_APPLY_DESCRIPTION);
+  expect(definition.description).toBe(DRAWING_APPLY_DESCRIPTION);
+  expect(definition.description).toContain('"y":262.92');
+  expect(JSON.stringify(definition.inputSchema)).toContain('JSON number');
+  for (const y of ['260+3', '263px', '', '1e9999', '1000001']) {
+    const result = await client.callTool({ name: 'apply_operations', arguments: { drawingId: 'drawing', opId: 'invalid', baseRevision: 'live', operations: [{ kind: 'add', element: { id: 'label', type: 'text', x: 120, y, text: '说明' } }] } });
+    expect(result.isError).toBe(true);
+  }
+  expect(host.runEngineCommand).not.toHaveBeenCalled();
+  const unknownRoot = await client.callTool({ name: 'apply_operations', arguments: { drawingId: 'drawing', opId: 'unknown', baseRevision: 'live', unexpected: true, operations: [DRAWING_OPERATION_EXAMPLES.delete] } });
+  expect(unknownRoot.isError).toBe(true);
+  expect(host.runEngineCommand).not.toHaveBeenCalled();
+  for (const y of [262.92, '262.92', '263']) {
+    const args = { drawingId: 'drawing', opId: 'decimal', baseRevision: 'live', operations: [{ kind: 'add', element: { id: 'label', type: 'text', x: 120, y, text: '说明' } }] };
+    const direct = await client.callTool({ name: 'apply_operations', arguments: args });
+    expect(direct.isError).not.toBe(true);
+    const checked = validateToolArguments(tool, { type: 'toolCall', id: 'call', name: tool.name, arguments: args });
+    await tool.execute('call', checked, new AbortController().signal, undefined, {} as never);
+    expect(host.runEngineCommand).toHaveBeenLastCalledWith('todo', expect.objectContaining({ operations: [expect.objectContaining({ element: expect.objectContaining({ y: Number(y) }) })] }));
+  }
+  for (const example of Object.values(DRAWING_OPERATION_EXAMPLES)) {
+    const args = { drawingId: 'drawing', opId: `example-${example.kind}`, baseRevision: 'live', operations: [example] };
+    const checked = validateToolArguments(tool, { type: 'toolCall', id: 'example', name: tool.name, arguments: args });
+    await tool.execute('example', checked, new AbortController().signal, undefined, {} as never);
+  }
 });

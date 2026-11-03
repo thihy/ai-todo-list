@@ -18,6 +18,7 @@ const ZH: Record<string, string> = {
   'row.output': '输出',
   'row.inspect': '检查',
   'message.think': '思考过程',
+  'message.thinking': '正在思考',
 
   // ── diff card ────────────────────────────────────────────────────────────
   'diff.collapseAria': '折叠',

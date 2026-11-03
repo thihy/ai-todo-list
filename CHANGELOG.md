@@ -4,6 +4,27 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc23] - 2026-11-03
+
+### Added
+
+- Show active conversation context usage, capacity, percentage, average token speed and compaction state in the application status bar.
+- At 80% usage, summarize an immutable history prefix in the background. Keep the current tool loop unchanged and apply a ready summary at the next user-turn boundary, preserving all suffix messages and tool results.
+- Generate progressive drawing operation references and examples from the shared schema, verify MCP/model schema equality, and check reference freshness before building.
+
+### Changed
+
+- Run the explicit allowlist of built-in drawing MCP operations without workspace approval prompts; preserve revision, argument, offline and native undo protections.
+- Normalize pure numeric strings through the same drawing schema at every entry point; keep expression, range and unknown-field validation.
+- Place assistant tool/reasoning disclosure chevrons at the trailing edge; animate live reasoning text and retain the latest tail in a ten-line scrolling viewport.
+- Replace queue controls with shared SVG icons and remove redundant queue/send-mode hints.
+
+### Fixed
+
+- Surface empty/truncated model replies and history compaction failures instead of silently completing blank answers.
+- Keep failed response details visible after history refresh and restart.
+- Distinguish waiting, actual reasoning, retries and background work in the assistant UI.
+
 ## [1.0.0-rc22] - 2026-11-02
 
 ### Changed

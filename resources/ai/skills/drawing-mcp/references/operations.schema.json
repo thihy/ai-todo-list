@@ -1,0 +1,349 @@
+{
+  "type": "object",
+  "properties": {
+    "drawingId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "opId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "baseRevision": {
+      "$ref": "#/properties/opId"
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "add"
+              },
+              "element": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "y": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/x"
+                  },
+                  "width": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "height": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "fontSize": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 8,
+                        "maximum": 256
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "textAlign": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ]
+                  },
+                  "verticalAlign": {
+                    "type": "string",
+                    "enum": [
+                      "top",
+                      "middle",
+                      "bottom"
+                    ]
+                  },
+                  "strokeColor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "backgroundColor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "strokeWidth": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 20
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "opacity": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "roughness": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "fillStyle": {
+                    "type": "string",
+                    "enum": [
+                      "hachure",
+                      "cross-hatch",
+                      "solid",
+                      "zigzag"
+                    ]
+                  },
+                  "strokeStyle": {
+                    "type": "string",
+                    "enum": [
+                      "solid",
+                      "dashed",
+                      "dotted"
+                    ]
+                  },
+                  "id": {
+                    "$ref": "#/properties/opId"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "rectangle",
+                      "ellipse",
+                      "diamond",
+                      "text"
+                    ]
+                  },
+                  "containerId": {
+                    "$ref": "#/properties/opId"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "id",
+                  "type"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "element"
+            ],
+            "additionalProperties": false,
+            "description": "新增：必填 kind=add 与 element；element 必填 id/type/x/y。只支持 rectangle/ellipse/diamond/text。"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "update"
+              },
+              "id": {
+                "$ref": "#/properties/opId"
+              },
+              "changes": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/x",
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "y": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/x",
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                  },
+                  "width": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/width"
+                  },
+                  "height": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/height"
+                  },
+                  "text": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/text"
+                  },
+                  "fontSize": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/fontSize"
+                  },
+                  "textAlign": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/textAlign"
+                  },
+                  "verticalAlign": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/verticalAlign"
+                  },
+                  "strokeColor": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/strokeColor"
+                  },
+                  "backgroundColor": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/backgroundColor"
+                  },
+                  "strokeWidth": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/strokeWidth"
+                  },
+                  "opacity": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/opacity"
+                  },
+                  "roughness": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/roughness"
+                  },
+                  "fillStyle": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/fillStyle"
+                  },
+                  "strokeStyle": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/strokeStyle"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "至少填写一个允许的修改字段，不能是空对象。"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "changes"
+            ],
+            "additionalProperties": false,
+            "description": "修改：必填 kind=update、真实 id、非空 changes；没有 element 字段。"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "connect"
+              },
+              "id": {
+                "$ref": "#/properties/opId"
+              },
+              "from": {
+                "$ref": "#/properties/opId"
+              },
+              "to": {
+                "$ref": "#/properties/opId"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 10000
+              },
+              "strokeColor": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "delete"
+              },
+              "id": {
+                "$ref": "#/properties/opId"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 100
+    }
+  },
+  "required": [
+    "drawingId",
+    "opId",
+    "baseRevision",
+    "operations"
+  ],
+  "additionalProperties": false,
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

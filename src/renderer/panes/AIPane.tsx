@@ -10,7 +10,7 @@ import {
   IconChevronDownOutline14,
   Button,
 } from '../components/ai-ui';
-import { IconHistory, IconCollapseBar } from '../components/icons';
+import { IconHistory, IconCollapseBar, IconChevronDown, IconPencil, IconPause, IconSend, IconClose, IconCheck } from '../components/icons';
 import { AssistantCapabilities } from '../components/AssistantCapabilities';
 import type {
   UserQuestionRequest,
@@ -25,6 +25,7 @@ import { blobToDataUrl } from '../utils/blob-to-data-url';
 import { PendingQuestionCard } from '../ai/PendingQuestionCard';
 import { PendingApprovalCard } from '../ai/PendingApprovalCard';
 import { AssistantTurnContent } from '../ai/AssistantTurnContent';
+import { setActiveAssistant, updateAssistantContext, updateAssistantSpeed } from '../ai/assistant-status';
 import { AiCreateTaskMessage } from '../components/AiCreateTaskMessage';
 import { projectStreamTurn, type AssistantTurnBlock } from '../ai/stream-turn';
 import { normalizeAssistantBlocks } from '../ai/normalize-assistant-blocks';
@@ -55,6 +56,8 @@ interface TurnMetrics {
 }
 
 interface Turn {
+  activity?: 'waiting' | 'compacting' | 'retrying';
+  reasoningActive?: boolean;
   steering?: { id: string; text: string; attached: AttachedFile[] }[];
   id: string;
   retryGroupId?: string;
@@ -250,6 +253,7 @@ export const AIPane: React.FC<{
 
   const convVersion = useDataVersion(['conversations']);
   const [backendExecution, setBackendExecution] = useState<{ conversationId: string; snapshot: import('../../shared/ai-execution').AIExecutionSnapshot } | null>(null);
+  useAppEvent('ai:context', ({ conversationId, context }) => updateAssistantContext(conversationId, context));
   const [stoppingConversation, setStoppingConversation] = useState<string | null>(null);
   useEffect(() => {
     if (!currentId || !window.todoList.ai.execution) return;
@@ -269,6 +273,7 @@ export const AIPane: React.FC<{
         if (wasActive && !active) setHistoryLoaded(previous => { const next = new Set(previous); next.delete(currentId); return next; });
         wasActive = !!active;
         setBackendExecution({ conversationId: currentId, snapshot: result.data });
+        if (result.data.context) updateAssistantContext(currentId, result.data.context);
       } catch { /* Keep the last known running state on transient IPC errors. */ }
     };
     void refreshExecution();
@@ -597,6 +602,8 @@ export const AIPane: React.FC<{
             : {
                 ...t,
                 blocks: projection.blocks,
+                reasoningActive: projection.reasoningActive,
+                activity: projection.activity,
                 status: projection.status,
                 error: projection.error,
                 metrics: {
@@ -733,6 +740,7 @@ export const AIPane: React.FC<{
   // ai-workspace/inbox/。集中在一处 effect 而不是散在每个
   // setCurrentId 调用点，避免遗漏。
   useEffect(() => {
+    setActiveAssistant(currentId);
     window.dispatchEvent(
       new CustomEvent('todo-list:ai-conv-active', {
         detail: { conversationId: currentId },
@@ -771,6 +779,12 @@ export const AIPane: React.FC<{
     () => currentId ? turnsByConv[currentId] ?? [] : [],
     [currentId, turnsByConv],
   );
+  useEffect(() => {
+    if (!currentId) return;
+    const metrics = currentTurns.at(-1)?.metrics;
+    const duration = metrics?.endMs != null ? metrics.endMs - metrics.startMs : 0;
+    updateAssistantSpeed(currentId, streamingTurnId || !metrics?.tokensOut || duration <= 0 ? undefined : metrics.tokensOut * 1000 / duration);
+  }, [currentId, currentTurns, streamingTurnId]);
   const busy = streamingTurnId !== null || backendBusy || stoppingConversation !== null;
   const awaitingAnswer = activeQuestion?.convId === currentId;
   const awaitingApproval = activeApproval?.convId === currentId;
@@ -2154,16 +2168,20 @@ export const AIPane: React.FC<{
           card / .composer-actions); the host only needs to position it. */}
       {messageQueue.some((item) => item.conversationId === currentId) && (
         <div className="aipane__queue" aria-label="消息队列">
-          <div className="aipane__queue-header"><button type="button" aria-expanded={!queueCollapsed} onClick={() => setQueueCollapsed(value => !value)}>待发送 · {messageQueue.filter((item) => item.conversationId === currentId).length} {queueCollapsed ? '⌄' : '⌃'}</button>
-            {currentId && <button type="button" className="btn-secondary" onClick={() => setQueuePaused((previous) => ({ ...previous, [currentId]: !previous[currentId] }))}>{queuePaused[currentId] ? '继续发送队列' : '暂停队列'}</button>}
+          <div className="aipane__queue-header"><button type="button" className="aipane__queue-toggle" aria-label="待发送消息" title={queueCollapsed ? '展开待发送消息' : '收起待发送消息'} aria-expanded={!queueCollapsed} onClick={() => setQueueCollapsed(value => !value)}>
+            <span>待发送</span><span className="aipane__queue-count">{messageQueue.filter((item) => item.conversationId === currentId).length}</span><IconChevronDown size={13} className={queueCollapsed ? undefined : 'is-expanded'} />
+          </button>
+            <div className="aipane__queue-controls">{currentId && queuePaused[currentId] && <span className="aipane__queue-paused">已暂停</span>}
+            {currentId && <button type="button" className="aipane__queue-action" aria-label={queuePaused[currentId] ? '继续发送队列' : '暂停队列'} title={queuePaused[currentId] ? '继续发送队列' : '暂停队列'} aria-pressed={!!queuePaused[currentId]} onClick={() => setQueuePaused((previous) => ({ ...previous, [currentId]: !previous[currentId] }))}>{queuePaused[currentId] ? <IconSend size={15} /> : <IconPause size={16} />}</button>}
+            </div>
           </div>
           {!queueCollapsed && messageQueue.filter((item) => item.conversationId === currentId).map((item, index) => <div className="aipane__queue-item" key={item.id}>
-            <span>{index + 1}</span>
+            <span className="aipane__queue-number">{index + 1}</span>
             {editingQueue === item.id ? <div className="aipane__queue-edit"><textarea autoFocus className="input" rows={2} aria-label={`编辑排队消息 ${index + 1}`} value={queueDraft} onChange={event => setQueueDraft(event.target.value)} />
-              <button type="button" onClick={() => setEditingQueue(null)}>取消</button><button type="button" disabled={!queueDraft.trim() && !item.attached.length} onClick={() => { updateQueue(items => items.map(queued => queued.id === item.id ? { ...queued, prompt: queueDraft } : queued)); setEditingQueue(null); }}>保存</button></div>
-              : <button type="button" className="aipane__queue-preview" aria-label={`编辑排队消息 ${index + 1}`} onClick={() => { if (currentId) setQueuePaused(previous => ({ ...previous, [currentId]: true })); setEditingQueue(item.id); setQueueDraft(item.prompt); }}>{item.prompt || '附件消息'} <span aria-hidden="true">✎</span></button>}
+              <div className="aipane__queue-edit-actions"><button type="button" className="aipane__queue-action" aria-label={`取消编辑排队消息 ${index + 1}`} title="取消编辑" onClick={() => setEditingQueue(null)}><IconClose size={15} /></button><button type="button" className="aipane__queue-action is-primary" aria-label={`保存排队消息 ${index + 1}`} title="保存修改" disabled={!queueDraft.trim() && !item.attached.length} onClick={() => { updateQueue(items => items.map(queued => queued.id === item.id ? { ...queued, prompt: queueDraft } : queued)); setEditingQueue(null); }}><IconCheck size={15} /></button></div></div>
+              : <button type="button" className="aipane__queue-preview" aria-label={`编辑排队消息 ${index + 1}`} title={`编辑：${item.prompt || '附件消息'}`} onClick={() => { if (currentId) setQueuePaused(previous => ({ ...previous, [currentId]: true })); setEditingQueue(item.id); setQueueDraft(item.prompt); }}><span>{item.prompt || '附件消息'}</span><IconPencil size={14} /></button>}
             {item.attached.length > 0 && <span title={item.attached.map((file) => file.name).join('\n')}>{item.attached.length} 个附件</span>}
-            <button type="button" disabled={steeringQueue !== null || !!composerBlock || editingQueue === item.id || !!item.intent || item.prompt.startsWith('/')} onClick={async () => {
+            <div className="aipane__queue-item-actions"><button type="button" className="aipane__queue-action is-primary" aria-label={`立即引导排队消息 ${index + 1}`} title="立即引导当前任务" disabled={steeringQueue !== null || !!composerBlock || editingQueue === item.id || !!item.intent || item.prompt.startsWith('/')} onClick={async () => {
               const active = activeStreamRef.current;
               if (!active || active.conversationId !== item.conversationId) { setQueueNotice('当前任务已结束，消息保留在队列等待发送。'); return; }
               setSteeringQueue(item.id);
@@ -2176,13 +2194,12 @@ export const AIPane: React.FC<{
                 setTurnsByConv(previous => ({ ...previous, [active.conversationId]: (previous[active.conversationId] ?? []).map(turn => turn.id === active.invocationId ? { ...turn, steering: [...(turn.steering ?? []), { id: item.id, text: item.prompt, attached: [...item.attached] }] } : turn) }));
                 setQueueNotice('引导已提交，将在当前任务的下一步生效。');
               } catch (cause) { setQueueNotice(`引导失败，消息仍保留在队列：${String(cause)}`); } finally { setSteeringQueue(null); }
-            }}>立即引导</button>
-            <button type="button" className="btn-secondary" aria-label={`移除排队消息 ${index + 1}`} onClick={() => updateQueue((items) => items.filter((queued) => queued.id !== item.id))}>移除</button>
+            }}><IconSend size={15} /></button>
+            <button type="button" className="aipane__queue-action is-danger" aria-label={`移除排队消息 ${index + 1}`} title="移除这条消息" onClick={() => updateQueue((items) => items.filter((queued) => queued.id !== item.id))}><IconClose size={15} /></button></div>
           </div>)}
-          <span className="muted">当前回复结束后依次发送；停止或失败时暂停队列。</span>
         </div>
       )}
-      {(backendBusy || (currentId !== null && stoppingConversation === currentId)) && <div className="aipane__queue-notice" role="status" aria-label="实际执行状态">
+      {(backendJobs.length > 0 || backendInvocations.some(item => item.phase === 'stopping') || (currentId !== null && stoppingConversation === currentId)) && <div className="aipane__queue-notice" role="status" aria-label="实际执行状态">
         {(currentId !== null && stoppingConversation === currentId) || backendInvocations.some(item => item.phase === 'stopping') || backendJobs.some(job => job.status === 'stopping') ? '正在停止，等待后台执行结束…' : backendJobs.length ? `后台正在执行…（${backendJobs.length} 个后台任务）` : '后台正在执行…'}
       </div>}
       {queueNotice && <div className="aipane__queue-notice" role="status">{queueNotice}</div>}
@@ -2263,7 +2280,8 @@ function historyToTurn(h: HistoryTurnLike): Turn {
       id: crypto.randomUUID(),
       user: '',
       blocks: normalized,
-      status: 'done',
+      status: h.error ? 'error' : 'done',
+      ...(h.error ? { error: h.error } : {}),
     };
   }
   // tool — the historical record carries the real callId (or a synthesised
@@ -2362,7 +2380,7 @@ const TurnView: React.FC<{ turn: Turn; onRetry?: () => void; retryDisabled?: boo
           {turn.user}
         </div>
       ))}
-      <AssistantTurnContent blocks={blocks} status={status} error={turn.error} />
+      <AssistantTurnContent blocks={blocks} status={status} error={turn.error} reasoningActive={turn.reasoningActive} activity={turn.activity} />
       {turn.steering?.map((message) => <div key={message.id} className="turn__steering">
         <span className="muted">引导当前任务</span>
         <div className="bubble bubble--user">{message.text}{message.attached.length > 0 && <span className="muted"> · {message.attached.map((item) => item.name).join('、')}</span>}</div>

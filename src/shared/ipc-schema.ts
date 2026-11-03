@@ -360,7 +360,7 @@ export interface AIConversationHistoryReq { id: string }
  *  result" from a real failure. */
 export type AIConversationHistoryTurn =
   | { type: 'user'; text: string; intent?: 'chat' | 'create-task' }
-  | { type: 'assistant'; text: string; reasoning?: string }
+  | { type: 'assistant'; text: string; reasoning?: string; error?: string }
   | {
       type: 'tool';
       callId: string;

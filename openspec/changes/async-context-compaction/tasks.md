@@ -1,0 +1,6 @@
+- [x] Implement snapshot-based background summaries and safe native checkpoints.
+- [x] Integrate runtime lifecycle, 80% triggering, manual request and cancellation.
+- [x] Add context IPC/events and application status bar metrics.
+- [x] Move reasoning chevron and animate live preview text.
+- [x] Verify concurrent request ordering, retention, failure and persistence.
+- [x] Run checks, inspect UI and restart the local app when idle.

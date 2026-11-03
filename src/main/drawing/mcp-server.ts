@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { drawingApplyFields, drawingEngineId, drawingOutcomeFields, drawingRestoreFields, drawingNativeActionFields } from '../../shared/drawing-engine-schema';
+import { drawingApplyFields, drawingEngineId, drawingOutcomeFields, drawingRestoreFields, drawingNativeActionFields, DRAWING_APPLY_DESCRIPTION } from '../../shared/drawing-engine-schema';
 import { DECLARED_NATIVE_ACTIONS, nativeActionGuidance } from '../../shared/drawing-native-actions';
 import type { DrawingCanvasHost } from './canvas-host';
 import type { DrawingStore } from '../files/drawings';
@@ -15,7 +15,7 @@ export interface DrawingMcpDependencies { host: DrawingCanvasHost; drawings: Dra
 
 const response = (value: unknown, isError = false) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) });
 const readAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-const editAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+const editAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 function createDrawingMcp(deps: DrawingMcpDependencies): McpServer {
   const server = new McpServer({ name: 'todo-live-drawing', version: '1.0.0' });
@@ -122,8 +122,8 @@ function createDrawingMcp(deps: DrawingMcpDependencies): McpServer {
     return response({ drawingId: meta.id, revision: live.revision, elements: elements.filter(element => wanted.has(element.id)) });
   }));
   server.registerTool('apply_operations', {
-    description: '对当前嵌入式画布执行一批增量修改：add 创建矩形/椭圆/菱形/文字；update 修改真实元素的文字、位置或样式；connect 连接真实节点（也可引用本批新增节点）；delete 删除指定元素并清理绑定。新增绑定文字可用 add text 的 containerId 指向真实容器，支持 textAlign=left/center/right、verticalAlign=top/middle/bottom；容器已有文字时用 update 容器的 text，不可重复绑定。组合/层级等用 execute_action 原生操作，不要传内部字段。baseRevision 必须来自 get_context/read_elements；opId 唯一，重试复用。整批校验，冲突不应用，不覆盖无关元素。durable=true 才表示已保存；超时查询 get_operation，禁止盲目重放。',
-    inputSchema: drawingApplyFields, annotations: editAnnotations,
+    description: DRAWING_APPLY_DESCRIPTION,
+    inputSchema: z.object(drawingApplyFields).strict(), annotations: editAnnotations,
   }, safe(async args => {
     const meta = drawing(args.drawingId);
     const result = await deps.host.runEngineCommand(meta.todoId, { kind: 'apply', ...args });

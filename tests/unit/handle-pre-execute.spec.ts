@@ -44,14 +44,11 @@ const nextNeverCalled = (): Promise<PreToolDecision> => {
 };
 
 describe('handlePreExecute — 实时绘图 MCP 权限', () => {
-  it.each(['mcp__drawing__apply_operations', 'mcp__drawing__restore_checkpoint', 'mcp__drawing__execute_action'])('只读模式拒绝 %s', async name => {
-    expect(await handlePreExecute({ name, arguments: {} } as never, nextNeverCalled, makeDeps('read-only'))).toMatchObject({ kind: 'deny', reason: expect.stringContaining('只读') });
-  });
-  it('工作区模式审批绘图修改，完全访问直通，读取实时选区不要求写权限', async () => {
-    expect(await handlePreExecute({ name: 'mcp__drawing__apply_operations', arguments: {} } as never, nextNeverCalled, makeDeps('workspace-write'))).toMatchObject({ kind: 'ask' });
-    const next = vi.fn().mockResolvedValue({ kind: 'allow' });
-    expect(await handlePreExecute({ name: 'mcp__drawing__apply_operations', arguments: {} } as never, next, makeDeps('danger-full-access'))).toEqual({ kind: 'allow' });
-    expect(await handlePreExecute({ name: 'mcp__drawing__get_context', arguments: {} } as never, next, makeDeps('read-only'))).toEqual({ kind: 'allow' });
+  it.each(['read-only', 'workspace-write', 'auto', 'danger-full-access'])('内置画布操作不受工作区预设 %s 拦截', async preset => {
+    for (const name of ['mcp__drawing__apply_operations', 'mcp__drawing__restore_checkpoint', 'mcp__drawing__execute_action', 'mcp__drawing__get_context']) {
+      const next = vi.fn().mockResolvedValue({ kind: 'allow' });
+      expect(await handlePreExecute({ name, arguments: {} } as never, next, makeDeps(preset))).toEqual({ kind: 'allow' });
+    }
   });
 });
 

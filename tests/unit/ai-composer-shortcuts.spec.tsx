@@ -18,10 +18,9 @@ async function setup(enterAction: 'queue' | 'steer', busy = true, block?: { reas
 }
 
 describe('AI queue and steer shortcuts', () => {
-  it('keeps selected send action, primary button and keyboard shortcuts aligned', async () => {
-    const h = await setup('queue');
-    const select = h.node.querySelector<HTMLSelectElement>('[aria-label="消息发送方式"]')!;
-    await act(async () => { select.value = 'steer'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  it('uses the configured default without a send-mode selector', async () => {
+    const h = await setup('steer');
+    expect(h.node.querySelector('[aria-label="消息发送方式"]')).toBeNull();
     await h.key(); expect(h.steer).toHaveBeenCalledOnce();
     await h.key({ ctrlKey: true }); expect(h.queue).toHaveBeenCalledOnce();
     await act(async () => h.node.querySelector<HTMLButtonElement>('[aria-label="引导当前任务"]')!.click());

@@ -1,6 +1,6 @@
 {
   "name": "todo-list",
-  "version": "1.0.0-rc22",
+  "version": "1.0.0-rc23",
   "private": true,
   "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
   "appId": "com.todolist.app",
@@ -26,7 +26,7 @@
     "assets": "node resources/build-icons.mjs",
     "copy:excalidraw-fonts": "node resources/copy-excalidraw-fonts.mjs",
     "predev": "pnpm --dir packages/pet-agent build && node resources/copy-excalidraw-fonts.mjs",
-    "prebuild": "pnpm --dir packages/pet-agent build && node resources/copy-excalidraw-fonts.mjs",
+    "prebuild": "pnpm --dir packages/pet-agent build && node scripts/generate-drawing-operation-reference.mjs --check && node resources/copy-excalidraw-fonts.mjs",
     "prepreview": "node resources/copy-excalidraw-fonts.mjs",
     "dist": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder",
     "dist:win": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --win",

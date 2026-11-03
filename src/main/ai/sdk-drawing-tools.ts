@@ -4,6 +4,8 @@ import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Type } from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { startDrawingMcpServer, type DrawingMcpDependencies } from '../drawing/mcp-server';
+import { INTERNAL_DRAWING_TOOLS } from '../../shared/permission-tiers';
+import { parseDrawingApplyArguments } from './drawing-arguments';
 
 /** Keep the existing authenticated MCP server and expose its tools through Pi. */
 export async function connectDrawingTools(deps: DrawingMcpDependencies) {
@@ -24,11 +26,14 @@ export async function connectDrawingTools(deps: DrawingMcpDependencies) {
             parameters: Type.Unsafe<Record<string, unknown>>(definition.inputSchema),
             async execute(_callId, args, signal) {
               const cancellation = signal ?? new AbortController().signal;
-              if (!await approve(name, args, cancellation)) throw Error('User rejected tool execution');
+              cancellation.throwIfAborted();
+              if (!INTERNAL_DRAWING_TOOLS.has(name) && !await approve(name, args, cancellation)) throw Error('User rejected tool execution');
               if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('Invalid drawing tool arguments');
-              const result = CallToolResultSchema.parse(await client.callTool({ name: definition.name, arguments: args as Record<string, unknown> }, undefined, { signal: cancellation, timeout: 20000 }));
+              const parsed = definition.name === 'apply_operations' ? parseDrawingApplyArguments(args) : { arguments: args as Record<string, unknown>, converted: [] };
+              const result = CallToolResultSchema.parse(await client.callTool({ name: definition.name, arguments: parsed.arguments }, undefined, { signal: cancellation, timeout: 20000 }));
               if (result.isError) throw Error(result.content.filter(block => block.type === 'text').map(block => block.text).join('\n') || 'Drawing MCP tool failed');
               const content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = [];
+              if (parsed.converted.length) content.push({ type: 'text', text: `参数兼容处理：${parsed.converted.join('、')} 的纯数字字符串已规范为数值，并通过严格校验。后续请直接传 JSON number。` });
               for (const block of result.content) {
                 if (block.type === 'text') content.push({ type: 'text', text: block.text });
                 else if (block.type === 'image') {

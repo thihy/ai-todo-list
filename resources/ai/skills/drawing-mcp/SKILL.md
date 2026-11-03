@@ -39,6 +39,18 @@ description: 在 AI待办中定位、激活、创建或修改 Excalidraw 绘图�
 
 以工具当前 schema 为准，不传 Excalidraw 内部 version、seed、boundElements 等字段。组合、层级、对齐、分布、原生撤销等先 `mcp__drawing__get_actions`，按返回的动作名称、前提和 value 示例调用 `mcp__drawing__execute_action`，不要猜 action 名称。
 
+### 按需读取输入契约
+
+编辑前按当前 kind 阅读 [operation 参数参考](references/operations.md) 对应小节；字段表、范围和例子由程序从实际 schema 生成。需要机器可读定义时再读取 [JSON Schema](references/operations.schema.json)，不要一次加载整份原生 action 清单。
+
+所有入口共用同一输入 schema：坐标、尺寸、字号优先传 JSON number，如 `"y": 262.92`；纯数字字符串 `"262.92"` 也由 schema 转为数值并校验同样范围。表达式、单位、空串和非有限值无效。update 使用 id+非空 changes；add 使用 element，不能混用两个分支的字段。
+
+修改现有箭头标签，优先 update 真实箭头的 text，标签缺失时引擎也会创建绑定文字；不需要手算标签坐标或 add 独立 text。connect 只创建新箭头。
+
+联合类型报错先定位当前 kind 的具体路径；数值类型错误不要通过修改字符串里的小数位或整数形式来反复试探。按真实 schema 修正一次后再提交。
+
+应用内置实时画布工具（apply_operations、execute_action、restore_checkpoint 等）属于安全的产品操作，直接调用，不需要 ask_user_approval 或额外确认；仍遵守目标、参数和实时版本校验。外部文件、Shell 或第三方工具不属于这个例外。
+
 ## 版本、回执与恢复
 
 “场景版本”就是 **baseRevision**，其值来自刚读取的 **revision**。不能使用历史消息或自行生成的版本。一次有明确意图的修改使用唯一 opId。

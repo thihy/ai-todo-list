@@ -11,7 +11,8 @@ import React, { useEffect, useState } from 'react';
 import type { Route } from '../router';
 import type { Todo } from '../../shared/todo-types';
 import { useDataVersion } from '../data-bus';
-import { useProviderStatus } from '../hooks/useTodoListApi';
+import { useAppEvent, useProviderStatus } from '../hooks/useTodoListApi';
+import { updateAssistantContext, useAssistantStatus } from '../ai/assistant-status';
 import type { ProviderStatus } from '../ai/provider-status';
 
 const ROUTE_LABEL: Record<string, string> = {
@@ -46,6 +47,8 @@ export const Statusbar: React.FC<{ route: Route }> = ({ route }) => {
   const status = useProviderStatus();
   const ai = aiStatusLabel(status);
   const dataVersion = useDataVersion(['todos']);
+  const assistant = useAssistantStatus();
+  useAppEvent('ai:context', ({ conversationId, context }) => updateAssistantContext(conversationId, context));
   const listFilterKind = route.name === 'list' ? route.filter.kind : '';
   useEffect(() => {
     window.todoList.todo.list({}).then((res) => {
@@ -64,6 +67,19 @@ export const Statusbar: React.FC<{ route: Route }> = ({ route }) => {
       <span className="statusbar__view">{ROUTE_LABEL[route.name] ?? route.name}</span>
       <span className="statusbar__sep" aria-hidden="true">·</span>
       <span>{counts.open} 未完成 / {counts.total} 总计</span>
+      {assistant.conversationId && <div className="statusbar__context" aria-label="上下文用量" role="status">
+        {(() => {
+          const context = assistant.context;
+          const format = (tokens: number) => tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(Math.round(tokens));
+          return <>
+            <span title={context ? `${context.estimated ? '估算' : '模型统计'}：${context.tokens.toLocaleString()} / ${context.capacity.toLocaleString()} token；达到 80% 后后台压缩历史。` : undefined}>上下文 {context ? `${context.estimated ? '约 ' : ''}${format(context.tokens)} / ${format(context.capacity)} · ${Math.round(context.percent)}%` : '—'}</span>
+            <span className="statusbar__sep" aria-hidden="true">·</span>
+            <span title="最近一次回复的平均输出速度：输出 token 数 / 请求总用时；无统计数据时显示 —。">{assistant.tokensPerSecond == null ? '— tok/s' : `${assistant.tokensPerSecond.toFixed(1)} tok/s`}</span>
+            <span className="statusbar__sep" aria-hidden="true">·</span>
+            <span data-compaction={context?.compaction ?? 'idle'} title={context?.message}>{context?.compaction === 'compacting' ? '后台压缩中…' : context?.compaction === 'ready' ? '压缩完成，下次发送生效' : context?.compaction === 'error' ? '压缩失败，保留原上下文' : '80% 自动压缩'}</span>
+          </>;
+        })()}
+      </div>}
       <span className="statusbar__ai" aria-label={ai.ariaLabel} title={ai.ariaLabel}>
         <span className={`dot ${ai.dotClass}`} aria-hidden="true" />
         {ai.text}

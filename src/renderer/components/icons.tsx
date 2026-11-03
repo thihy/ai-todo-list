@@ -341,6 +341,11 @@ export const IconStop: React.FC<IconProps> = (p) => (
   </Svg>
 );
 
+/** Pause — shared line-icon geometry for queue control. */
+export const IconPause: React.FC<IconProps> = (p) => (
+  <Svg {...p}><path d="M5.5 3v10M10.5 3v10" /></Svg>
+);
+
 /** Trash — delete affordance. Outline trash can with lid handle and a few
  *  interior lines. */
 export const IconTrash: React.FC<IconProps> = (p) => (

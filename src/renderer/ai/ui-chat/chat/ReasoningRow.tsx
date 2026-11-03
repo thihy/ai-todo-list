@@ -1,14 +1,10 @@
 /** Assistant reasoning disclosure, independent of Tool-call presentation. */
-import { useState } from 'react'
-import { DisclosureRow, IconThinkOutline14 } from '../../../components/ai-ui'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { IconThinkOutline14 } from '../../../components/ai-ui'
+import { IconChevronDown, IconChevronRight } from '../../../components/icons'
 import type { ChatViewSlotProps } from '../contract/slots'
 import a11yCss from './accessibility.module.css'
 import css from './ReasoningRow.module.css'
-
-function firstLine(text: string): string {
-  const newline = text.indexOf('\n')
-  return newline === -1 ? text : text.slice(0, newline)
-}
 
 function latestLine(text: string): string {
   const visible = text.trimEnd()
@@ -27,7 +23,14 @@ function latestLine(text: string): string {
  */
 export function ReasoningRow({ text, running, t }: { text: string; running: boolean; t: ChatViewSlotProps['t'] }) {
   const [expanded, setExpanded] = useState(false)
-  const summary = (running ? latestLine(text) : firstLine(text)).replaceAll('**', '')
+  const bodyRef = useRef<HTMLDivElement>(null)
+  // Keep the latest tail even when reasoning ends; do not jump back to the
+  // fixed beginning of the block as soon as a tool or final text starts.
+  const summary = latestLine(text).replaceAll('**', '')
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (expanded && body) body.scrollTop = body.scrollHeight
+  }, [expanded, text])
 
   return (
     <div
@@ -37,28 +40,18 @@ export function ReasoningRow({ text, running, t }: { text: string; running: bool
       data-expanded={expanded || undefined}
     >
       {running && <span className={a11yCss.visuallyHidden}>{t('row.running')}</span>}
-      <DisclosureRow
-        rowClassName={css.row}
-        leadingClassName={css.leading}
-        titleClassName={css.title}
-        chevronClassName={css.chevron}
-        icon={<IconThinkOutline14 size={14} />}
-        title={t('message.think')}
-        open={expanded}
-        expandable
-        expandOnRowClick
-        onToggle={() => { setExpanded(value => !value) }}
-        collapsedContent={(
-          <>
+      <button type="button" className={css.row} aria-label={t(running ? 'message.thinking' : 'message.think')} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        <span className={css.leading}><IconThinkOutline14 size={14} /></span>
+        <span className={css.title}>{t(running ? 'message.thinking' : 'message.think')}</span>
+        {!expanded && <>
             <span className={css.separator} aria-hidden />
-            <span className={css.summary} data-follow-end={running || undefined}>
-              <span className={css.summaryText}>{summary}</span>
+            <span className={css.summary} data-follow-end>
+              <span className={css.summaryText} data-live-preview={running || undefined}>{summary}</span>
             </span>
-          </>
-        )}
-      >
-        <div className={css.thinkBody}>{text}</div>
-      </DisclosureRow>
+        </>}
+        <span className={css.chevron} aria-hidden="true">{expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</span>
+      </button>
+      {expanded && <div ref={bodyRef} className={css.thinkBody} role="region" aria-label={t('message.think')} tabIndex={0}>{text}</div>}
     </div>
   )
 }

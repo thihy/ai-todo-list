@@ -5,11 +5,20 @@ import type { AIRawEvent } from '../ai/runtime';
 export function piEvent(event: AgentEvent): AIRawEvent[] {
   if (event.type === 'message_update') {
     const delta = event.assistantMessageEvent;
+    if (delta.type === 'thinking_end') return [{ type: 'assistant/reasoning-end' }];
     if (delta.type === 'text_delta' || delta.type === 'thinking_delta') return [{ type: 'assistant/chunk', data: { chunk: { type: delta.type === 'text_delta' ? 'text-delta' : 'reasoning-delta', text: delta.delta } } }];
   }
   if (event.type === 'tool_execution_start') return [{ type: 'tool/call', data: { callId: event.toolCallId, name: event.toolName, arguments: JSON.stringify(event.args) } }];
   if (event.type === 'tool_execution_end') return [{ type: 'tool/result', data: { message: { source: { callId: event.toolCallId }, content: [{ isError: event.isError, content: event.result.content }] }, meta: event.result.details } }];
   if (event.type === 'turn_end') return [{ type: 'step/end' }];
+  return [];
+}
+
+/** Native session lifecycle, distinct from received model reasoning. */
+export function piSessionActivity(event: { type: string }): AIRawEvent[] {
+  if (event.type === 'compaction_start') return [{ type: 'assistant/activity', data: { activity: 'compacting' } }];
+  if (event.type === 'auto_retry_start' || event.type === 'summarization_retry_scheduled') return [{ type: 'assistant/activity', data: { activity: 'retrying' } }];
+  if (event.type === 'compaction_end' || event.type === 'auto_retry_end') return [{ type: 'assistant/activity', data: { activity: 'waiting' } }];
   return [];
 }
 
@@ -23,6 +32,10 @@ export function piHistoryEvents(messages: AgentMessage[]): AIRawEvent[] {
         if (block.type === 'toolCall') events.push({ type: 'tool/call', data: { callId: block.id, name: block.name, arguments: JSON.stringify(block.arguments) } });
       }
       events.push({ type: 'step/end' });
+      const error = message.stopReason === 'error' ? message.errorMessage || '模型请求失败，请重试。'
+        : message.stopReason === 'length' ? '模型达到长度限制，回复未完成。请压缩对话历史或新建对话后重试。'
+        : message.stopReason === 'stop' && message.content.length === 0 ? '模型未返回回复内容，本次请求已结束。请检查本机模型服务，或新建对话后重试。' : undefined;
+      if (error) events.push({ type: 'assistant/failure', data: { message: error } });
     }
     if (message.role === 'toolResult') events.push({ type: 'tool/result', data: { message: { source: { callId: message.toolCallId }, content: [{ isError: message.isError, content: message.content }] }, meta: message.details } });
   }

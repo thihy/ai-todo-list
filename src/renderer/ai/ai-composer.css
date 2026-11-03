@@ -1,9 +1,4 @@
 /* Compact composer chrome: actions share one baseline without permanent icon pills. */
-.aipane__send-mode { position: relative; display: inline-flex; align-items: center; }
-.aipane .aipane__send-mode select { appearance: none; height: 28px; min-height: 28px; width: auto; max-width: 120px; padding: 3px 23px 3px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-secondary); font: inherit; font-size: 12px; cursor: pointer; box-shadow: none; }
-.aipane .aipane__send-mode select:hover { background: var(--bg-hover); }
-.aipane .aipane__send-mode select:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
-.aipane__send-mode > svg { position: absolute; right: 6px; pointer-events: none; color: var(--fg-muted); }
 .aipane .aipane__composer-card {
   border: 1px solid var(--border-default);
   border-radius: 22px;

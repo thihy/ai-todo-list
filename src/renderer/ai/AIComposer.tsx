@@ -3,7 +3,6 @@ import type { AssistantCommand, SkillItem } from '../../shared/assistant-capabil
 import '../components/assistant-capabilities.css';
 import './ai-composer.css';
 import { AttachmentPreview } from './AttachmentPreview';
-import { IconChevronDown } from '../components/icons';
 import {
   Button,
   IconCloseOutline16,
@@ -72,8 +71,7 @@ export const AIComposer = forwardRef<HTMLTextAreaElement, AIComposerProps>(funct
   ref,
 ) {
   const blocked = block !== undefined;
-  const [sendAction, setSendAction] = useState(enterAction);
-  useEffect(() => setSendAction(enterAction), [enterAction]);
+  const sendAction = enterAction;
   const menuId = useId();
   const [commands, setCommands] = useState<AssistantCommand[]>([]);
   const [commandError, setCommandError] = useState('');
@@ -249,12 +247,6 @@ export const AIComposer = forwardRef<HTMLTextAreaElement, AIComposerProps>(funct
           </div>
           {busy ? (
             <div className="aipane__send-actions">
-              <span className="aipane__send-mode">
-              <select aria-label="消息发送方式" value={sendAction} disabled={blocked} onChange={event => setSendAction(event.target.value as 'queue' | 'steer')}>
-                <option value="queue">加入队列</option>{onSteer && <option value="steer">引导当前任务</option>}
-              </select>
-              <IconChevronDown size={12} />
-              </span>
               <Button variant="primary" type="button" className="aipane__send" onClick={sendAction === 'steer' && onSteer ? onSteer : onSubmit} disabled={blocked || (!value.trim() && attachments.length === 0)} aria-label={sendAction === 'steer' ? '引导当前任务' : '加入消息队列'} title={sendAction === 'steer' ? '在当前任务下一步生效' : '当前回复结束后发送'}><IconSendOutline16 size={16} /></Button>
             <Button
               variant="primary"

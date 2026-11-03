@@ -1,5 +1,6 @@
 // Renderer-side typed facade for the contextBridge `window.todoList` API.
 import type { CaptureRect } from './screenshot';
+import type { AIContextSnapshot } from './ai-context';
 
 import type {
   IpcChannelName,
@@ -62,6 +63,7 @@ export type AppEvent =
   | 'app:drawing-context'
   | 'app:drawing-engine'
   | 'ai:stream'
+  | 'ai:context'
   | 'ai:permission-request'
 
   | 'ai:user-question-request'
@@ -114,6 +116,7 @@ export interface AppEventMap {
   'app:drawing-apply': DrawingApplyPayload;
   'app:drawing-export': DrawingExportPayload;
   'ai:stream': AIStreamEvent;
+  'ai:context': { conversationId: string; context: AIContextSnapshot };
   'ai:permission-request': PermissionRequest;
   'ai:user-question-request': UserQuestionRequest;
   'ai:user-question-timeout': { reqId: string };

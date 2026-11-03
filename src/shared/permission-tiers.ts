@@ -6,7 +6,16 @@
 // Tool names use the underscored form registered in
 // src/main/ai/runtime.ts registerDomainTools() — keep them in sync.
 
+/** Only the bundled, authenticated canvas tools are trusted product actions.
+ * Workspace file/shell permissions do not apply to native canvas editing. */
+export const INTERNAL_DRAWING_TOOLS: ReadonlySet<string> = new Set([
+  'mcp__drawing__get_current', 'mcp__drawing__list_drawings', 'mcp__drawing__activate',
+  'mcp__drawing__get_context', 'mcp__drawing__get_actions', 'mcp__drawing__read_elements',
+  'mcp__drawing__get_operation', 'mcp__drawing__render_snapshot',
+  'mcp__drawing__apply_operations', 'mcp__drawing__restore_checkpoint', 'mcp__drawing__execute_action',
+]);
 export const SAFE_TOOLS: ReadonlySet<string> = new Set([
+  ...INTERNAL_DRAWING_TOOLS,
   'automation_list',
   'skill_list',
   'ai_health',

@@ -13,28 +13,21 @@
 .row {
   position: relative;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(24px + var(--ai-content-font-delta, 0px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.root[data-state='running'] .row::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 300px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent) 55%,
-    transparent 100%
-  );
-  animation: ai-reasoning-row-sweep 2.6s ease-out infinite;
-  pointer-events: none;
-}
-
-@keyframes ai-reasoning-row-sweep {
-  0% { left: -300px; }
-  90%, 100% { left: 100%; }
-}
 
 .leading {
   flex-shrink: 0;
@@ -42,6 +35,9 @@
 
 .chevron {
   color: var(--dsw-alias-label-secondary);
+  flex: 0 0 14px;
+  margin-left: auto;
+  display: flex;
 }
 
 .title {
@@ -78,6 +74,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.summaryText[data-live-preview] {
+  color: transparent;
+  background: linear-gradient(100deg, var(--dsw-alias-label-tertiary) 30%, var(--accent-primary) 45%, var(--dsw-alias-label-primary, #243f3a) 50%, var(--dsw-alias-label-tertiary) 65%);
+  background-size: 240% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: ai-reasoning-text-flow 1.8s linear infinite;
+}
+@keyframes ai-reasoning-text-flow { from { background-position: 180% 0; } to { background-position: -80% 0; } }
 
 .summary[data-follow-end] {
   display: flex;
@@ -94,19 +99,22 @@
 }
 
 .thinkBody {
+  --reasoning-line-height: calc(20px + var(--ai-content-font-delta-secondary, 0px));
   /* Indent under the title, which starts at leading (16 + delta) + gap 6. */
   padding: 4px 0 4px calc(22px + var(--ai-content-font-delta, 0px));
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ai-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--ai-content-font-delta-secondary, 0px));
+  line-height: var(--reasoning-line-height);
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 240px;
-  overflow: auto;
+  box-sizing: border-box;
+  max-height: calc(var(--reasoning-line-height) * 10 + 8px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .root[data-state='running'] .row::after {
-    animation: none;
-  }
+  .summaryText[data-live-preview] { animation: none; color: var(--dsw-alias-label-tertiary); background: none; }
 }

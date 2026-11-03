@@ -66,7 +66,9 @@ export type AssistantTurnBlock =
   | { kind: 'text'; text: string };
 
 export interface StreamTurnProjection {
+  activity?: 'waiting' | 'compacting' | 'retrying';
   blocks: AssistantTurnBlock[];
+  reasoningActive: boolean;
   status: 'streaming' | 'done' | 'error';
   error?: string;
   firstTokenTs?: number;
@@ -118,6 +120,8 @@ export function projectStreamTurn(
   let firstTokenTs: number | undefined;
   let bufText = '';
   let bufReasoning = '';
+  let reasoningActive = false;
+  let activity: StreamTurnProjection['activity'];
 
   const flushAssistant = (): void => {
     if (bufReasoning) {
@@ -253,11 +257,15 @@ export function projectStreamTurn(
   for (const event of mine) {
     if (event.type === 'reasoning') {
       if (!event.text) continue;
+      reasoningActive = true;
+      activity = undefined;
       bufReasoning += event.text;
       continue;
     }
     if (event.type === 'token') {
       if (!event.token) continue;
+      reasoningActive = false;
+      activity = undefined;
       if (firstTokenTs === undefined && event.ts !== undefined) firstTokenTs = event.ts;
       bufText += event.token;
       continue;
@@ -265,7 +273,15 @@ export function projectStreamTurn(
     if (event.type === 'sessionEvent') {
       const raw = event.event;
       const t = raw?.type;
+      if (t === 'assistant/activity') {
+        const next = (raw.data as { activity?: string } | undefined)?.activity;
+        if (next === 'waiting' || next === 'compacting' || next === 'retrying') activity = next;
+        reasoningActive = false;
+        continue;
+      }
+      if (t === 'assistant/reasoning-end' || t === 'step/end') { reasoningActive = false; continue; }
       if (t === 'tool/call') {
+        reasoningActive = false;
         handleToolCall(raw.data as { callId?: unknown; name?: string; arguments?: string } | undefined);
         continue;
       }
@@ -326,6 +342,8 @@ export function projectStreamTurn(
 
   return {
     blocks: normalizedBlocks,
+    ...(!settled && activity ? { activity } : {}),
+    reasoningActive: !settled && reasoningActive,
     status: errorEvent ? 'error' : doneEvent ? 'done' : 'streaming',
     ...(errorEvent ? { error: errorEvent.message } : {}),
     ...(firstTokenTs === undefined ? {} : { firstTokenTs }),

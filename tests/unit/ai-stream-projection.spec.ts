@@ -28,6 +28,11 @@ describe('compactAiStreamEvents', () => {
 });
 
 describe('projectStreamTurn', () => {
+  it('projects native compaction activity and clears it when settled', () => {
+    const events: AIStreamEvent[] = [{ type: 'sessionEvent', invocationId: 'run', event: { type: 'assistant/activity', data: { activity: 'compacting' } } }];
+    expect(projectStreamTurn(events, 'run')).toMatchObject({ activity: 'compacting', status: 'streaming', reasoningActive: false });
+    expect(projectStreamTurn([...events, { type: 'error', invocationId: 'run', message: '压缩失败' }], 'run')).not.toHaveProperty('activity');
+  });
   it.each([
     ['TOOL_OUTCOME_UNKNOWN', 'missing-result'],
     ['ABORTED', 'stopped'],
@@ -80,6 +85,7 @@ describe('projectStreamTurn', () => {
     ];
 
     expect(projectStreamTurn(events, 'run')).toEqual({
+      reasoningActive: false,
       blocks: [
         { kind: 'reasoning', text: '先分析再判断' },
         {
@@ -110,5 +116,19 @@ describe('projectStreamTurn', () => {
     ], 'run');
     expect(projection?.blocks).toEqual([{ kind: 'text', text: '一次性回答' }]);
     expect(projection?.status).toBe('done');
+  });
+});
+
+describe('reasoning activity follows observed events', () => {
+  it('does not equate a pending turn with reasoning and clears activity at the actual reasoning boundary', () => {
+    const pending: AIStreamEvent[] = [{ type: 'start', invocationId: 'phase' }];
+    expect(projectStreamTurn(pending, 'phase')?.reasoningActive).toBe(false);
+    const reasoning: AIStreamEvent[] = [...pending, { type: 'reasoning', invocationId: 'phase', text: '分析实际输入' }];
+    expect(projectStreamTurn(reasoning, 'phase')?.reasoningActive).toBe(true);
+    const ended: AIStreamEvent[] = [...reasoning, { type: 'sessionEvent', invocationId: 'phase', event: { type: 'assistant/reasoning-end' } }];
+    expect(projectStreamTurn(ended, 'phase')?.reasoningActive).toBe(false);
+    expect(projectStreamTurn(ended, 'phase')?.blocks).toEqual([{ kind: 'reasoning', text: '分析实际输入' }]);
+    expect(projectStreamTurn([...reasoning, { type: 'token', invocationId: 'phase', token: '开始回复' }], 'phase')?.reasoningActive).toBe(false);
+    expect(projectStreamTurn([...reasoning, { type: 'error', invocationId: 'phase', message: '连接中断' }], 'phase')?.reasoningActive).toBe(false);
   });
 });

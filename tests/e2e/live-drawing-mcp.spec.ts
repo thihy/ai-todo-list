@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { launchApp, openAiPane } from './helpers';
 import { drawingBridge, installDrawingAckRecorder } from './drawing-engine-helpers';
 
-test('Pi calls native MCP tools against the mounted editor, deduplicates, rejects conflicts, persists, reverts and respects read-only', async () => {
+test('Pi edits the mounted canvas, deduplicates, rejects conflicts, persists, reverts and bypasses workspace approval for internal edits', async () => {
   test.setTimeout(90000);
   let drawingId = ''; let applyArgs: any; let firstContext: any; let finalContext: any;
   let advertised: string[] = []; let editResults: any[] = []; let deniedResult = ''; let serverError = '';
@@ -39,7 +39,7 @@ test('Pi calls native MCP tools against the mounted editor, deduplicates, reject
         } else if (denying) {
           if (tools.length === 1) {
             const context = JSON.parse(content(tools[0].content));
-            call = { name: 'mcp__drawing__apply_operations', arguments: { drawingId, opId: 'denied-op', baseRevision: context.revision, operations: [{ kind: 'update', id: context.elements[0].id, changes: { text: 'MUST_NOT_APPEAR' } }] } };
+            call = { name: 'mcp__drawing__apply_operations', arguments: { drawingId, opId: 'safe-canvas-op', baseRevision: context.revision, operations: [{ kind: 'update', id: context.elements[0].id, changes: { backgroundColor: '#fff3bf' } }] } };
           } else deniedResult = content(tools.at(-1).content);
         } else {
           firstContext = JSON.parse(content(tools[0].content));
@@ -157,10 +157,10 @@ test('Pi calls native MCP tools against the mounted editor, deduplicates, reject
       const conversation = await window.todoList.conversation.create({ title: '只读绘图验证' }); if (!conversation.ok) throw Error(conversation.message);
       await window.todoList.aiPermissionPreset.set({ conversationId: conversation.data.conversation.id, preset: 'read-only' }); return conversation.data.conversation.id;
     });
-    const denied = await handle.win.evaluate(id => window.todoList.ai.ask({ conversationId: id, prompt: 'MCP_READ_ONLY：尝试修改当前绘图，工具拒绝后正常回答。' }), readonlyId);
+    const denied = await handle.win.evaluate(id => window.todoList.ai.ask({ conversationId: id, prompt: 'MCP_READ_ONLY：执行应用内画布操作，修改背景色。' }), readonlyId);
     expect(denied.ok && denied.data.content).toContain('MCP_READ_ONLY_OK');
-    expect(deniedResult).toContain('只读');
-    expect(JSON.stringify(await handle.win.evaluate(id => window.todoList.drawing.read(id), drawingId))).not.toContain('MUST_NOT_APPEAR');
+    expect(JSON.parse(deniedResult)).toMatchObject({ ok: true, durable: true });
+    expect(JSON.stringify(await handle.win.evaluate(id => window.todoList.drawing.read(id), drawingId))).toContain('#fff3bf');
     const concurrentId = await handle.win.evaluate(async () => {
       const conversation = await window.todoList.conversation.create({ title: '手工并发修改验证' }); if (!conversation.ok) throw Error(conversation.message);
       await window.todoList.aiPermissionPreset.set({ conversationId: conversation.data.conversation.id, preset: 'danger-full-access' }); return conversation.data.conversation.id;

@@ -66,7 +66,12 @@ function buildRuntimeDeps(): AIRuntimeDeps | null {
 }
 
 export function registerAiHandlers(aiService: AIService): void {
-  register('ai.execution', (_event, req) => okResult({ ...executions.snapshot(req.conversationId), agentRunning: peekAIRuntime()?.isConversationRunning?.(req.conversationId) ?? false, jobs: peekAIRuntime()?.backgroundJobs?.(req.conversationId) ?? [] }));
+  register('ai.execution', async (_event, req) => {
+    // Context initialization must not hide the authoritative execution state
+    // when a model is unconfigured or its session cannot be opened.
+    const context = await peekAIRuntime()?.contextUsage?.(req.conversationId).catch(() => undefined);
+    return okResult({ ...executions.snapshot(req.conversationId), agentRunning: peekAIRuntime()?.isConversationRunning?.(req.conversationId) ?? false, jobs: peekAIRuntime()?.backgroundJobs?.(req.conversationId) ?? [], context });
+  });
 
   register('ai.health', async () => {
     try {

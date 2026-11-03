@@ -58,7 +58,6 @@ vi.mock('../../src/renderer/hooks/useTodoListApi', async () => {
 vi.mock('../../src/renderer/hooks/useChatAutoFollow', () => ({ useChatAutoFollow: () => harness.follow }));
 vi.mock('../../src/renderer/data-bus', () => ({ useDataVersion: () => 0 }));
 
-vi.mock('../../src/renderer/components/icons', () => ({ IconHistory: () => null, IconCollapseBar: () => null }));
 vi.mock('../../src/renderer/components/Composer', () => ({ AI_SUBMIT_EVENT: 'test:submit' }));
 vi.mock('../../src/renderer/ai/AIComposer', async () => {
   const react = await import('react');
@@ -177,7 +176,7 @@ describe('AIPane composer paste image', () => {
     await act(async () => { harness.composer!.onSubmit(); });
     await act(async () => { finish({ ok: false, message: 'offline' }); await settle(); });
     expect(ask).toHaveBeenCalledTimes(1);
-    const resume = [...container.querySelectorAll('button')].find((button) => button.textContent === '继续发送队列');
+    const resume = container.querySelector<HTMLButtonElement>('[aria-label="继续发送队列"]');
     expect(resume).toBeDefined();
     await act(async () => { resume!.click(); await settle(); });
     expect(ask).toHaveBeenCalledTimes(2);
@@ -194,7 +193,7 @@ describe('AIPane composer paste image', () => {
     await act(async () => { finish({ ok: true, data: { content: 'late response' } }); await settle(); });
     expect(ask).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[aria-label="编辑排队消息 1"]')).not.toBeNull();
-    const resume = [...container.querySelectorAll('button')].find((button) => button.textContent === '继续发送队列');
+    const resume = container.querySelector<HTMLButtonElement>('[aria-label="继续发送队列"]');
     await act(async () => { resume!.click(); await settle(); });
     expect(ask.mock.calls[1][0].prompt).toBe('after stop');
   });

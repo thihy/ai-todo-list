@@ -35,7 +35,8 @@ export async function createSdkSession(options: SdkSessionOptions) {
     models: [configured.model], streamSimple: configured.streamFn,
   });
   const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: true, reserveTokens: 8192, keepRecentTokens: 12000 },
+    // Detached 80% prefix summaries are owned by the application.
+    compaction: { enabled: false, reserveTokens: 8192, keepRecentTokens: 12000 },
   });
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd, agentDir: options.agentDir, settingsManager,

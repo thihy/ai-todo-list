@@ -3,6 +3,7 @@ export { answerUserQuestion, answerUserApproval, drainPendingForConversation, ha
 import { resolve } from 'node:path';
 import { logger } from '../logger';
 import type { ResolvedEndpoint } from '../ai/endpoints';
+import type { AIContextSnapshot } from '../../shared/ai-context';
 import type { TodoRepo } from '../db/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
@@ -44,7 +45,7 @@ export interface AIRuntimeDeps {
 // chip + 可选 reasoning 块，让 "实时轮次" 和 "历史轮次" 走同一渲染路径。
 export type HistoryTurn =
   | { type: 'user'; text: string; intent?: UserIntent }
-  | { type: 'assistant'; text: string; reasoning?: string }
+  | { type: 'assistant'; text: string; reasoning?: string; error?: string }
   | {
       type: 'tool';
       /** Wire callId from tool/call (or synthesised orphan-N when only a
@@ -70,6 +71,7 @@ export type HistoryTurn =
 export type AIRawEvent = { type: string; data?: unknown };
 
 export interface AIRuntime {
+  contextUsage?(conversationId: string): Promise<AIContextSnapshot | undefined>;
   appendContext?(conversationId: string, id: string, text: string): Promise<void>;
   isConversationRunning?(conversationId: string): boolean;
   backgroundJobs?(conversationId: string): Array<{ id: string; kind: string; status: string; invocationId?: string }>;
@@ -126,8 +128,7 @@ let runtimePromise: Promise<AIRuntime | null> | null = null;
 let resolvedRuntime: AIRuntime | null = null;
 
 // Approval and path policy shared by native SDK tools.
-const DRAWING_MCP_MUTATIONS = new Set(['mcp__drawing__apply_operations', 'mcp__drawing__restore_checkpoint', 'mcp__drawing__execute_action']);
-const PRE_APPROVE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'bash', 'pwsh', 'skill_install', 'automation_remove', ...DRAWING_MCP_MUTATIONS]);
+const PRE_APPROVE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'bash', 'pwsh', 'skill_install', 'automation_remove']);
 const READ_CLASS_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob']);
 
 export const WORKSPACE_MUTATION_DENY_REASON =
@@ -183,9 +184,6 @@ export async function handlePreExecute(
   },
 ): Promise<PreToolDecision> {
   const { name: toolName, arguments: args } = exec;
-  if (DRAWING_MCP_MUTATIONS.has(toolName) && deps.currentPreset(exec) === 'read-only') {
-    return { kind: 'deny', reason: '当前为只读权限，不能修改或撤销绘图。请由用户切换权限后再操作。' };
-  }
   // 0. workspace 黑名单 —— 永远 deny,不论 preset/sandbox 是否开启。
   //    必须放在 sandbox / approval gate 之前,因为我们不希望这条策略
   //    被任何后续层(danger-full-access、auto 插件、用户一次审批)绕过。
@@ -551,6 +549,10 @@ export function foldHistory(events: ReadonlyArray<{ type: string; data?: unknown
           .map((b) => b.text as string)
           .join('');
       }
+    } else if (ev.type === 'assistant/failure') {
+      flushAssistant();
+      const message = (ev.data as { message?: string } | undefined)?.message;
+      if (message) turns.push({ type: 'assistant', text: '', error: message });
     } else if (ev.type === 'step/end' || ev.type === 'turn/end') {
       flushAssistant();
     } else if (ev.type === 'tool/call') {

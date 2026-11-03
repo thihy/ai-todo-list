@@ -68,6 +68,7 @@ const APP_EVENTS: AppEvent[] = [
   'app:drawing-context',
   'app:drawing-engine',
   'ai:stream',
+  'ai:context',
   'ai:permission-request',
 
   'ai:user-question-request',

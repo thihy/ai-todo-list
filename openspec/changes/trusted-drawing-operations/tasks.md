@@ -1,0 +1,7 @@
+- [x] Correct internal canvas classification and bypass redundant approvals.
+- [x] Preserve strict parameter/revision validation and clarify numeric schema examples.
+- [x] Update shipped drawing skill with the observed string-number failure and operation examples.
+- [x] Verify allowlisted edits, invalid coordinates, conflicts and unrelated permissions.
+- [x] Normalize quoted numeric coordinates in the shared schema and verify actual SDK validation.
+- [x] Audit all four operations against the live engine and generate progressive SKILL references from the schema.
+- [x] Verify build-time drift checks, complete regression checks and load the new UI safely.
