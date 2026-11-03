@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { logger } from '../logger';
 import type { ResolvedEndpoint } from '../ai/endpoints';
 import type { AIContextSnapshot } from '../../shared/ai-context';
+import { aiCompactionNoticeSchema, type AICompactionNotice } from '../../shared/ai-compaction';
 import type { TodoRepo } from '../db/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
@@ -44,6 +45,7 @@ export interface AIRuntimeDeps {
 // onEvent 实时产生。形状与 AIPane 已有的渲染一致：turn 文本 + 工具 call/result
 // chip + 可选 reasoning 块，让 "实时轮次" 和 "历史轮次" 走同一渲染路径。
 export type HistoryTurn =
+  | { type: 'compaction'; notice: AICompactionNotice }
   | { type: 'user'; text: string; intent?: UserIntent }
   | { type: 'assistant'; text: string; reasoning?: string; error?: string }
   | {
@@ -482,6 +484,10 @@ export function foldHistory(events: ReadonlyArray<{ type: string; data?: unknown
       flushAssistant();
       const data = ev.data as { name?: string; args?: string };
       turns.push({ type: 'user', text: `/${data.name ?? ''}${data.args ?? ''}` });
+    } else if (ev.type === 'assistant/compaction') {
+      flushAssistant();
+      const notice = aiCompactionNoticeSchema.safeParse(ev.data);
+      if (notice.success) turns.push({ type: 'compaction', notice: notice.data });
     } else if (ev.type === 'command/done') {
       flushAssistant();
       const data = ev.data as { text?: string };

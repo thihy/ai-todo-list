@@ -108,8 +108,9 @@ test('waiting status and SVG queue controls reflect actual response activity', a
     const preview = thinking.locator('[data-live-preview]');
     await expect(preview).toBeVisible();
     await expect.poll(() => preview.evaluate(element => getComputedStyle(element).animationName)).not.toBe('none');
-    const positions = await toggle.evaluate(element => { const children = [...element.children]; return children.map(child => ({ text: child.textContent, right: child.getBoundingClientRect().right })); });
-    expect(positions.at(-1)!.right).toBeGreaterThan(positions.at(-2)!.right);
+    const positions = await toggle.evaluate(element => { const children = [...element.children]; return children.map(child => ({ left: child.getBoundingClientRect().left, right: child.getBoundingClientRect().right })); });
+    expect(positions[2].left - positions[1].right).toBeGreaterThanOrEqual(0);
+    expect(positions[2].left - positions[1].right).toBeLessThanOrEqual(8);
     await toggle.click();
     const body = thinking.getByRole('region', { name: '思考过程', exact: true });
     const assertTail = async () => {

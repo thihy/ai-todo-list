@@ -17,7 +17,7 @@ function assistant(stopReason: 'stop' | 'length' | 'error', text = ''): AgentSes
 function fakeSession(events: AgentSessionEvent[]) {
   let listener: (event: AgentSessionEvent) => void;
   const off = vi.fn();
-  const session = { agent: { streamFunction: vi.fn() }, subscribe: (callback: typeof listener) => { listener = callback; return off; }, prompt: async () => { events.forEach(event => listener(event)); }, abort: vi.fn(async () => {}) } as unknown as AgentSession;
+  const session = { sessionManager: { appendCustomEntry: vi.fn() }, agent: { streamFunction: vi.fn() }, subscribe: (callback: typeof listener) => { listener = callback; return off; }, prompt: async () => { events.forEach(event => listener(event)); }, abort: vi.fn(async () => {}) } as unknown as AgentSession;
   return { session, off };
 }
 

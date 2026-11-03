@@ -5,6 +5,7 @@ import { DomainReasoningRow } from './DomainReasoningRow';
 import { DomainToolRow } from './DomainToolRow';
 import { AssistantMarkdown } from './ui-chat/chat/AssistantMarkdown';
 import { conversationT } from './conversation-locale';
+import { CompactionNotice } from './CompactionNotice';
 
 export const AssistantTurnContent: React.FC<{
   blocks: AssistantTurnBlock[];
@@ -22,6 +23,7 @@ export const AssistantTurnContent: React.FC<{
   return (
     <>
       {blocks.map((block, index) => {
+        if (block.kind === 'compaction') return <CompactionNotice key={`${block.notice.id}-${block.notice.phase}`} notice={block.notice} />;
         if (block.kind === 'reasoning') {
           // Reasoning rows have their own running indicator; we just pass
           // through here.
@@ -72,7 +74,7 @@ export const AssistantTurnContent: React.FC<{
           </div>
         );
       })}
-      {streaming && (blocks.length === 0 || activity === 'compacting' || activity === 'retrying') && (
+      {streaming && (blocks.length === 0 || activity === 'retrying') && (
         <div className="aipane__thinking" role="status">
           <span className="aipane__dot" aria-hidden="true" />{activity === 'compacting' ? '正在压缩对话历史…' : activity === 'retrying' ? '模型请求失败，正在重试…' : '等待 AI 回复…'}
         </div>

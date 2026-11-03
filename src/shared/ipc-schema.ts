@@ -1,6 +1,8 @@
 // Single source of truth for IPC channels. Imported by main (router), preload (expose), renderer (ipc-client).
 // Any channel not declared here is rejected by the router as "unknown_channel".
 import type { CaptureRect, ScreenshotState } from './screenshot';
+import type { AICompactionNotice } from './ai-compaction';
+import type { ModelTokenLimits } from './model-token-limits';
 
 import type {
   ContentVersionEntry,
@@ -359,6 +361,7 @@ export interface AIConversationHistoryReq { id: string }
  *  renderer can distinguish "args = {}" from "未记录输入" and "missing-
  *  result" from a real failure. */
 export type AIConversationHistoryTurn =
+  | { type: 'compaction'; notice: AICompactionNotice }
   | { type: 'user'; text: string; intent?: 'chat' | 'create-task' }
   | { type: 'assistant'; text: string; reasoning?: string; error?: string }
   | {
@@ -387,6 +390,7 @@ export interface PermissionPromptReq {
 
 export type SettingsGetReq = Record<string, never>;
 export interface SettingsSetReq {
+  modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
   externalFileAccess?: 'deny' | 'ask';
   externalReadDirs?: string[];

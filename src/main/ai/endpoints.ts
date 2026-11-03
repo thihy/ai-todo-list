@@ -1,6 +1,7 @@
 import { logger } from '../logger';
 import type { AIProvider, AICustomProtocol, CustomProviderConfig } from '../../shared/ai-types';
 import { assertLoopbackUrl } from '../../shared/network-policy';
+import { resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
 
 /** Built-in provider → default endpoint. */
 const BUILTIN_ENDPOINTS: Record<
@@ -19,6 +20,8 @@ export interface ResolvedEndpoint {
   apiKey: string;
   model: string;
   supportsImageInput?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
 }
 
 /**
@@ -31,6 +34,7 @@ export function resolveEndpoint(s: {
   customProviderId: string | null;
   apiKey: string | null;
   model: string;
+  modelLimits?: Record<string, ModelTokenLimits>;
 }): ResolvedEndpoint | null {
   if (s.provider === 'shim') return null;
   if (s.provider === 'custom') {
@@ -47,6 +51,7 @@ export function resolveEndpoint(s: {
       apiKey: inst.apiKey,
       model: inst.model,
       supportsImageInput: inst.supportsImageInput === true,
+      ...resolveModelTokenLimits(inst),
     };
   }
   const built = BUILTIN_ENDPOINTS[s.provider];
@@ -56,6 +61,7 @@ export function resolveEndpoint(s: {
     apiKey: s.provider === 'ollama' ? '' : (s.apiKey ?? ''),
     model: s.model,
     supportsImageInput: s.provider === 'openai' || s.provider === 'anthropic',
+    ...resolveModelTokenLimits(s.modelLimits?.[`${s.provider}:${s.model}`]),
   };
 }
 

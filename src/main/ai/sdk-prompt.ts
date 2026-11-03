@@ -1,11 +1,12 @@
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
-import { piEvent, piSessionActivity } from './pi-events';
+import { piEvent } from './pi-events';
+import { createPiActivityReporter } from './sdk-compaction-events';
 import type { AIRawEvent } from './runtime';
 
 export const COMPACTION_FAILED = 'Pi 上下文压缩失败，历史记录已保留。';
 
 export async function compactSdkHistory(session: AgentSession, instructions: string | undefined, onEvent: (event: AIRawEvent) => void) {
-  const off = session.subscribe(event => { for (const value of piSessionActivity(event)) onEvent(value); });
+  const off = session.subscribe(createPiActivityReporter(session, onEvent));
   try { return await session.compact(instructions); }
   catch (error) { throw new Error(`${COMPACTION_FAILED}${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
   finally { off(); }
@@ -16,8 +17,10 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
   let content = '', tokensIn = 0, tokensOut = 0;
   let failure: string | undefined;
   let compactionFailure: string | undefined;
+  const activity = createPiActivityReporter(session, onEvent);
   const off = session.subscribe(event => {
-    for (const value of [...piEvent(event as Parameters<typeof piEvent>[0]), ...piSessionActivity(event)]) onEvent(value);
+    for (const value of piEvent(event as Parameters<typeof piEvent>[0])) onEvent(value);
+    activity(event);
     if (event.type === 'compaction_end' && event.errorMessage) {
       compactionFailure = `${COMPACTION_FAILED}${event.errorMessage}`;
     }

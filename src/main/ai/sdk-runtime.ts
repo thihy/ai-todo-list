@@ -242,6 +242,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         drawingContexts.get(id)?.bind(drawingTarget);
         const endpoint = deps.getEndpoint(); if (!endpoint) throw new Error('模型未配置');
         const configuration = createPiModel(endpoint, deps.settings.get().userAgent);
+        session.settingsManager.applyOverrides({ compaction: { reserveTokens: Math.ceil(configuration.model.contextWindow * 0.2) } });
         session.modelRuntime.registerProvider('todo-list', { baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey || 'local', api: configuration.model.api, models: [configuration.model], streamSimple: configuration.streamFn });
         await session.setModel(configuration.model);
         const command = options.prompt.trim().split(/\s/)[0];

@@ -4,6 +4,18 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc25] - 2026-11-03
+
+### Added
+
+- Configure context-window and maximum-output token limits in model settings, separately for custom instances and built-in provider/model selections. Validate exact positive integers and preserve compatible defaults for existing installations.
+- Persist Pi-native compaction start/end timestamps, outcomes and duration as display-only conversation entries, visible live and after history reload without adding them to model context.
+
+### Changed
+
+- Apply saved model limits to existing conversations before the next request and refresh Pi's native 20% compaction reserve so the status bar and 80% threshold use the same capacity.
+- Place tool and reasoning disclosure chevrons immediately after their titles and remove the permanent status-bar compaction label.
+
 ## [1.0.0-rc24] - 2026-11-03
 
 ### Fixed

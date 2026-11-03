@@ -938,6 +938,7 @@ function registerSettingsHandlers(
         ...(req.skillDirs !== undefined ? { skillDirs: req.skillDirs } : {}),
         ...(req.provider ? { provider: req.provider } : {}),
         ...(req.model ? { model: req.model } : {}),
+        ...(req.modelLimits !== undefined ? { modelLimits: req.modelLimits } : {}),
         ...(req.streaming != null ? { streaming: req.streaming } : {}),
         ...(req.captureHotkey ? { captureHotkey: req.captureHotkey } : {}),
         ...(req.theme ? { theme: req.theme } : {}),

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { AICompactionNotice } from '../../shared/ai-compaction';
 import { useAiStream, useAppEvent, useProviderStatus, useSettings, useStartupAiState } from '../hooks/useTodoListApi';
 import { useChatAutoFollow } from '../hooks/useChatAutoFollow';
 import { useDataVersion } from '../data-bus';
@@ -102,7 +103,8 @@ interface ConversationRow {
 
 /** Shape returned by ai.conversation.history — mirrors AIRuntime.HistoryTurn. */
 interface HistoryTurnLike {
-  type: 'user' | 'assistant' | 'tool';
+  type: 'user' | 'assistant' | 'tool' | 'compaction';
+  notice?: AICompactionNotice;
   text?: string;
   intent?: 'chat' | 'create-task';
   reasoning?: string;
@@ -2245,6 +2247,7 @@ export const AIPane: React.FC<{
  *  ordered [reasoning?, text?] pair (reasoning always before text inside
  *  one assistant step). */
 function historyToTurn(h: HistoryTurnLike): Turn {
+  if (h.type === 'compaction' && h.notice) return { id: `${h.notice.id}-${h.notice.phase}`, user: '', blocks: [{ kind: 'compaction', notice: h.notice }], status: 'done' };
   if (h.type === 'user') {
     const rawText = h.text ?? '';
     // Defense in depth: `h.intent` 是 main 侧 foldHistory 已经填好的权威

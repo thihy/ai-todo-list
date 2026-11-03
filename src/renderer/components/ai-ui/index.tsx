@@ -36,8 +36,8 @@ export function DisclosureRow(props: DisclosureRowProps) {
     }}>
       <span className={props.leadingClassName}>{props.icon}</span>
       {props.expandable ? <button type="button" data-disclosure-header aria-expanded={props.open} onClick={props.onToggle} className={props.titleClassName}>{props.title}</button> : <span className={props.titleClassName}>{props.title}</span>}
-      {(!props.open || props.keepContentWhenOpen) && props.collapsedContent}
       {props.expandable && <button type="button" data-disclosure-toggle className={`ai-disclosure__toggle ${props.chevronClassName ?? ''}`} aria-label={`${props.open ? '收起' : '展开'}${props.title}`} aria-expanded={props.open} title={props.open ? '收起详情' : '展开详情'} onClick={props.onToggle}>{props.open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</button>}
+      {(!props.open || props.keepContentWhenOpen) && props.collapsedContent}
     </div>
     {props.open && props.children}
   </div>;

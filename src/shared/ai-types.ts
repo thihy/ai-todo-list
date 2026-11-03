@@ -1,4 +1,5 @@
 import type { ULID } from './todo-types';
+import type { ModelTokenLimits } from './model-token-limits';
 
 // Model is a free string so users can configure arbitrary providers/models.
 export type AIModel = string;
@@ -48,6 +49,9 @@ export interface CustomProviderConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Actual capacities of this instance's local model deployment, in tokens. */
+  contextWindow?: number;
+  maxTokens?: number;
   /** 该实例当前的 `model` 是否接受图片输入（视觉模型）。
    *
    *  视觉能力是**模型**的属性，不是实例的属性，所以这个声明只对当前的
@@ -259,6 +263,8 @@ export interface AISettings {
   provider: AIProvider;
   apiKeyRedacted: string;
   model: AIModel;
+  /** Built-in provider:model overrides; custom instances store their own limits. */
+  modelLimits?: Record<string, ModelTokenLimits>;
   streaming: boolean;
   connected: boolean;
   lastHeartbeatAt: number | null;

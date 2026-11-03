@@ -17,12 +17,14 @@ import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, Lo
 import type { TagDef } from '../../shared/todo-types';
 import { validateFileAccessPatch, standardSkillRoot } from '../ai/file-access';
 import { resolveAIWorkspace } from '../ai/workspace';
+import { normaliseModelTokenLimits, resolveModelTokenLimits, validateModelLimitsMap, type ModelTokenLimits } from '../../shared/model-token-limits';
 
 export interface PersistedSettings {
   compactWindow: import('../../shared/compact-preferences').CompactPreferences;
   provider: AIProvider;
   apiKey: string | null;
   model: AIModel;
+  modelLimits: Record<string, ModelTokenLimits>;
   streaming: boolean;
   captureHotkey: string;
   theme: 'system' | 'light' | 'dark';
@@ -104,6 +106,7 @@ const DEFAULTS: PersistedSettings = {
   provider: DEFAULT_PROVIDER,
   apiKey: null,
   model: 'deepseek-chat',
+  modelLimits: {},
   streaming: true,
   captureHotkey: DEFAULT_CAPTURE_HOTKEY,
   theme: 'system',
@@ -177,6 +180,11 @@ export class SettingsStore {
       const raw = JSON.parse(readFileSync(this.path, 'utf8'));
       const merged = { ...DEFAULTS, ...raw };
       merged.autoUpdate = false;
+      merged.modelLimits = {};
+      if (raw.modelLimits && typeof raw.modelLimits === 'object' && !Array.isArray(raw.modelLimits)) {
+        merged.modelLimits = Object.fromEntries(Object.entries(raw.modelLimits).map(([key, value]) => [key, normaliseModelTokenLimits(value as Partial<ModelTokenLimits>)]));
+      }
+      merged.customProviders = merged.customProviders.map((instance: CustomProviderConfig) => ({ ...instance, ...normaliseModelTokenLimits(instance) }));
       // Read the former setting once, then persist only the application name.
       merged.aiWorkspaceDir = typeof raw.aiWorkspaceDir === 'string' ? raw.aiWorkspaceDir
         : typeof raw.dshWorkspaceDir === 'string' ? raw.dshWorkspaceDir : null;
@@ -250,6 +258,7 @@ export class SettingsStore {
         ? `${v.apiKey.slice(0, 4)}${'*'.repeat(Math.max(v.apiKey.length - 8, 0))}${v.apiKey.slice(-4)}`
         : '',
       model: v.model,
+      modelLimits: { ...v.modelLimits },
       streaming: v.streaming,
       connected,
       lastHeartbeatAt: v.lastHeartbeatAt,
@@ -266,6 +275,7 @@ export class SettingsStore {
           ? `${c.apiKey.slice(0, 4)}${'*'.repeat(Math.max(c.apiKey.length - 8, 0))}${c.apiKey.slice(-4)}`
           : '',
         model: c.model,
+        ...normaliseModelTokenLimits(c),
         // 渲染端要回显这个勾选状态，缺失就当 false（旧配置即纯文本模型）。
         supportsImageInput: c.supportsImageInput === true,
       })),
@@ -321,6 +331,10 @@ export class SettingsStore {
         baseUrl: c.baseUrl,
         apiKey: c.apiKey && c.apiKey.length > 0 ? c.apiKey : prev?.apiKey ?? '',
         model: c.model,
+        ...resolveModelTokenLimits({
+          contextWindow: c.contextWindow === undefined ? (prev?.model === c.model ? prev.contextWindow : undefined) : c.contextWindow,
+          maxTokens: c.maxTokens === undefined ? (prev?.model === c.model ? prev.maxTokens : undefined) : c.maxTokens,
+        }),
         // 视觉能力是**模型**的属性，不是实例的属性。同一个实例换模型
         // （gpt-4o → gpt-3.5-turbo）时把旧勾选继承下去，等于把图片发给
         // 纯文本模型换 400。所以 model 一变就重置为 false，让用户对新模型
@@ -341,6 +355,8 @@ export class SettingsStore {
   }
 
   patch(patch: Partial<PersistedSettings>): PersistedSettings {
+    if (patch.modelLimits !== undefined) patch = { ...patch, modelLimits: validateModelLimitsMap(patch.modelLimits) };
+    if (patch.customProviders !== undefined) patch = { ...patch, customProviders: patch.customProviders.map(instance => ({ ...instance, ...resolveModelTokenLimits(instance) })) };
     if (patch.aiEnterAction !== undefined && patch.aiEnterAction !== 'queue' && patch.aiEnterAction !== 'steer') throw new Error('消息发送快捷键无效');
     patch = { ...patch, ...validateFileAccessPatch(patch) };
     const next: PersistedSettings = { ...this.cache, ...patch };

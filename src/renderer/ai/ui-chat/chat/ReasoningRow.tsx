@@ -43,13 +43,13 @@ export function ReasoningRow({ text, running, t }: { text: string; running: bool
       <button type="button" className={css.row} aria-label={t(running ? 'message.thinking' : 'message.think')} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         <span className={css.leading}><IconThinkOutline14 size={14} /></span>
         <span className={css.title}>{t(running ? 'message.thinking' : 'message.think')}</span>
+        <span className={css.chevron} aria-hidden="true">{expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</span>
         {!expanded && <>
             <span className={css.separator} aria-hidden />
             <span className={css.summary} data-follow-end>
               <span className={css.summaryText} data-live-preview={running || undefined}>{summary}</span>
             </span>
         </>}
-        <span className={css.chevron} aria-hidden="true">{expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</span>
       </button>
       {expanded && <div ref={bodyRef} className={css.thinkBody} role="region" aria-label={t('message.think')} tabIndex={0}>{text}</div>}
     </div>

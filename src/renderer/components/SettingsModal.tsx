@@ -21,6 +21,7 @@ import {
   type CustomProviderInput,
 } from '../../shared/ai-types';
 import { TagManagementPane } from './TagManagementPane';
+import { DEFAULT_MODEL_TOKEN_LIMITS, normaliseModelTokenLimits, resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
 
 type Category = 'general' | 'model' | 'data' | 'tags' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'health' | 'about';
 
@@ -367,6 +368,11 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
               </div>
             )}
           </Field>
+          <ModelLimitsEditor
+            key={`${data.provider}:${data.model}`}
+            value={normaliseModelTokenLimits(data.modelLimits?.[`${data.provider}:${data.model}`])}
+            onSave={(limits) => patch({ modelLimits: { ...data.modelLimits, [`${data.provider}:${data.model}`]: limits } })}
+          />
         </>
       )}
 
@@ -421,6 +427,8 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
   const [protocol, setProtocol] = useState<AICustomProtocol>('openai');
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
+  const [contextWindow, setContextWindow] = useState(String(DEFAULT_MODEL_TOKEN_LIMITS.contextWindow));
+  const [maxTokens, setMaxTokens] = useState(String(DEFAULT_MODEL_TOKEN_LIMITS.maxTokens));
   const [supportsImageInput, setSupportsImageInput] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -441,6 +449,9 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
     setProtocol(inst?.protocol ?? 'openai');
     setBaseUrl(inst?.baseUrl ?? '');
     setModel(inst?.model ?? '');
+    const limits = normaliseModelTokenLimits(inst);
+    setContextWindow(String(limits.contextWindow));
+    setMaxTokens(String(limits.maxTokens));
     setSupportsImageInput(inst?.supportsImageInput === true);
     setApiKey('');
     setSaveError(null);
@@ -496,10 +507,13 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
 
   const onSave = async (): Promise<void> => {
     if (!editingId) return;
+    let limits: ModelTokenLimits;
+    try { limits = resolveModelTokenLimits({ contextWindow: Number(contextWindow), maxTokens: Number(maxTokens) }); }
+    catch (error) { setSaveError((error as Error).message); return; }
     if (!isLoopbackUrl(baseUrl)) { setSaveError(OFFLINE_POLICY_MESSAGE); return; }
     const next = toInputs(custom).map((c) =>
       c.id === editingId
-        ? { id: c.id, name, protocol, baseUrl, model, supportsImageInput, ...(apiKey ? { apiKey } : {}) }
+        ? { id: c.id, name, protocol, baseUrl, model, supportsImageInput, ...limits, ...(apiKey ? { apiKey } : {}) }
         : c,
     );
     const ok = await runSave(
@@ -533,6 +547,8 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
       editing.protocol !== protocol ||
       editing.baseUrl !== baseUrl ||
       editing.model !== model ||
+      String(editing.contextWindow ?? DEFAULT_MODEL_TOKEN_LIMITS.contextWindow) !== contextWindow ||
+      String(editing.maxTokens ?? DEFAULT_MODEL_TOKEN_LIMITS.maxTokens) !== maxTokens ||
       (editing.supportsImageInput === true) !== supportsImageInput ||
       apiKey.length > 0);
 
@@ -638,6 +654,9 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
             />
           </Field>
 
+          <ModelTokenLimitFields contextWindow={contextWindow} maxTokens={maxTokens}
+            setContextWindow={setContextWindow} setMaxTokens={setMaxTokens} disabled={busy} />
+
           <Field
             label="支持图片输入"
             hint="勾选后，AI 助手才能直接看图：粘贴的图片会以原始图像内容发给模型（原生视觉理解），而不是把图里的文字抠出来。不勾选时 AI 读图会被明确拒绝并提示换模型 —— 这是为了避免把图片发给纯文本模型换来一个 400。自定义路由的模型档案由我们自己声明视觉能力，所以需要你如实勾选。"
@@ -701,6 +720,8 @@ function toInputs(
     protocol: AICustomProtocol;
     baseUrl: string;
     model: string;
+    contextWindow?: number;
+    maxTokens?: number;
     supportsImageInput?: boolean;
   }[],
 ): CustomProviderInput[] {
@@ -710,11 +731,54 @@ function toInputs(
     protocol: c.protocol,
     baseUrl: c.baseUrl,
     model: c.model,
+    contextWindow: c.contextWindow,
+    maxTokens: c.maxTokens,
     // 未勾选落成显式 false：store 侧把它收敛成布尔，undefined 与 false 同义，
     // 但显式写出省掉一次「旧实例是不是没这个字段」的分支。
     supportsImageInput: c.supportsImageInput === true,
   }));
 }
+
+const ModelTokenLimitFields: React.FC<{
+  contextWindow: string; maxTokens: string; setContextWindow: (value: string) => void;
+  setMaxTokens: (value: string) => void; disabled: boolean;
+}> = ({ contextWindow, maxTokens, setContextWindow, setMaxTokens, disabled }) => {
+  const id = React.useId();
+  return <div className="model-token-limits">
+    <div className="field">
+      <label className="field-label" htmlFor={`${id}-context`}>上下文上限（token）</label>
+      <input id={`${id}-context`} className="input mono" type="number" min="1" step="1" value={contextWindow}
+        onChange={event => setContextWindow(event.target.value)} disabled={disabled} />
+    </div>
+    <div className="field">
+      <label className="field-label" htmlFor={`${id}-output`}>最大输出长度（token）</label>
+      <input id={`${id}-output`} className="input mono" type="number" min="1" step="1" value={maxTokens}
+        onChange={event => setMaxTokens(event.target.value)} disabled={disabled} />
+    </div>
+    <div className="field-hint model-token-limits__hint">按本机服务实际开放的容量填写。上下文包含输入与输出，最大输出须小于上下文。保存后在下一次请求生效；达到上下文的 80% 时由 Pi 自动压缩。</div>
+  </div>;
+};
+
+const ModelLimitsEditor: React.FC<{ value: ModelTokenLimits; onSave: (limits: ModelTokenLimits) => Promise<void> }> = ({ value, onSave }) => {
+  const [contextWindow, setContextWindow] = useState(String(value.contextWindow));
+  const [maxTokens, setMaxTokens] = useState(String(value.maxTokens));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const dirty = contextWindow !== String(value.contextWindow) || maxTokens !== String(value.maxTokens);
+  const save = async () => {
+    if (busy) return;
+    setError(''); setBusy(true);
+    try { await onSave(resolveModelTokenLimits({ contextWindow: Number(contextWindow), maxTokens: Number(maxTokens) })); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '保存失败，草稿已保留'); }
+    finally { setBusy(false); }
+  };
+  return <div className="field">
+    <ModelTokenLimitFields contextWindow={contextWindow} maxTokens={maxTokens}
+      setContextWindow={setContextWindow} setMaxTokens={setMaxTokens} disabled={busy} />
+    <button type="button" className="btn-secondary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? '保存中…' : '保存模型容量'}</button>
+    {error && <div className="field-hint" role="status" style={{ color: 'var(--accent-danger)' }}>{error}</div>}
+  </div>;
+};
 
 const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
   const [mode, setMode] = useState(data.externalFileAccess ?? 'ask');

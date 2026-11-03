@@ -19,6 +19,7 @@
 //     from "is this the last block in a streaming turn?".
 
 import type { AIStreamEvent } from '../../shared/ai-types';
+import { aiCompactionNoticeSchema, type AICompactionNotice } from '../../shared/ai-compaction';
 import { recoverToolResultValue, parseToolArgs } from '../tool-presentation';
 import { normalizeAssistantBlocks } from './normalize-assistant-blocks';
 import { toolInterruptionState } from '../../shared/tool-interruption';
@@ -39,6 +40,7 @@ export type ToolCallState =
   | 'missing-result';
 
 export type AssistantTurnBlock =
+  | { kind: 'compaction'; notice: AICompactionNotice }
   | { kind: 'reasoning'; text: string }
   | {
       kind: 'tool-call';
@@ -273,6 +275,11 @@ export function projectStreamTurn(
     if (event.type === 'sessionEvent') {
       const raw = event.event;
       const t = raw?.type;
+      if (t === 'assistant/compaction') {
+        const notice = aiCompactionNoticeSchema.safeParse(raw.data);
+        if (notice.success) { flushAssistant(); blocks.push({ kind: 'compaction', notice: notice.data }); reasoningActive = false; }
+        continue;
+      }
       if (t === 'assistant/activity') {
         const next = (raw.data as { activity?: string } | undefined)?.activity;
         if (next === 'waiting' || next === 'compacting' || next === 'retrying') activity = next;

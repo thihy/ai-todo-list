@@ -1,0 +1,4 @@
+- [x] Record native start/end timing as display-only session entries and stream events.
+- [x] Render timeline notices and replay history with stable times.
+- [x] Remove status-bar compaction text and move disclosure arrows beside titles.
+- [x] Verify unit/IPC/type checks, real Electron timeline replay and arrow layout, then build.

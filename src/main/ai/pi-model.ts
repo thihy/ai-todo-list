@@ -4,6 +4,7 @@ import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.l
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import type { ResolvedEndpoint } from './endpoints';
 import { assertLoopbackUrl } from '../../shared/network-policy';
+import { resolveModelTokenLimits } from '../../shared/model-token-limits';
 
 /** Uses only explicit application credentials; no ambient provider discovery. */
 export function createPiModel(endpoint: ResolvedEndpoint, userAgent: string) {
@@ -15,7 +16,7 @@ export function createPiModel(endpoint: ResolvedEndpoint, userAgent: string) {
     api: endpoint.protocol === 'anthropic' ? 'anthropic-messages' : endpoint.protocol === 'openresponses' ? 'openai-responses' : 'openai-completions', baseUrl: endpoint.baseUrl,
     reasoning: /reasoner|thinking|^o[134]/i.test(endpoint.model), input: endpoint.supportsImageInput ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 128000, maxTokens: 8192,
+    ...resolveModelTokenLimits(endpoint),
   };
   const models = createModels();
   models.setProvider(createProvider({

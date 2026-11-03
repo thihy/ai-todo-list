@@ -1,5 +1,6 @@
 import { estimateTokens, type AgentSession } from '@earendil-works/pi-coding-agent';
 import type { AIContextSnapshot } from '../../shared/ai-context';
+import { DEFAULT_MODEL_TOKEN_LIMITS } from '../../shared/model-token-limits';
 
 /** Observes Pi state only. Scheduling, summaries and context mutation belong to Pi. */
 export class SdkContextStatus {
@@ -24,7 +25,7 @@ export class SdkContextStatus {
 
   snapshot(): AIContextSnapshot {
     const usage = this.session.getContextUsage();
-    const capacity = usage?.contextWindow ?? this.session.model?.contextWindow ?? 128000;
+    const capacity = usage?.contextWindow ?? this.session.model?.contextWindow ?? DEFAULT_MODEL_TOKEN_LIMITS.contextWindow;
     const tokens = usage?.tokens ?? this.session.messages.reduce((sum, message) => sum + estimateTokens(message), 0);
     return { revision: this.revision, tokens, capacity, percent: capacity > 0 ? tokens / capacity * 100 : 0,
       estimated: usage?.tokens == null || this.session.messages.at(-1)?.role !== 'assistant'

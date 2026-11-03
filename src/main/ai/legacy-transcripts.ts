@@ -6,6 +6,7 @@ import type { Message, TextContent, ImageContent, Api } from '@earendil-works/pi
 import { foldHistory, type AIRawEvent } from './runtime';
 import type { ImageAttachmentRef } from '../../shared/ai-content';
 import { decodeUserMessage } from '../../shared/task-creation';
+import { COMPACTION_NOTICE_ENTRY } from '../../shared/ai-compaction';
 
 export interface LegacyTranscript {
   source: string; digest: string; version: number; createdAt: number; events: AIRawEvent[];
@@ -140,6 +141,7 @@ export async function legacyMessages(transcript: LegacyTranscript, api: Api, ima
     timestamp: transcript.createdAt, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
   });
   for (const turn of foldHistory(transcript.events)) {
+    if (turn.type === 'compaction') continue; // UI lifecycle records are never model messages.
     if (turn.type === 'user') {
       const index = rawUsers.findIndex(value => value.visible === turn.text);
       const raw = index >= 0 ? rawUsers.splice(index, 1)[0]!.raw : turn.text;
@@ -172,6 +174,7 @@ export function importedEvents(entries: Array<{ id: string; type: string; custom
   const imported = entries.filter(entry => entry.type === 'custom' && entry.customType === 'legacy-transcript').map(entry => entry.data as LegacyImportRecord);
   const skip = new Set(imported.flatMap(value => value.messageIds));
   return entries.flatMap(entry => {
+    if (entry.type === 'custom' && entry.customType === COMPACTION_NOTICE_ENTRY) return [{ type: 'assistant/compaction', data: entry.data }];
     if (entry.type === 'custom' && entry.customType === 'legacy-transcript') return (entry.data as LegacyImportRecord).transcript.events;
     return entry.type === 'message' && !skip.has(entry.id) ? native([entry.message as Message]) : [];
   });
