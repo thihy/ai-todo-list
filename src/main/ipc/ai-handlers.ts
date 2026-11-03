@@ -43,7 +43,7 @@ let deps: HandlerDeps | null = null;
 const executions = new AIExecutionRegistry();
 
 /** Shared request entry for interactive chat and scheduled instructions. */
-export let askAi: (req: AIAskReq) => Promise<IpcResult<AIAskRes>> = async () => failResult('ai_not_ready', 'AI 尚未就绪');
+export let askAi: (req: AIAskReq, execution?: { automation: boolean }) => Promise<IpcResult<AIAskRes>> = async () => failResult('ai_not_ready', 'AI 尚未就绪');
 
 /** L4-H: build the AIRuntimeDeps from the current bound `deps`. Used by
  *  every `ai.*` and `ai.conversation.*` handler that needs the runtime,
@@ -135,7 +135,7 @@ export function registerAiHandlers(aiService: AIService): void {
     }
   });
 
-  askAi = async (req) => {
+  askAi = async (req, execution) => {
     if (req.retryGroupId !== undefined && (typeof req.retryGroupId !== 'string' || !req.retryGroupId || req.retryGroupId.length > 128)) {
       return failResult('bad_request', 'Invalid retry group');
     }
@@ -222,6 +222,7 @@ export function registerAiHandlers(aiService: AIService): void {
         invocationId,
         intent,
         retryGroupId: req.retryGroupId,
+        automation: execution?.automation === true && !!conv.automationId,
         onEvent: (e) => {
 
           send({ type: 'sessionEvent', invocationId, event: e });

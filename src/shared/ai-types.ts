@@ -1,5 +1,6 @@
 import type { ULID } from './todo-types';
 import type { ModelTokenLimits } from './model-token-limits';
+import type { ShellExecutionMode } from './shell-execution';
 
 // Model is a free string so users can configure arbitrary providers/models.
 export type AIModel = string;
@@ -260,6 +261,7 @@ export interface AIMemoryEntry {
 }
 
 export interface AISettings {
+  shellExecutionMode?: ShellExecutionMode;
   provider: AIProvider;
   apiKeyRedacted: string;
   model: AIModel;

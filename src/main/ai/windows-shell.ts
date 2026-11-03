@@ -1,8 +1,10 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, lstat } from 'node:fs/promises';
 import { dirname, join, parse, resolve, sep } from 'node:path';
 import type { PowerShellOperations } from '@earendil-works/pi-coding-agent';
 import type { ContainerRequest } from '@microsoft/mxc-sdk/v1';
+import type { ShellExecutionMode } from '../../shared/shell-execution';
 
 export interface WindowsShellPolicy {
   allowWrite: boolean;
@@ -14,16 +16,53 @@ export interface WindowsShellOptions {
   tempRoot: string;
   /** Packaged binaries live outside app.asar for native loading/execution. */
   nativeBinaryDir?: string;
+  executionMode?: () => ShellExecutionMode;
   /** Read on every command, so changing the conversation preset takes effect. */
   policy: () => WindowsShellPolicy;
 }
 
-function powerShellPath(): string {
+export function powerShellPath(): string {
   const system = join(process.env.SystemRoot || 'C:\\Windows', 'System32');
   const found = spawnSync(join(system, 'where.exe'), ['pwsh.exe'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
-  return found.status === 0 && found.stdout.trim()
+  const executable = found.status === 0 && found.stdout.trim()
     ? found.stdout.trim().split(/\r?\n/)[0]!
     : join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  if (!existsSync(executable)) throw new Error('找不到 PowerShell，请确认已安装 PowerShell 7 或启用 Windows PowerShell。');
+  return executable;
+}
+
+/** Explicit opt-in host execution. Tool schema, output rendering and jobs remain Pi-owned. */
+function directPowerShell(command: string, cwd: string, options: Parameters<PowerShellOperations['exec']>[2]) {
+  const shell = powerShellPath();
+  const script = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding; $ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; ${command}`;
+  const timeoutMs = options.timeout === undefined ? undefined : options.timeout * 1000;
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647)) throw new Error('PowerShell 超时必须为有效的正数秒数');
+  return new Promise<{ exitCode: number | null }>((resolveRun, reject) => {
+    const child = spawn(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-OutputFormat', 'Text', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+      { cwd, env: options.env ?? process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let timedOut = false;
+    let termination: Promise<void> | undefined;
+    const stop = () => {
+      termination ??= new Promise<void>(done => {
+        if (!child.pid) { done(); return; }
+        const killer = spawn(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/F', '/T', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore' });
+        killer.once('error', () => { child.kill(); done(); });
+        killer.once('close', () => done());
+      });
+    };
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+    const cleanup = () => { clearTimeout(timer); options.signal?.removeEventListener('abort', stop); };
+    child.stdout.on('data', options.onData); child.stderr.on('data', options.onData);
+    child.once('error', error => { cleanup(); reject(new Error(`PowerShell 无法启动：${error.message}`, { cause: error })); });
+    child.once('close', async exitCode => {
+      await termination; cleanup();
+      if (options.signal?.aborted) reject(new Error('PowerShell 执行已取消'));
+      else if (timedOut) reject(new Error(`Command timed out after ${options.timeout} seconds`));
+      else resolveRun({ exitCode });
+    });
+    options.signal?.addEventListener('abort', stop, { once: true });
+    if (options.signal?.aborted) stop();
+  });
 }
 
 /** Pi owns the tool protocol; MXC owns the Windows process containment. */
@@ -32,17 +71,23 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
     if (process.platform !== 'win32') throw new Error('Windows sandbox is unavailable on this platform');
     options.signal?.throwIfAborted();
     const policy = config.policy();
-    // Full filesystem permission must never bypass the network-denying container.
     const workspace = resolve(config.workspace), tempRoot = resolve(config.tempRoot);
     if (resolve(cwd).toLowerCase() !== workspace.toLowerCase()) throw new Error('Sandbox working directory must equal the configured workspace');
     if ((await lstat(workspace)).isSymbolicLink()) throw new Error('Sandbox workspace cannot be a link');
+    if (config.executionMode?.() === 'direct') {
+      if (!policy.allowWrite) throw new Error('只读会话不允许直接执行 PowerShell，请切换执行权限或使用文件读取工具。');
+      return directPowerShell(command, workspace, options);
+    }
     if (config.nativeBinaryDir) {
       process.env.MXC_FFI_DIR = config.nativeBinaryDir;
       process.env.MXC_BIN_DIR = dirname(config.nativeBinaryDir);
     }
     const mxc = await import('@microsoft/mxc-sdk/v1');
     const support = mxc.getPlatformSupport();
-    if (!support.availableMethods.includes('processcontainer')) throw new Error(`MXC ProcessContainer is unavailable: ${support.reason || 'unsupported host'}`);
+    if (!support.availableMethods.includes('processcontainer')) throw new Error(`MXC ProcessContainer is unavailable: ${support.reason || 'unsupported host'}。请在“设置 → AI 文件与技能 → PowerShell 执行方式”选择直接执行，或使用支持沙箱的 Windows 环境。`);
+    // Enumeration-only access is optional and requires a newer Windows build
+    // than basic ProcessContainer support. Never ask an older host for it.
+    const supportsEnumeration = mxc.probe().probes.baseContainerSupportsEnumeratePaths;
     await mkdir(tempRoot, { recursive: true });
     const sandboxTemp = await mkdtemp(join(tempRoot, 'shell-'));
     if (!resolve(sandboxTemp).startsWith(`${tempRoot}${sep}`)) throw new Error('Invalid shell temp directory');
@@ -63,7 +108,7 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
       };
       const script = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding; $ProgressPreference = 'SilentlyContinue'; ${command}`;
       const request: ContainerRequest = {
-        containment: { type: 'processcontainer', config: { filesystem: { enumeratePaths: [...new Set([parse(workspace).root, parse(shell).root])] } } },
+        containment: { type: 'processcontainer', ...(supportsEnumeration ? { config: { filesystem: { enumeratePaths: [...new Set([parse(workspace).root, parse(shell).root])] } } } : {}) },
         // PowerShell needs Win32k. Clipboard, injection and the desktop namespace
         // remain restricted independently.
         ui: { disable: false, clipboard: 'none', allowInputInjection: false },
@@ -79,7 +124,7 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
         timeoutMs: options.timeout ? options.timeout * 1000 : undefined,
       };
       const capabilities = mxc.probe(request);
-      if (capabilities.tier !== 'base-container') throw new Error(`MXC native ProcessContainer cannot serve this request: ${capabilities.error || 'unsupported policy'}`);
+      if (capabilities.tier !== 'base-container') throw new Error(`MXC native ProcessContainer cannot serve this request: ${capabilities.error || `当前 Windows 的隔离级别 ${capabilities.tier || 'unknown'} 不满足本应用沙箱要求`}。可在“设置 → AI 文件与技能”选择直接执行。`);
       options.signal?.throwIfAborted();
       child = await mxc.spawn(request, { telemetry: { enabled: false } });
       options.signal?.addEventListener('abort', abort, { once: true });

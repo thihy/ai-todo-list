@@ -3,6 +3,8 @@
 import type { CaptureRect, ScreenshotState } from './screenshot';
 import type { AICompactionNotice } from './ai-compaction';
 import type { ModelTokenLimits } from './model-token-limits';
+import type { ShellExecutionMode } from './shell-execution';
+import type { AutomationRun } from './automation-types';
 
 import type {
   ContentVersionEntry,
@@ -390,6 +392,7 @@ export interface PermissionPromptReq {
 
 export type SettingsGetReq = Record<string, never>;
 export interface SettingsSetReq {
+  shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
   externalFileAccess?: 'deny' | 'ask';
@@ -561,7 +564,7 @@ export interface IpcRegistry {
   'automation.list': IpcChannel<void, IpcResult<import('./automation-types').AutomationSnapshot>>;
   'automation.save': IpcChannel<{ id?: string; input: import('./automation-types').AutomationInput }, IpcResult<import('./automation-types').Automation>>;
   'automation.remove': IpcChannel<{ id: string }, IpcResult<void>>;
-  'automation.run': IpcChannel<{ id: string }, IpcResult<void>>;
+  'automation.run': IpcChannel<{ id: string }, IpcResult<AutomationRun>>;
   'app.compact': IpcChannel<{ enabled: boolean; todoId?: string }, IpcResult<void>>;
   'app.compactSize': IpcChannel<{ count: number }, IpcResult<void>>;
   'app.compactConfigure': IpcChannel<{ enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }, IpcResult<import('./compact-preferences').CompactPreferences>>;

@@ -21,6 +21,14 @@ function fakeSession(events: AgentSessionEvent[]) {
   return { session, off };
 }
 
+it('reports unresolved automation tool failures while preserving normal chat and successful retries', async () => {
+  const failed = { type: 'tool_execution_end', toolCallId: 'failed', toolName: 'pwsh', isError: true, result: { content: [{ type: 'text', text: '实际命令失败' }] } } as AgentSessionEvent;
+  const recovered = { type: 'tool_execution_end', toolCallId: 'retry', toolName: 'pwsh', isError: false, result: { content: [{ type: 'text', text: '执行成功' }] } } as AgentSessionEvent;
+  await expect(runSdkPrompt(fakeSession([failed, assistant('stop', '已处理')]).session, '执行', new AbortController().signal, () => {}, true)).rejects.toThrow('实际命令失败');
+  await expect(runSdkPrompt(fakeSession([failed, assistant('stop', '说明错误')]).session, '聊天', new AbortController().signal, () => {})).resolves.toMatchObject({ content: '说明错误' });
+  await expect(runSdkPrompt(fakeSession([failed, recovered, assistant('stop', '重试成功')]).session, '执行', new AbortController().signal, () => {}, true)).resolves.toMatchObject({ content: '重试成功' });
+});
+
 it('rejects empty successful responses and length stops instead of reporting success', async () => {
   for (const reason of ['stop', 'length'] as const) {
     const { session, off } = fakeSession([assistant(reason)]);

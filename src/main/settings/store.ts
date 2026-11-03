@@ -18,8 +18,10 @@ import type { TagDef } from '../../shared/todo-types';
 import { validateFileAccessPatch, standardSkillRoot } from '../ai/file-access';
 import { resolveAIWorkspace } from '../ai/workspace';
 import { normaliseModelTokenLimits, resolveModelTokenLimits, validateModelLimitsMap, type ModelTokenLimits } from '../../shared/model-token-limits';
+import { validateShellExecutionMode, type ShellExecutionMode } from '../../shared/shell-execution';
 
 export interface PersistedSettings {
+  shellExecutionMode: ShellExecutionMode;
   compactWindow: import('../../shared/compact-preferences').CompactPreferences;
   provider: AIProvider;
   apiKey: string | null;
@@ -102,6 +104,7 @@ export interface PersistedSettings {
 }
 
 const DEFAULTS: PersistedSettings = {
+  shellExecutionMode: 'sandbox',
   compactWindow: normaliseCompactPreferences(null),
   provider: DEFAULT_PROVIDER,
   apiKey: null,
@@ -180,6 +183,7 @@ export class SettingsStore {
       const raw = JSON.parse(readFileSync(this.path, 'utf8'));
       const merged = { ...DEFAULTS, ...raw };
       merged.autoUpdate = false;
+      merged.shellExecutionMode = raw.shellExecutionMode === 'direct' ? 'direct' : 'sandbox';
       merged.modelLimits = {};
       if (raw.modelLimits && typeof raw.modelLimits === 'object' && !Array.isArray(raw.modelLimits)) {
         merged.modelLimits = Object.fromEntries(Object.entries(raw.modelLimits).map(([key, value]) => [key, normaliseModelTokenLimits(value as Partial<ModelTokenLimits>)]));
@@ -254,6 +258,7 @@ export class SettingsStore {
           : Boolean(v.apiKey);
     return {
       provider: v.provider,
+      shellExecutionMode: v.shellExecutionMode,
       apiKeyRedacted: v.apiKey
         ? `${v.apiKey.slice(0, 4)}${'*'.repeat(Math.max(v.apiKey.length - 8, 0))}${v.apiKey.slice(-4)}`
         : '',
@@ -355,6 +360,7 @@ export class SettingsStore {
   }
 
   patch(patch: Partial<PersistedSettings>): PersistedSettings {
+    if (patch.shellExecutionMode !== undefined) validateShellExecutionMode(patch.shellExecutionMode);
     if (patch.modelLimits !== undefined) patch = { ...patch, modelLimits: validateModelLimitsMap(patch.modelLimits) };
     if (patch.customProviders !== undefined) patch = { ...patch, customProviders: patch.customProviders.map(instance => ({ ...instance, ...resolveModelTokenLimits(instance) })) };
     if (patch.aiEnterAction !== undefined && patch.aiEnterAction !== 'queue' && patch.aiEnterAction !== 'steer') throw new Error('消息发送快捷键无效');

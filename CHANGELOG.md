@@ -4,6 +4,19 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc26] - 2026-11-03
+
+### Added
+
+- Select sandbox or direct PowerShell execution in settings. Direct commands use current-user filesystem/network permissions while application transports remain loopback-only; existing tool approval and read-only protections remain in force.
+- Return immediate persisted manual automation run receipts and display real running, successful or failed outcomes on automation cards.
+
+### Fixed
+
+- Probe Windows support before attaching MXC's optional enumeratePaths filesystem capability. Preserve the original isolation tier, path allowlists and network denial on compatible hosts.
+- Detect built-in Windows PowerShell when PowerShell 7 is absent and preserve Unicode commands/output, exit codes and process-tree timeout/cancellation.
+- Execute saved automation instructions with scoped native Pi execution context. Fail unattended input/approval requests promptly, report unresolved tool failures, and preserve ordinary interactive Auto behavior.
+
 ## [1.0.0-rc25] - 2026-11-03
 
 ### Added

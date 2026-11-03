@@ -55,6 +55,11 @@ test('automation groups follow catalog lifecycle without independent editing or 
         const item = snapshot.data.automations.find(item => item.id === ids[0])!;
         await window.todoList.automation.save({ ...item, prompt: '/help' }, item.id);
         const result = await window.todoList.automation.run(item.id); if (!result.ok) throw new Error(result.message);
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const status = await window.todoList.automation.list();
+          if (status.ok && status.data.runs.some(run => run.id === result.data.id && run.status !== 'running')) break;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
       }
       return ids;
     });

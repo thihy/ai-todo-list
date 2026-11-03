@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { launchApp } from './helpers';
 
-test('Chromium and Node deny outside connections while local services and drawing files work', async () => {
+for (const executionMode of ['sandbox', 'direct'] as const) test(`Chromium and Node deny outside connections while local services and drawing files work (${executionMode})`, async () => {
   test.setTimeout(90000);
   const server = createServer((request, response) => {
     if (request.url === '/redirect') { response.writeHead(302, { location: 'https://example.com/never-follow' }); response.end(); }
@@ -12,6 +12,8 @@ test('Chromium and Node deny outside connections while local services and drawin
   const port = (server.address() as { port: number }).port;
   const h = await launchApp({ compactWindow: { enabled: false } });
   try {
+    const savedMode = await h.win.evaluate(mode => window.todoList.settings.set({ shellExecutionMode: mode }), executionMode);
+    expect(savedMode.ok).toBe(true);
     const results = await h.app.evaluate(async ({ net }, port) => {
       const capture = async (action: () => unknown) => { try { return { ok: true, value: await action() }; } catch (error) { return { ok: false, message: String(error) }; } };
       const tcp = process.getBuiltinModule('node:net') as typeof import('node:net');

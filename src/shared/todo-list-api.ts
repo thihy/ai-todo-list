@@ -2,6 +2,7 @@
 import type { CaptureRect } from './screenshot';
 import type { AIContextSnapshot } from './ai-context';
 import type { ModelTokenLimits } from './model-token-limits';
+import type { ShellExecutionMode } from './shell-execution';
 
 import type {
   IpcChannelName,
@@ -160,6 +161,7 @@ export interface InboxRemoveArgs { id: string }
 export interface InboxRenameArgs { id: string; title: string }
 
 export interface SettingsPatchArgs {
+  shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
   externalFileAccess?: 'deny' | 'ask';

@@ -90,8 +90,20 @@ describe('automation lifecycle', () => {
   it('records failures and allows manual execution while paused', async () => {
     const { scheduler } = make(vi.fn(async () => { throw new Error('权限不足'); }));
     const item = scheduler.save(input({ enabled: false }));
-    await scheduler.run(item.id);
+    expect(await scheduler.run(item.id)).toMatchObject({ status: 'failed', result: '权限不足' });
     expect(scheduler.snapshot().runs[0]).toMatchObject({ status: 'failed', result: '权限不足' });
+  });
+
+  it('returns a real manual receipt immediately and persists later settlement', async () => {
+    let finish!: (result: { conversationId: string; content: string }) => void;
+    const { scheduler } = make(vi.fn(() => new Promise(resolve => { finish = resolve; })));
+    const item = scheduler.save(input({ enabled: false }));
+    const receipt = scheduler.startRun(item.id);
+    expect(receipt).toMatchObject({ status: 'running', automationId: item.id });
+    expect(make().scheduler.snapshot().runs[0].id).toBe(receipt.id);
+    expect(() => scheduler.startRun(item.id)).toThrow('正在执行');
+    finish({ conversationId: 'actual', content: '真实结果' }); await flush();
+    expect(scheduler.snapshot().runs[0]).toMatchObject({ id: receipt.id, status: 'succeeded', conversationId: 'actual', result: '真实结果' });
   });
 
   it('does not run before AI is ready or after stop and skips downtime', async () => {

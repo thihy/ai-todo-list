@@ -933,6 +933,7 @@ function registerSettingsHandlers(
     try {
       store.patch({
         ...(req.aiEnterAction !== undefined ? { aiEnterAction: req.aiEnterAction } : {}),
+        ...(req.shellExecutionMode !== undefined ? { shellExecutionMode: req.shellExecutionMode } : {}),
         ...(req.externalFileAccess !== undefined ? { externalFileAccess: req.externalFileAccess } : {}),
         ...(req.externalReadDirs !== undefined ? { externalReadDirs: req.externalReadDirs } : {}),
         ...(req.skillDirs !== undefined ? { skillDirs: req.skillDirs } : {}),

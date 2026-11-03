@@ -35,9 +35,10 @@ describe('automation AI integration', () => {
   it('routes the saved instruction through the existing AI request implementation with a real conversation', async () => {
     setup(); const item = save();
     await call('run', { id: item.id });
+    await vi.waitFor(() => expect(call('list').data.runs[0].status).toBe('succeeded'));
     expect(create).toHaveBeenCalledWith({ title: '自动化 · 周报', automationId: item.id });
     expect(setPermissionPreset).toHaveBeenCalledWith('database-generated-conversation', 'auto');
-    expect(mocks.ask).toHaveBeenCalledWith({ conversationId: 'database-generated-conversation', prompt: '使用周报 Skill 读取 D:\\Work\\Report.md', intent: 'chat' });
+    expect(mocks.ask).toHaveBeenCalledWith({ conversationId: 'database-generated-conversation', prompt: '使用周报 Skill 读取 D:\\Work\\Report.md', intent: 'chat' }, { automation: true });
     expect(call('list').data.runs[0]).toMatchObject({ status: 'succeeded', result: '周报完成', conversationId: 'database-generated-conversation' });
     expect(mocks.send).toHaveBeenCalledWith('app:data-changed', { scope: 'conversations' });
     expect(mocks.send.mock.calls.filter(call => call[0] === 'app:data-changed' && call[1]?.scope === 'conversations')).toHaveLength(2);
@@ -68,7 +69,7 @@ describe('automation AI integration', () => {
       return { ok: true, data: { content: 'done' } };
     });
     await call('run', { id: item.id });
-    expect(call('list').data.runs[0].status).toBe('succeeded');
+    await vi.waitFor(() => expect(call('list').data.runs[0].status).toBe('succeeded'));
   });
 
   it('does not start AI when permission application fails', async () => {
@@ -88,6 +89,7 @@ describe('automation AI integration', () => {
     expect(mocks.send.mock.calls.filter(call => call[1]?.scope === 'conversations')).toHaveLength(1);
     finish({ ok: true, data: { content: 'AI 实际执行完成' } });
     await running;
+    await vi.waitFor(() => expect(call('list').data.runs[0].status).toBe('succeeded'));
     expect(call('list').data.runs[0]).toMatchObject({ status: 'succeeded', result: 'AI 实际执行完成' });
     expect(mocks.send.mock.calls.filter(call => call[1]?.scope === 'conversations')).toHaveLength(2);
   });
@@ -95,6 +97,7 @@ describe('automation AI integration', () => {
   it('preserves the conversation reference and records an AI failure', async () => {
     setup(); const item = save(); mocks.ask.mockResolvedValue({ ok: false, message: '请设置 API Key' });
     await call('run', { id: item.id });
+    await vi.waitFor(() => expect(call('list').data.runs[0].status).toBe('failed'));
     expect(call('list').data.runs[0]).toMatchObject({ status: 'failed', result: '请设置 API Key', conversationId: 'database-generated-conversation' });
     expect(mocks.send.mock.calls.filter(call => call[0] === 'app:data-changed' && call[1]?.scope === 'conversations')).toHaveLength(2);
   });

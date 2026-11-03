@@ -13,14 +13,19 @@ export async function compactSdkHistory(session: AgentSession, instructions: str
 }
 
 /** Present model failures without changing Pi's native compaction or recovery. */
-export async function runSdkPrompt(session: AgentSession, prompt: string, signal: AbortSignal, onEvent: (event: AIRawEvent) => void) {
+export async function runSdkPrompt(session: AgentSession, prompt: string, signal: AbortSignal, onEvent: (event: AIRawEvent) => void, requireSuccessfulTools = false) {
   let content = '', tokensIn = 0, tokensOut = 0;
   let failure: string | undefined;
   let compactionFailure: string | undefined;
+  const toolFailures = new Map<string, string>();
   const activity = createPiActivityReporter(session, onEvent);
   const off = session.subscribe(event => {
     for (const value of piEvent(event as Parameters<typeof piEvent>[0])) onEvent(value);
     activity(event);
+    if (requireSuccessfulTools && event.type === 'tool_execution_end') {
+      if (event.isError) toolFailures.set(event.toolName, (event.result.content as Array<{ type: string; text?: string }>).filter(block => block.type === 'text').map(block => block.text ?? '').join('\n').slice(0, 2000));
+      else toolFailures.delete(event.toolName);
+    }
     if (event.type === 'compaction_end' && event.errorMessage) {
       compactionFailure = `${COMPACTION_FAILED}${event.errorMessage}`;
     }
@@ -40,6 +45,7 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
     await session.prompt(prompt);
     signal.throwIfAborted();
     if (failure) throw new Error(compactionFailure || failure);
+    if (toolFailures.size) throw new Error(`自动化工具执行失败：${[...toolFailures].map(([name, detail]) => `${name}: ${detail}`).join('\n')}`);
     if (!content.trim()) throw new Error(compactionFailure || '模型未返回回复内容，本次请求已结束。请检查本机模型服务，或新建对话后重试。');
     return { content, tokensIn, tokensOut };
   } finally { off(); }

@@ -121,7 +121,7 @@ export class AutomationScheduler {
     }
   }
 
-  async run(id: string): Promise<void> {
+  private beginRun(id: string): { item: Automation; run: AutomationRun } {
     if (this.stopped || !this.ready()) throw new Error('AI 尚未就绪，请先在设置中配置模型并等待启动完成');
     if (this.active.has(id)) throw new Error('该自动化正在执行');
     const item = this.state.automations.find((row) => row.id === id);
@@ -131,19 +131,39 @@ export class AutomationScheduler {
     this.state.runs.push(run);
     // Keep every active run even if the history limit is reached.
     this.state.runs = this.state.runs.filter((entry, index, all) => entry.status === 'running' || index >= all.length - 200);
+    try { this.persist(); } catch (error) {
+      this.active.delete(id); this.state.runs = this.state.runs.filter(entry => entry.id !== run.id); throw error;
+    }
+    return { item: structuredClone(item), run };
+  }
+
+  /** Manual IPC dispatch must not wait for model completion. */
+  startRun(id: string): AutomationRun {
+    const { item, run } = this.beginRun(id);
+    void this.executeRun(item, run).catch(this.onError);
+    return structuredClone(run);
+  }
+
+  async run(id: string): Promise<AutomationRun> {
+    const { item, run } = this.beginRun(id);
+    return this.executeRun(item, run);
+  }
+
+  private async executeRun(item: Automation, run: AutomationRun): Promise<AutomationRun> {
     try {
-      this.persist();
-      const result = await this.execute(structuredClone(item), (conversationId) => { run.conversationId = conversationId; this.persist(); });
+      const result = await this.execute(item, (conversationId) => { run.conversationId = conversationId; this.persist(); });
       run.conversationId = result.conversationId;
       run.result = result.content.slice(0, 20000);
       run.status = 'succeeded';
     } catch (error) {
       run.status = 'failed';
       run.result = error instanceof Error ? error.message : String(error);
+      this.onError(new Error(`自动化“${item.name}”执行失败：${run.result}`));
     } finally {
       run.finishedAt = this.now();
-      this.active.delete(id);
+      this.active.delete(item.id);
       this.persist();
     }
+    return structuredClone(run);
   }
 }

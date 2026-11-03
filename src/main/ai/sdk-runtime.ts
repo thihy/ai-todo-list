@@ -44,6 +44,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
   await mkdir(workspace, { recursive: true });
   const promptFile = app.isPackaged ? join(process.resourcesPath, 'ai', 'system-prompt.md') : join(app.getAppPath(), 'resources', 'ai', 'system-prompt.md');
   const persona = await readFile(promptFile, 'utf8');
+  const automationInstructions = await readFile(join(promptFile, '..', 'automation-execution.md'), 'utf8');
   const builtinSkillsDir = join(promptFile, '..', 'skills');
   const images = new CanvasImageStore(join(root, 'images'), [join(root, '..', 'dsh_attachments', 'attachments', 'v1')]);
   const storage = new SdkSessionStorage(root, workspace, images);
@@ -52,7 +53,15 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
   if (restored) for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('app:data-changed', { scope: 'conversations' });
   const sessions = new Map<string, Promise<AgentSession>>();
   const contextStatuses = new Map<string, SdkContextStatus>();
-  const active = new Map<string, { invocationId: string; controller: AbortController; done: Promise<void>; prompt: string; extraInput: number; extraOutput: number; denied: Set<string>; policyDenied: Map<string, string> }>();
+  const active = new Map<string, { invocationId: string; controller: AbortController; done: Promise<void>; prompt: string; automation: boolean; automationFailure?: string; extraInput: number; extraOutput: number; denied: Set<string>; policyDenied: Map<string, string> }>();
+  const rejectUnattendedInteraction = (id: string, reason: string) => {
+    const run = active.get(id);
+    if (!run?.automation) return;
+    run.automationFailure = `自动化未执行完成：${reason}。请补充执行指令或调整该自动化的执行权限后重试。`;
+    const error = new Error(run.automationFailure);
+    run.controller.abort(error);
+    throw error;
+  };
   const presets = new Map<string, string>();
   const drawingContexts = new Map<string, ReturnType<typeof createDrawingAgentContext>>();
   let drawingTools: ReturnType<typeof connectDrawingTools> | undefined;
@@ -96,6 +105,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           const deniedByPolicy = active.get(id)?.policyDenied.get(signature);
           if (deniedByPolicy) throw new Error(deniedByPolicy);
           const ask = async (reason: string) => {
+            rejectUnattendedInteraction(id, `${name} 需要额外确认（${reason}），后台运行无法等待确认`);
             const outcome = await handleUserApprovalRequest({ agent, toolName: name, reason, signal });
             if (outcome === 'allowed-once') return true;
             active.get(id)?.denied.add(signature);
@@ -103,6 +113,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           };
           const policy = await handlePreExecute({ name, arguments: args }, async () => ({ kind: 'allow' }), { settings: deps.settings, currentPreset: () => currentPreset(id), workspace });
           if (policy.kind === 'deny') throw new Error(policy.reason);
+          if (policy.kind === 'ask' && active.get(id)?.automation) return ask(policy.reason ?? '当前操作需要额外确认');
           const input = args as Record<string, unknown> | undefined;
           const path = input?.path ?? input?.file_path;
           const full = currentPreset(id) === 'danger-full-access';
@@ -141,7 +152,10 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
             if (name === 'llm') return { resolveModel: async () => ({ inputModalities: createPiModel(deps.getEndpoint()!, '').model.input }), resolveModelInfo: async () => ({ inputModalities: createPiModel(deps.getEndpoint()!, '').model.input }) };
             return undefined;
           },
-          async waterfall(_name: string, request: unknown) { return handleUserApprovalRequest(request as Parameters<typeof handleUserApprovalRequest>[0]); },
+          async waterfall(_name: string, request: unknown) {
+            rejectUnattendedInteraction(id, '当前操作需要额外授权');
+            return handleUserApprovalRequest(request as Parameters<typeof handleUserApprovalRequest>[0]);
+          },
         };
         const tools = createSdkDomainTools(deps, services, { agent }, approve, async (blocks, signal) => piToolContent(blocks as never, images as never, signal));
         const drawingMcp = await ensureDrawingTools();
@@ -154,6 +168,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         const builtins = createSdkTools(workspace, { powershell: process.platform === 'win32' ? createWindowsShellOperations({
           workspace, tempRoot: join(root, 'shell-temp'),
           nativeBinaryDir: app.isPackaged ? join(process.resourcesPath, 'ai', 'mxc', process.arch) : undefined,
+          executionMode: () => deps.settings.get().shellExecutionMode,
           policy: () => ({
             allowWrite: currentPreset(id) !== 'read-only',
             unrestricted: currentPreset(id) === 'danger-full-access',
@@ -186,6 +201,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           return find.execute(callId, args, cancellation, update, context);
         } });
         tools.push({ name: 'ask_user_question', label: '提问', description: 'Ask the user to clarify intent or confirm a drafted task. Never invent task ids.', parameters: Type.Object({ questions: Type.Array(Type.Object({ id: Type.String(), question: Type.String(), header: Type.Optional(Type.String()), options: Type.Optional(Type.Array(Type.Object({ label: Type.String(), description: Type.Optional(Type.String()) }))) })) }), execute: async (_callId, args, signal) => {
+          rejectUnattendedInteraction(id, '执行所需信息不完整，模型请求用户补充信息');
           const result = await handleUserQuestionRequest({ ...args as { questions: Parameters<typeof handleUserQuestionRequest>[0]['questions'] }, agent, signal });
           return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result };
         } });
@@ -197,13 +213,14 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         tools.push(...(options.tools?.(id) ?? []));
         if (options.toolFilter) for (let index = tools.length - 1; index >= 0; index--) if (!options.toolFilter(id, tools[index].name)) tools.splice(index, 1);
         const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona + '\n' + (options.systemPrompt?.(id) ?? ''), tools, sessionManager, skillCatalog: skills,
-          extensions: drawingContext ? [pi => {
-            pi.on('context', async event => {
+          extensions: [pi => {
+            pi.on('before_agent_start', event => ({ systemPrompt: `${event.systemPrompt}\n当前 PowerShell 执行方式：${deps.settings.get().shellExecutionMode === 'direct' ? '直接执行（子进程使用 Windows 用户的文件系统与网络权限）' : '沙箱执行（MXC 隔离并禁止命令联网）'}。${active.get(id)?.automation ? `\n${automationInstructions}` : ''}` }));
+            if (drawingContext) pi.on('context', async event => {
               const content = await drawingContext.read();
               if (content) return { messages: [...event.messages, { role: 'custom' as const, customType: 'todo-live-drawing', content, display: false, timestamp: Date.now() }] };
               return undefined;
             });
-          }] : [],
+          }],
         });
         if (drawingContext) drawingContexts.set(id, drawingContext);
         contextStatuses.set(id, new SdkContextStatus(created.session, context => {
@@ -231,7 +248,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
       const drawingTarget = deps.conversations.get(id)?.automationId ? undefined : deps.drawingCanvasHost?.activeTarget();
       while (active.has(id)) await active.get(id)!.done;
       const controller = new AbortController(); let release!: () => void;
-      active.set(id, { invocationId, controller, done: new Promise<void>(resolve => { release = resolve; }), prompt: options.prompt, extraInput: 0, extraOutput: 0, denied: new Set(), policyDenied: new Map() });
+      active.set(id, { invocationId, controller, done: new Promise<void>(resolve => { release = resolve; }), prompt: options.prompt, automation: options.automation === true, extraInput: 0, extraOutput: 0, denied: new Set(), policyDenied: new Map() });
       const abort = () => controller.abort(signal?.reason);
       signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
       let session: AgentSession | undefined;
@@ -274,13 +291,14 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         }
         const { content, tokensIn, tokensOut } = await runSdkPrompt(session,
           options.intent === 'create-task' ? encodeTaskCreationEnvelope(options.prompt) : options.prompt,
-          controller.signal, onEvent);
+          controller.signal, onEvent, options.automation === true);
         const conversation = deps.conversations.get(id);
         if (conversation && /^新对话(?:\s|$)/.test(conversation.title)) {
           const title = options.prompt.trim().split('\n')[0]?.slice(0, 36);
           if (title) deps.conversations.rename(id, title);
         }
         const extra = active.get(id)!;
+        if (extra.automationFailure) throw new Error(extra.automationFailure);
         return { content, tokensIn: tokensIn + extra.extraInput, tokensOut: tokensOut + extra.extraOutput };
       } finally { drawingContexts.get(id)?.bind(undefined); signal?.removeEventListener('abort', abort); controller.signal.removeEventListener('abort', abortSession); drainPendingForConversation(id); active.delete(id); release(); }
     },

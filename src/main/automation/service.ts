@@ -26,7 +26,7 @@ export function registerAutomations(rootDir: string, conversations: Conversation
       // Lazy import keeps AI boot out of the core startup path.
       const { askAi } = await import('../ipc/ai-handlers');
       try {
-        const result = await askAi({ conversationId: conversation.id, prompt: item.prompt, intent: 'chat' });
+        const result = await askAi({ conversationId: conversation.id, prompt: item.prompt, intent: 'chat' }, { automation: true });
         if (!result.ok) throw new Error(result.message);
         return { conversationId: conversation.id, content: result.data.content ?? '' };
       } finally {
@@ -57,10 +57,9 @@ export function registerAutomations(rootDir: string, conversations: Conversation
     scheduler.remove(req?.id);
     return okResult(undefined);
   });
-  register('automation.run', async (_event, req) => {
+  register('automation.run', (_event, req) => {
     if (!scheduler) return failResult('automation_unavailable', loadError);
-    await scheduler.run(req?.id);
-    return okResult(undefined);
+    return okResult(scheduler.startRun(req?.id));
   });
   return () => { scheduler?.stop(); if (currentScheduler === scheduler) currentScheduler = undefined; };
 }

@@ -22,6 +22,7 @@ import {
 } from '../../shared/ai-types';
 import { TagManagementPane } from './TagManagementPane';
 import { DEFAULT_MODEL_TOKEN_LIMITS, normaliseModelTokenLimits, resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
+import type { ShellExecutionMode } from '../../shared/shell-execution';
 
 type Category = 'general' | 'model' | 'data' | 'tags' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'health' | 'about';
 
@@ -781,6 +782,7 @@ const ModelLimitsEditor: React.FC<{ value: ModelTokenLimits; onSave: (limits: Mo
 };
 
 const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
+  const [executionMode, setExecutionMode] = useState<ShellExecutionMode>(data.shellExecutionMode ?? 'sandbox');
   const [mode, setMode] = useState(data.externalFileAccess ?? 'ask');
   const [reads, setReads] = useState((data.externalReadDirs ?? []).join('\n'));
   const [skills, setSkills] = useState((data.skillDirs ?? []).join('\n'));
@@ -791,14 +793,21 @@ const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
     setNotice('');
     try {
       const lines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-      await patch({ externalFileAccess: mode, externalReadDirs: lines(reads), skillDirs: lines(skills) });
-      setNotice('已保存。文件读取规则立即生效；额外技能目录在重启应用后生效。');
+      await patch({ shellExecutionMode: executionMode, externalFileAccess: mode, externalReadDirs: lines(reads), skillDirs: lines(skills) });
+      setNotice('已保存。PowerShell 执行方式在下一条命令生效，文件读取规则立即生效；额外技能目录在重启应用后生效。');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '保存失败，草稿已保留');
     } finally { setBusy(false); }
   };
   return <div className="settings-pane">
-    <Field label="工作区外的文件读取" hint="适用于受限模式和 Auto。完全访问模式允许外部文件；写入仍由当前会话的沙箱规则控制。">
+    <Field label="PowerShell 执行方式" hint={executionMode === 'direct'
+      ? '直接执行使用当前 Windows 用户的文件系统与网络权限，不经过 MXC 沙箱。仍受工具权限审核；只读会话禁止直接执行命令。应用自身的 AI、MCP 与资源加载仍仅允许本机回环通信。'
+      : '在 MXC 沙箱内执行，隔离工作区外的文件并禁止命令联网。需要宿主 Windows 支持 ProcessContainer；不支持时会明确报错，不会自动切换为直接执行。'}>
+      <select className="input" aria-label="PowerShell 执行方式" value={executionMode} disabled={busy} onChange={event => setExecutionMode(event.target.value as ShellExecutionMode)}>
+        <option value="sandbox">沙箱执行</option><option value="direct">直接执行</option>
+      </select>
+    </Field>
+    <Field label="工作区外的文件读取" hint="适用于原生文件工具的受限模式和 Auto。完全访问模式允许外部文件。沙箱命令由 MXC 隔离；直接执行命令具有当前 Windows 用户的文件访问权限。">
       <select className="input" aria-label="工作区外的文件读取" value={mode} disabled={busy} onChange={(event) => setMode(event.target.value as 'deny' | 'ask')}>
         <option value="deny">仅工作区、技能目录与只读白名单</option>
         <option value="ask">其他路径逐次确认</option>

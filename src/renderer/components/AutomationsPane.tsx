@@ -84,6 +84,7 @@ export const AutomationsPane: React.FC<{ onCompose?: (prompt: string) => void }>
           <button className="automation-link" type="button" onClick={() => edit()}>手动创建</button>
         </div>}
         {snapshot.automations.map((item) => {
+          const latestRun = [...snapshot.runs].reverse().find(run => run.automationId === item.id);
           const running = snapshot.runs.some((run) => run.automationId === item.id && run.status === 'running');
           return <article className="automation-row" key={item.id}>
             <div className="automation-row__top"><strong title={item.name}>{item.name}</strong><span className={'automation-badge' + (item.enabled ? ' is-enabled' : '')}>{running ? '执行中' : item.enabled ? '已启用' : '已禁用'}</span>
@@ -91,6 +92,9 @@ export const AutomationsPane: React.FC<{ onCompose?: (prompt: string) => void }>
                 onClick={() => void action(() => window.todoList.automation.save({ ...item, enabled: !item.enabled }, item.id))}><span /></button>
             </div>
             <p className="automation-row__description" title={item.prompt}>{item.prompt}</p>
+            {latestRun && <p className={'automation-last-run' + (latestRun.status === 'failed' ? ' is-failed' : '')} role="status">
+              最近执行：{statusLabel[latestRun.status]}{latestRun.status === 'running' ? '，正在执行指令' : latestRun.result ? ` · ${latestRun.result.slice(0, 160)}` : ''}
+            </p>}
             <span className="muted">执行权限：{({ auto: 'Auto', 'read-only': '只读', 'workspace-write': '工作区可写', 'danger-full-access': '完全访问' })[item.permissionPreset ?? 'auto']}</span>
             <div className="automation-row__schedule"><Glyph kind="clock" /><span>{automationScheduleLabel(item.schedule)}{item.schedule.kind !== 'interval' ? ' · ' + zoneLabel(item.timezone) : ''}</span></div>
             <div className="automation-row__bottom"><span>{item.enabled ? '下次执行：' + (item.nextRunAt ? dateLabel(item.nextRunAt, item.timezone) : '待安排') : '启用后恢复执行'}</span>

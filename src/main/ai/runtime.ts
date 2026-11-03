@@ -81,6 +81,8 @@ export interface AIRuntime {
   commandCatalog(): Promise<import('../../shared/assistant-capabilities').AssistantCommand[]>;
   steer(conversationId: string, invocationId: string, prompt: string): Promise<boolean>;
   runTurn(opts: {
+    /** Main-process scheduler only; never supplied by renderer request fields. */
+    automation?: boolean;
     retryGroupId?: string;
     prompt: string;
     conversationId: string;

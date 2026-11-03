@@ -64,4 +64,6 @@
 .automation-history-row p { overflow-wrap: anywhere; margin: 12px 0 0; }
 .automation-run-result { white-space: pre-wrap; font-size: 12px; line-height: 1.7; }
 .automation-manager button:focus-visible { outline: 2px solid #087f66; outline-offset: 3px; }
+.automation-last-run { color: var(--text-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.automation-last-run.is-failed { color: var(--accent-danger); }
 @media (prefers-reduced-motion: reduce) { .automation-switch, .automation-switch > span { transition: none; } }
