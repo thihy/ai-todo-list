@@ -2,7 +2,7 @@ import { app, BrowserWindow } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Type } from '@earendil-works/pi-ai';
-import { generateSummaryWithUsage, loadSkillsFromDir, type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { loadSkillsFromDir, type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { AIRuntime, AIRuntimeDeps, HistoryTurn } from '../ai/runtime';
 import { foldHistory, handlePreExecute } from './runtime';
 import { createSdkSession } from './sdk-session';
@@ -10,8 +10,8 @@ import { createSdkTools } from './sdk-tools';
 import { createSdkDomainTools } from './sdk-domain-tools';
 import { createPiModel } from './pi-model';
 import { piHistoryEvents } from './pi-events';
-import { runSdkPrompt } from './sdk-prompt';
-import { AsyncContextCompactor } from './async-context';
+import { compactSdkHistory, runSdkPrompt } from './sdk-prompt';
+import { SdkContextStatus } from './sdk-context-status';
 import { piToolContent } from './pi-content';
 import { encodeTaskCreationEnvelope } from '../../shared/task-creation';
 import { tierFor, INTERNAL_DRAWING_TOOLS } from '../../shared/permission-tiers';
@@ -51,7 +51,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     .catch(error => { logger.warn(`Historical conversation discovery failed: ${(error as Error).message}`); return 0; });
   if (restored) for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('app:data-changed', { scope: 'conversations' });
   const sessions = new Map<string, Promise<AgentSession>>();
-  const compactors = new Map<string, AsyncContextCompactor>();
+  const contextStatuses = new Map<string, SdkContextStatus>();
   const active = new Map<string, { invocationId: string; controller: AbortController; done: Promise<void>; prompt: string; extraInput: number; extraOutput: number; denied: Set<string>; policyDenied: Map<string, string> }>();
   const presets = new Map<string, string>();
   const drawingContexts = new Map<string, ReturnType<typeof createDrawingAgentContext>>();
@@ -206,14 +206,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           }] : [],
         });
         if (drawingContext) drawingContexts.set(id, drawingContext);
-        compactors.set(id, new AsyncContextCompactor(created.session, async (messages, signal) => {
-          const current = deps.getEndpoint(); if (!current) throw new Error('模型未配置');
-          const configured = createPiModel(current, deps.settings.get().userAgent);
-          const result = await generateSummaryWithUsage(messages, configured.model, 8192, current.apiKey, undefined, signal,
-            'Keep the summary under 800 words. Preserve exact task/drawing IDs, paths, constraints, verified tool outcomes and pending work. Do not repeat scene JSON, image data or lengthy tool output. Do not continue the task.',
-            undefined, 'off', (model, context, options) => configured.streamFn(model, context, { ...options, maxRetries: 0, timeoutMs: 90000 }));
-          return result.text;
-        }, context => {
+        contextStatuses.set(id, new SdkContextStatus(created.session, context => {
           for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('ai:context', { conversationId: id, context });
         }));
         return created.session;
@@ -230,7 +223,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
       if (!exists) await session.sendCustomMessage({ customType: 'pet-agent-report', content: text, display: false, details: { noticeId } }, { triggerTurn: false });
     },
     isConversationRunning: id => active.has(id), backgroundJobs: id => jobs.list(id),
-    async contextUsage(id) { if (!deps.conversations.get(id)) return undefined; await ensureSession(id); return compactors.get(id)?.snapshot(); },
+    async contextUsage(id) { if (!deps.conversations.get(id)) return undefined; await ensureSession(id); return contextStatuses.get(id)?.snapshot(); },
     skillCatalog: async () => skills().map(skill => ({ name: skill.name, description: skill.description, path: skill.filePath, source: 'application', userInvocable: true })),
     commandCatalog: async () => [{ name: 'help', description: '查看命令' }, { name: 'skills', description: '查看技能' }, { name: 'compact', description: '压缩模型上下文' }, { name: 'automations', description: '查看自动化' }],
     async runTurn(options) {
@@ -257,7 +250,10 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           if (command === '/compact') {
             const hasModelHistory = session.agent.state.messages.some(message => message.role === 'assistant' && message.model !== 'app-command');
             if (!hasModelHistory) content = 'No compactable history';
-            else { compactors.get(id)?.request(); content = '已启动后台压缩对话历史，当前操作不受影响。'; }
+            else {
+              await compactSdkHistory(session, options.prompt.trim().slice(command.length).trim() || undefined, onEvent);
+              content = 'Pi 已完成上下文压缩，摘要已生效，原始历史记录保留。';
+            }
           }
           else if (command === '/skills') content = skills().map(skill => `${skill.name} — ${skill.description}`).join('\n') || '暂无可用技能。';
           else if (command === '/automations') content = JSON.stringify((await import('../automation/service')).getAutomationScheduler().snapshot());
@@ -275,7 +271,6 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           await session.reload();
           controller.signal.throwIfAborted();
         }
-        compactors.get(id)?.beforeUserTurn();
         const { content, tokensIn, tokensOut } = await runSdkPrompt(session,
           options.intent === 'create-task' ? encodeTaskCreationEnvelope(options.prompt) : options.prompt,
           controller.signal, onEvent);
@@ -291,9 +286,9 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     async cancel(id, invocationId) {
       const running = active.get(id);
       const stopAgent = !invocationId || running?.invocationId === invocationId;
-      if (stopAgent) { running?.controller.abort(); compactors.get(id)?.cancel(); drainPendingForConversation(id); }
+      if (stopAgent) { running?.controller.abort(); drainPendingForConversation(id); }
       const stopJobs = jobs.stopConversation(id, invocationId);
-      const current = sessions.get(id); if (stopAgent && current) await (await current).abort();
+      const current = sessions.get(id); if (stopAgent && current) { const session = await current; session.abortCompaction(); await session.abort(); }
       await Promise.all([stopJobs, stopAgent ? running?.done : undefined]);
     },
     async steer(id, invocationId, text) { const run = active.get(id); if (run?.invocationId !== invocationId) return false; await (await ensureSession(id)).steer(text); run.prompt += `\nLatest user steering: ${text}`; return true; },
@@ -302,7 +297,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
       const current = sessions.get(id); const entries = current ? (await current).sessionManager.getEntries() : (await storage.get(id)).getEntries();
       return foldHistory(importedEvents(entries, piHistoryEvents));
     },
-    async disposeConversation(id) { await runtime.cancel(id); compactors.get(id)?.dispose(); compactors.delete(id); const current = sessions.get(id); if (current) (await current).dispose(); sessions.delete(id); drawingContexts.get(id)?.dispose(); drawingContexts.delete(id); await storage.forget(id); await jobs.removeConversation(id); presets.delete(id); },
+    async disposeConversation(id) { await runtime.cancel(id); contextStatuses.get(id)?.dispose(); contextStatuses.delete(id); const current = sessions.get(id); if (current) (await current).dispose(); sessions.delete(id); drawingContexts.get(id)?.dispose(); drawingContexts.delete(id); await storage.forget(id); await jobs.removeConversation(id); presets.delete(id); },
     async removeSession(id) { await runtime.disposeConversation(id); await storage.remove(id); return { removed: true }; },
     permissionPresetCatalog: () => ({ defaultPreset: 'auto', options: [{ value: 'auto', name: 'Auto' }, { value: 'read-only', name: '只读' }, { value: 'workspace-write', name: '工作区读写' }, { value: 'danger-full-access', name: '完全访问' }] }),
     currentPermissionPreset: id => currentPreset(id),

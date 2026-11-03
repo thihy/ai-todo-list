@@ -35,8 +35,9 @@ export async function createSdkSession(options: SdkSessionOptions) {
     models: [configured.model], streamSimple: configured.streamFn,
   });
   const settingsManager = SettingsManager.inMemory({
-    // Detached 80% prefix summaries are owned by the application.
-    compaction: { enabled: false, reserveTokens: 8192, keepRecentTokens: 12000 },
+    // Pi owns between-tool-turn, post-run and pre-prompt compaction. Reserve
+    // 20% of the window to retain the application's 80% trigger policy.
+    compaction: { enabled: true, reserveTokens: Math.ceil(configured.model.contextWindow * 0.2) },
   });
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd, agentDir: options.agentDir, settingsManager,

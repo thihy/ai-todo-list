@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { launchApp } from './helpers';
+import type { DrawingScene } from '../../src/shared/todo-types';
 
 test('manual tabs, legacy links and drawing-host activation share the task workspace', async () => {
   test.setTimeout(90000);
@@ -38,6 +39,24 @@ test('manual tabs, legacy links and drawing-host activation share the task works
     await expect(h.win.locator('.docs-workspace__excalidraw .excalidraw')).toBeVisible();
     await firstTab.click();
     await expect(firstTab).toHaveAttribute('aria-selected', 'true');
+    // A newly created sibling was not in the mounted DocumentsView list yet.
+    // Host navigation must refresh that list before any fallback can replace it.
+    const late = await h.win.evaluate(async ids => {
+      const source = await window.todoList.drawing.read(ids.first);
+      if (!source.ok) throw Error('Failed to read source');
+      const created = await window.todoList.drawing.save(ids.todoId, source.data as DrawingScene, undefined, '刚创建的画布');
+      if (!created.ok) throw Error('Failed to create sibling');
+      const exported = await window.todoList.drawing.export(created.data.id);
+      return { id: created.data.id, ok: exported.ok };
+    }, ids);
+    expect(late.ok).toBe(true);
+    await expect(h.win.getByRole('tab', { name: /刚创建的画布/ })).toHaveAttribute('aria-selected', 'true');
+    await h.win.evaluate(async id => { for (let index = 0; index < 8; index++) await window.todoList.document.create({ todoId: id, title: `较长的文档标签_${index}` }); }, ids.todoId);
+    await expect(h.win.getByRole('tab')).toHaveCount(12);
+    const workspaceBounds = await h.win.locator('.docs-workspace').boundingBox();
+    const fullscreenBounds = await h.win.getByRole('button', { name: '全屏编辑', exact: true }).boundingBox();
+    expect(fullscreenBounds!.x + fullscreenBounds!.width).toBeLessThanOrEqual(workspaceBounds!.x + workspaceBounds!.width);
+    await firstTab.click();
     await expect.poll(() => h.win.evaluate(() => location.hash)).toBe(`#/todo/${ids.todoId}`);
     const fullscreen = h.win.getByRole('button', { name: '全屏编辑', exact: true });
     await fullscreen.click();

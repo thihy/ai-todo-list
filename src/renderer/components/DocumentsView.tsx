@@ -186,11 +186,22 @@ export const DocumentsView: React.FC<{
   // race it and write a default back into its state.
   useEffect(() => {
     if (tabs.length === 0) return;
-    if (!effectiveSelected || !tabs.some((t) => tabId(t) === effectiveSelected)) {
-      const first = tabs[0]!;
-      setSelected(tabId(first));
-    }
-  }, [tabs, effectiveSelected, setSelected]);
+    if (!effectiveSelected) { setSelected(tabId(tabs[0]!)); return; }
+    if (tabs.some(t => tabId(t) === effectiveSelected)) return;
+    // An AI/tool can create and navigate to a file before this mounted task's
+    // directory list refreshes. Do not overwrite that intent with the old first
+    // tab. Confirm absence from a fresh scan before choosing a fallback.
+    let current = true;
+    void (async () => {
+      const result = await window.todoList.document.refresh(todoId);
+      if (!current || !result.ok) return;
+      const files = result.data.files;
+      const idFor = (file: typeof files[number]) => file.kind === 'drawing' ? `g:${drawingFileId(todoId, file.fileName)}` : `d:${file.fileName}`;
+      if (!files.some(file => idFor(file) === effectiveSelected) && files[0]) setSelected(idFor(files[0]));
+      await refresh();
+    })().catch(() => { /* keep the requested tab; refresh UI reports scan errors */ });
+    return () => { current = false; };
+  }, [tabs, effectiveSelected, setSelected, todoId, refresh]);
 
   const refreshAll = useCallback(() => {
     void refresh();

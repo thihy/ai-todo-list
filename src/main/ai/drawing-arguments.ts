@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { drawingApplyFields } from '../../shared/drawing-engine-schema';
+import { drawingApplyFields, DRAWING_OPERATION_EXAMPLES } from '../../shared/drawing-engine-schema';
 
 const numericFields = new Set(['x', 'y', 'width', 'height', 'fontSize', 'strokeWidth', 'opacity', 'roughness']);
 const applySchema = z.object(drawingApplyFields).strict();
@@ -9,7 +9,14 @@ export function parseDrawingApplyArguments(input: unknown) {
   const converted: string[] = [];
   if (!result.success) {
     const issues = result.error.issues.map(issue => `${issue.path.join('.') || 'request'}: ${issue.message}${numericFields.has(String(issue.path.at(-1))) ? '；数值示例：262.92，不接受表达式、单位或非有限值' : ''}`);
-    throw new Error(`绘图参数错误，本批次未执行：\n${issues.join('\n')}`);
+    const operations = (input as { operations?: unknown[] } | null)?.operations;
+    const kinds = new Set(result.error.issues.flatMap(issue => {
+      if (issue.path[0] !== 'operations' || typeof issue.path[1] !== 'number') return [];
+      const kind = (operations?.[issue.path[1]] as { kind?: string } | undefined)?.kind;
+      return kind && Object.hasOwn(DRAWING_OPERATION_EXAMPLES, kind) ? [kind as keyof typeof DRAWING_OPERATION_EXAMPLES] : [];
+    }));
+    const examples = [...kinds].map(kind => `${kind} 格式：${JSON.stringify(DRAWING_OPERATION_EXAMPLES[kind])}`);
+    throw new Error(`绘图参数错误，本批次未执行：\n${issues.join('\n')}\n${examples.join('\n')}\n仅修正上述字段后重试；完整字段见 drawing-mcp/references/operations.md。不要添加其他 kind 的字段，也不要重建画布。`);
   }
   const raw = input as { operations: Array<{ kind: string; element?: Record<string, unknown>; changes?: Record<string, unknown> }> };
   raw.operations.forEach((operation, index) => {

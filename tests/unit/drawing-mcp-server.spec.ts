@@ -8,9 +8,52 @@ import type { DrawingCanvasHost } from '../../src/main/drawing/canvas-host';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 import { readFileSync } from 'node:fs';
 import { DRAWING_OPERATION_EXAMPLES, DRAWING_APPLY_DESCRIPTION } from '../../src/shared/drawing-engine-schema';
+import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSdkSession } from '../../src/main/ai/sdk-session';
+import type { AgentSession } from '@earendil-works/pi-coding-agent';
 
 let service: DrawingMcpService | undefined; let client: Client | undefined; let bridge: Awaited<ReturnType<typeof connectDrawingTools>> | undefined;
 afterEach(async () => { await bridge?.dispose(); await client?.close(); await service?.close(); bridge = undefined; client = undefined; service = undefined; });
+
+it('prepares arguments in a real Pi loop before generic validation and accepts one corrected retry', async () => {
+  const host = await setup();
+  bridge = await connectDrawingTools({ host: host as unknown as DrawingCanvasHost, drawings: { get: (id: string) => ({ id, todoId: 'todo' }) } as unknown as DrawingStore });
+  const tool = bridge.tools(vi.fn(), () => false).find(value => value.name === 'mcp__drawing__apply_operations')!;
+  const invalid = { drawingId: 'drawing', baseRevision: 'live', opId: 'precise', operations: [{ kind: 'add', element: { id: 'label', type: 'text', x: 120, y: '260+3', text: '说明' } }] };
+  let requests = 0, returnedError = '';
+  const server = createServer(async (request, response) => {
+    let body = ''; for await (const chunk of request) body += chunk;
+    const payload = JSON.parse(body);
+    const n = ++requests;
+    if (n === 2) returnedError = payload.messages.at(-1).content;
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const args = n === 1 ? invalid : { ...invalid, operations: [{ kind: 'add', element: { ...invalid.operations[0].element, y: '263' } }] };
+    const delta = n < 3 ? { role: 'assistant', tool_calls: [{ index: 0, id: `args-${n}`, type: 'function', function: { name: tool.name, arguments: JSON.stringify(args) } }] } : { role: 'assistant', content: 'DRAWING_OK' };
+    response.write(`data: ${JSON.stringify({ id: 'args', model: 'test', choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
+    response.write(`data: ${JSON.stringify({ id: 'args', model: 'test', choices: [{ index: 0, delta: {}, finish_reason: n < 3 ? 'tool_calls' : 'stop' }] })}\n\n`);
+    response.end('data: [DONE]\n\n');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const root = await mkdtemp(join(tmpdir(), 'drawing-prepare-'));
+  let session: AgentSession | undefined;
+  try {
+    ({ session } = await createSdkSession({ cwd: root, agentDir: join(root, 'agent'), endpoint: { protocol: 'openai', baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, apiKey: 'fixture', model: 'test' }, userAgent: 'TodoList', systemPrompt: 'Drawing test', tools: [tool] }));
+    await session.prompt('补充说明');
+    expect(returnedError).toContain('operations.0.element.y');
+    expect(returnedError).toContain('add 格式');
+    expect(returnedError).not.toContain('from, to');
+    expect(returnedError).not.toContain('Validation failed');
+    expect(host.runEngineCommand).toHaveBeenCalledOnce();
+    expect(host.runEngineCommand).toHaveBeenCalledWith('todo', expect.objectContaining({ operations: [expect.objectContaining({ element: expect.objectContaining({ y: 263 }) })] }));
+    const calls = session.messages.flatMap(message => message.role === 'assistant' ? message.content.filter(block => block.type === 'toolCall') : []);
+    expect(calls[0].arguments).toEqual(invalid);
+    expect(calls[1].arguments).toMatchObject({ operations: [{ element: { y: '263' } }] });
+    expect(session.getLastAssistantText()).toBe('DRAWING_OK');
+  } finally { session?.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(root, { recursive: true, force: true }); }
+});
 async function setup() {
   const host = {
     activeDrawingId: () => 'drawing', isLive: () => true,

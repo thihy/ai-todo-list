@@ -3,6 +3,44 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 
+/** Upstream UI rectangles use viewport coordinates. Embedded editors need
+ * offsets relative to their own container, for keyboard and MCP zoom alike. */
+function localEditorUiOffsets(code: string): string {
+  const source = ts.createSourceFile('excalidraw.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const edits: Array<{ start: number; end: number; text: string }> = [];
+  let anchors = 0, rectangles = 0;
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && node.arguments[0]?.kind === ts.SyntaxKind.ThisKeyword
+      && node.arguments[1] && ts.isStringLiteral(node.arguments[1]) && node.arguments[1].text === 'getEditorUIOffsets') {
+      const fn = node.arguments[2];
+      if (!fn || !ts.isArrowFunction(fn) || !ts.isBlock(fn.body)) throw Error('Excalidraw UI offset layout changed');
+      anchors++;
+      edits.push({ start: fn.body.getStart(source) + 1, end: fn.body.getStart(source) + 1, text: `
+        const __todoEditorRect = this.excalidrawContainerRef?.current?.getBoundingClientRect();
+        const __todoLocalRect = rect => rect && ({
+          left: rect.left - (__todoEditorRect?.left ?? 0), right: rect.right - (__todoEditorRect?.left ?? 0),
+          top: rect.top - (__todoEditorRect?.top ?? 0), bottom: rect.bottom - (__todoEditorRect?.top ?? 0)
+        });
+      ` });
+      const inspect = (child: ts.Node) => {
+        if (ts.isCallExpression(child) && ts.isPropertyAccessExpression(child.expression) && child.expression.name.text === 'getBoundingClientRect') {
+          rectangles++;
+          edits.push({ start: child.getStart(source), end: child.end, text: `__todoLocalRect(${child.getText(source)})` });
+          return;
+        }
+        ts.forEachChild(child, inspect);
+      };
+      inspect(fn.body);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  if (anchors !== 1 || rectangles !== 3) throw Error('Excalidraw UI offset anchors changed; review embedded viewport integration');
+  for (const edit of edits.sort((a, b) => b.start - a.start)) code = code.slice(0, edit.start) + edit.text + code.slice(edit.end);
+  return code;
+}
+
 /** Await native asynchronous side effects before the engine acknowledges completion. */
 function awaitNativeClipboardActions(code: string): string {
   const source = ts.createSourceFile('excalidraw.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -82,7 +120,7 @@ export function exposeNativeActions(code: string): string {
   const marker = /registerAction:\s*(?:\([^)]*\)|[\w$]+)\s*=>\s*\{\s*this\.actionManager\.registerAction\(/g;
   const matches = [...code.matchAll(marker)];
   if (matches.length !== 1) throw Error('Excalidraw native action API anchor changed; review engine integration before upgrading.');
-  code = awaitNativeClipboardActions(code);
+  code = localEditorUiOffsets(awaitNativeClipboardActions(code));
   const anchor = [...code.matchAll(marker)][0]!.index!;
   const fields = `
     getNativeActions: () => Object.values(this.actionManager.actions).map(action => ({

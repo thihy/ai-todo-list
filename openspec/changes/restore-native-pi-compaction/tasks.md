@@ -1,0 +1,7 @@
+- [x] Remove custom compaction and enable native Pi automatic/manual compaction.
+- [x] Observe native context/lifecycle events and update status wording.
+- [x] Prepare drawing arguments before Pi validation and improve relevant guidance.
+- [x] Verify native per-tool-turn compaction, recovery, persistence and invalid drawing retry with real SDK fixtures.
+- [x] Fix mounted task navigation to a newly created drawing before its tab list refreshes; verify through the real canvas export handshake.
+- [x] Correct embedded native viewport offsets and verify actual fit bounds, including selected elements, in development and packaged Electron.
+- [x] Run typecheck, relevant unit/Electron checks, build and OpenSpec validation.

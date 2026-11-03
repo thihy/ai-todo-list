@@ -4,6 +4,17 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc24] - 2026-11-03
+
+### Fixed
+
+- Restore Pi native automatic compaction inside tool loops, after tool results and before the next assistant response. Remove application-owned detached summaries and user-boundary context replacement; delegate manual compaction, cut points, persistence and recovery to Pi.
+- Report native compaction lifecycle and context usage without modifying Pi summary prompts, stream functions or retry control. Keep successful replies successful if subsequent threshold compaction fails.
+- Prepare drawing arguments through Pi's native prepareArguments hook before generic union validation, using the same strict MCP schema and focused kind/path guidance.
+- Preserve navigation to a newly created drawing while the mounted task's file list refreshes. Keep document toolbar controls inside the workspace when many tabs are open.
+- Correct Excalidraw UI offsets from screen coordinates to embedded-editor coordinates so native fit-to-view does not collapse to 10% zoom or pan the diagram off screen.
+- Guide drawing skills to submit topology to automatic layout before refinements, avoiding long manual arrow-coordinate calculations.
+
 ## [1.0.0-rc23] - 2026-11-03
 
 ### Added

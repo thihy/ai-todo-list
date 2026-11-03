@@ -156,3 +156,39 @@ test('every registered Excalidraw native action is exposed and attempted with re
     await handle.app.close();
   }
 });
+
+test('embedded native zoom fits bounds using editor-local toolbar and property-panel offsets', async () => {
+  const handle = await launchApp({ compactWindow: { enabled: false } });
+  try {
+    await installAckRecorder(handle);
+    const fixture = JSON.parse(readFileSync(resolve('tests/fixtures/native-actions.excalidraw'), 'utf8'));
+    const drawingId = await handle.win.evaluate(async fixture => {
+      const task = await window.todoList.todo.create({ title: '嵌入画布缩放回归' }); if (!task.ok) throw Error(task.message);
+      const drawing = await window.todoList.drawing.save(task.data.id, fixture); if (!drawing.ok) throw Error(drawing.message);
+      location.hash = `/todo/${task.data.id}?drawing=${encodeURIComponent(drawing.data.id)}`;
+      return drawing.data.id;
+    }, fixture);
+    await expect(handle.win.locator('.excalidraw canvas').first()).toBeVisible();
+    const guide = handle.win.getByRole('dialog', { name: '今日待办', exact: true });
+    if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
+    const context = () => bridge(handle, 'app:drawing-context', { drawingId, opId: randomUUID() });
+    for (const selected of [[], ['a']]) {
+      const initial = await context();
+      const result = await bridge(handle, 'app:drawing-engine', { drawingId, opId: randomUUID(), kind: 'native-action', baseRevision: initial.context.revision, action: 'zoomToFit', elementIds: selected });
+      expect(result.ok).toBe(true);
+      const actual = await context();
+      const viewport = actual.context.viewport;
+      expect(viewport.zoom).toBeGreaterThan(0.1);
+      for (const element of actual.context.elements) {
+        if (element.isDeleted) continue;
+        const x = (element.x + viewport.scrollX) * viewport.zoom;
+        const y = (element.y + viewport.scrollY) * viewport.zoom;
+        expect(x).toBeGreaterThanOrEqual(-1);
+        expect(y).toBeGreaterThanOrEqual(-1);
+        expect(x + element.width * viewport.zoom).toBeLessThanOrEqual(viewport.width + 1);
+        expect(y + element.height * viewport.zoom).toBeLessThanOrEqual(viewport.height + 1);
+      }
+    }
+    await handle.win.screenshot({ path: test.info().outputPath('embedded-native-zoom.png') });
+  } finally { await handle.app.close(); }
+});

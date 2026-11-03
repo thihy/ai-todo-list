@@ -6425,7 +6425,7 @@ a:hover {
 
 .docs-workspace {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   gap: 0;
   /* Definite height so the `1fr` editor row resolves to a real pixel value,
@@ -6456,6 +6456,7 @@ a:hover {
 
 .docs-workspace__tabbar {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-xs);
   padding: 4px var(--space-sm);

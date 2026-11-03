@@ -38,24 +38,36 @@ it('accepts a successful native recovery and preserves partial output on failure
   await expect(runSdkPrompt(partial.session, '继续', new AbortController().signal, () => {})).rejects.toThrow('回复未完成');
 });
 
-it('bounds consecutive compactions before any assistant response', async () => {
+it('leaves compaction scheduling and the stream function to Pi', async () => {
   const events: AgentSessionEvent[] = [
     { type: 'compaction_start', reason: 'threshold' },
+    { type: 'compaction_end', reason: 'threshold', result: undefined, aborted: false, willRetry: false },
+    assistant('stop', 'Pi 完成回复'),
     { type: 'compaction_end', reason: 'threshold', result: undefined, aborted: false, willRetry: false },
     { type: 'compaction_start', reason: 'threshold' },
   ];
   const { session } = fakeSession(events);
   const stream = session.agent.streamFunction;
-  await expect(runSdkPrompt(session, '继续', new AbortController().signal, () => {})).rejects.toThrow('未继续反复压缩');
+  await expect(runSdkPrompt(session, '继续', new AbortController().signal, () => {})).resolves.toMatchObject({ content: 'Pi 完成回复' });
   expect(session.agent.streamFunction).toBe(stream);
+  expect(session.abort).not.toHaveBeenCalled();
 });
 
-it('surfaces native compaction failure and stops the oversized request before another model call', async () => {
+it('does not invalidate a successful reply when native post-run threshold compaction fails', async () => {
+  const { session } = fakeSession([assistant('stop', '任务已完成'),
+    { type: 'compaction_start', reason: 'threshold' },
+    { type: 'compaction_end', reason: 'threshold', result: undefined, aborted: false, willRetry: false, errorMessage: 'Local summary failure' },
+  ]);
+  await expect(runSdkPrompt(session, '继续', new AbortController().signal, () => {})).resolves.toMatchObject({ content: '任务已完成' });
+  expect(session.abort).not.toHaveBeenCalled();
+});
+
+it('surfaces native compaction failure while retaining Pi recovery and its summary prompt', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sdk-compact-failure-'));
   let requests = 0;
   const server = createServer(async (request, response) => {
     let body = ''; for await (const chunk of request) body += chunk;
-    expect(body).toContain('under 800 words');
+    expect(body).not.toContain('under 800 words');
     requests++;
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.write(`data: ${JSON.stringify({ id: 'test', model: 'test', choices: [{ index: 0, delta: {}, finish_reason: 'length' }], usage: { prompt_tokens: 124833, completion_tokens: 1, total_tokens: 124834 } })}\n\n`);
@@ -73,12 +85,10 @@ it('surfaces native compaction failure and stops the oversized request before an
     manager.appendMessage({ ...(assistant('stop', '最近的回复') as Extract<AgentSessionEvent, { type: 'message_end' }>).message, timestamp: Date.now() - 2000 });
     ({ session } = await createSdkSession({ cwd: root, agentDir: join(root, 'agent'), endpoint: { protocol: 'openai', baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, apiKey: 'fixture', model: 'test' }, userAgent: 'TodoList', systemPrompt: 'Test', tools: [], sessionManager: manager }));
     const activity: unknown[] = [];
-    // Compatibility guard for a native session that explicitly enables the
-    // old blocking policy; production sessions now use detached compaction.
-    session.settingsManager.setCompactionEnabled(true);
+    session.settingsManager.applyOverrides({ retry: { enabled: false } });
     await expect(runSdkPrompt(session, '继续', new AbortController().signal, event => activity.push(event))).rejects.toThrow(COMPACTION_FAILED);
     expect(activity).toContainEqual({ type: 'assistant/activity', data: { activity: 'compacting' } });
-    expect(requests).toBe(1);
+    expect(requests).toBeGreaterThan(1);
     expect(session.isStreaming).toBe(false);
     expect(manager.getEntries().some(entry => entry.type === 'message' && entry.message.role === 'user' && JSON.stringify(entry.message.content).includes('继续'))).toBe(true);
   } finally { session?.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(root, { recursive: true, force: true }); }

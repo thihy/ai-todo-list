@@ -24,6 +24,10 @@ export async function connectDrawingTools(deps: DrawingMcpDependencies) {
             name, label: definition.title ?? definition.name,
             description: definition.description ?? definition.name,
             parameters: Type.Unsafe<Record<string, unknown>>(definition.inputSchema),
+            // Pi calls this before its generic JSON-Schema validator. Keep
+            // discriminated errors focused and normalization identical to MCP.
+            prepareArguments: definition.name === 'apply_operations'
+              ? input => parseDrawingApplyArguments(input).arguments : undefined,
             async execute(_callId, args, signal) {
               const cancellation = signal ?? new AbortController().signal;
               cancellation.throwIfAborted();

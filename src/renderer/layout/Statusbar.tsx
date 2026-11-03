@@ -72,11 +72,11 @@ export const Statusbar: React.FC<{ route: Route }> = ({ route }) => {
           const context = assistant.context;
           const format = (tokens: number) => tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(Math.round(tokens));
           return <>
-            <span title={context ? `${context.estimated ? '估算' : '模型统计'}：${context.tokens.toLocaleString()} / ${context.capacity.toLocaleString()} token；达到 80% 后后台压缩历史。` : undefined}>上下文 {context ? `${context.estimated ? '约 ' : ''}${format(context.tokens)} / ${format(context.capacity)} · ${Math.round(context.percent)}%` : '—'}</span>
+            <span title={context ? `${context.estimated ? '估算' : '模型统计'}：${context.tokens.toLocaleString()} / ${context.capacity.toLocaleString()} token；Pi 在工具结果写入后、下一次模型回复前检查 80% 阈值。` : undefined}>上下文 {context ? `${context.estimated ? '约 ' : ''}${format(context.tokens)} / ${format(context.capacity)} · ${Math.round(context.percent)}%` : '—'}</span>
             <span className="statusbar__sep" aria-hidden="true">·</span>
             <span title="最近一次回复的平均输出速度：输出 token 数 / 请求总用时；无统计数据时显示 —。">{assistant.tokensPerSecond == null ? '— tok/s' : `${assistant.tokensPerSecond.toFixed(1)} tok/s`}</span>
             <span className="statusbar__sep" aria-hidden="true">·</span>
-            <span data-compaction={context?.compaction ?? 'idle'} title={context?.message}>{context?.compaction === 'compacting' ? '后台压缩中…' : context?.compaction === 'ready' ? '压缩完成，下次发送生效' : context?.compaction === 'error' ? '压缩失败，保留原上下文' : '80% 自动压缩'}</span>
+            <span data-compaction={context?.compaction ?? 'idle'} title={context?.message}>{context?.compaction === 'compacting' ? 'Pi 压缩中…' : context?.compaction === 'ready' ? 'Pi 压缩已生效' : context?.compaction === 'error' ? '压缩失败，保留原上下文' : 'Pi 自动压缩 · 80%'}</span>
           </>;
         })()}
       </div>}
