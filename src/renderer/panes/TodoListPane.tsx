@@ -1068,6 +1068,7 @@ const TaskRow: React.FC<{
               <ChevronGlyph open={subtasksExpanded} />
             </button>
           )}
+          {(!hasSubtasks || hideExpandToggle) && <span className="task-row__toggle-spacer" aria-hidden="true" />}
           {/* 状态选择器推到行尾，margin-left:auto 让标题左侧不被挤。 */}
           <StatusSelect status={todo.status} onChange={onCycle} variant="icon" />
         </div>
@@ -1177,6 +1178,7 @@ const SubtaskCreateRow: React.FC<{
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (busy) return;
       void onSubmit().then((ok) => {
         if (!ok) {
           setShowError(true);
@@ -1206,7 +1208,8 @@ const SubtaskCreateRow: React.FC<{
             type="text"
             placeholder="添加子任务…（回车创建，Esc 取消）"
             value={draft}
-            disabled={busy}
+            readOnly={busy}
+            aria-busy={busy}
             onChange={(e) => {
               onChange(e.target.value);
               if (showError) setShowError(false);

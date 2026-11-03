@@ -4,6 +4,14 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc27] - 2026-11-03
+
+### Fixed
+
+- Keep compact task actions within row bounds by removing inherited inline-size containment from their metadata line. Reveal existing SVG actions on hover, focus and selection without shifting the title.
+- Reserve an equal expand-control slot for sibling leaves and branches, aligning status icons and titles and preserving their positions when a leaf becomes a parent.
+- Keep the inline subtask input focused during saving, allowing consecutive child creation while preventing duplicate pending submissions. Preserve card-mode controls and persisted task relationships.
+
 ## [1.0.0-rc26] - 2026-11-03
 
 ### Added

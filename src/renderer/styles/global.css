@@ -3510,7 +3510,7 @@ a:hover {
 .task-row__subtask-input::placeholder {
   color: var(--fg-muted);
 }
-.task-row__subtask-input:disabled {
+.task-row__subtask-input:read-only {
   opacity: 0.6;
   cursor: not-allowed;
 }
