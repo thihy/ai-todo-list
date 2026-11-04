@@ -82,6 +82,13 @@ export const IconLink: React.FC<IconProps> = (p) => (
   </Svg>
 );
 
+/** Broken link — automatic linking is enabled but the current chat is detached. */
+export const IconLinkOff: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M10 8l2-2a2.5 2.5 0 0 0-3.5-3.5L7 4M9 12l-1.5 1.5A2.5 2.5 0 0 1 4 10l2-2M4.5 5.5 3 4m8.5 6.5L13 12" />
+  </Svg>
+);
+
 /** Doc — generic document / note. */
 export const IconDoc: React.FC<IconProps> = (p) => (
   <Svg {...p}>
@@ -307,11 +314,21 @@ export const IconExternal: React.FC<IconProps> = (p) => (
 /** Calendar — due date. A month-grid glyph with two header ticks; the same
  *  icon is used wherever a "date / due" affordance appears (task list row,
  *  detail DatePicker chip) so the visual language stays consistent. */
-export const IconCalendar: React.FC<IconProps> = (p) => (
+export const IconCalendar: React.FC<IconProps & { marked?: boolean }> = ({ marked = false, ...p }) => (
   <Svg {...p}>
     <rect x="2.5" y="3.5" width="11" height="10" rx="1.4" />
     <path d="M2.5 6.5h11" />
     <path d="M5.5 2v3M10.5 2v3" />
+    {marked && <rect x="6" y="8" width="4" height="3.2" rx=".5" fill="currentColor" stroke="none" />}
+  </Svg>
+);
+
+/** Shared task-tree and group-detail folder. */
+export const IconFolder: React.FC<IconProps & { muted?: boolean }> = ({ muted = false, ...p }) => (
+  <Svg stroke={muted ? 'var(--fg-muted)' : 'var(--accent-primary)'} strokeWidth={1} {...p}>
+    <path d="M1.5 4.5h4l1.2 1.4h7.3a.5.5 0 01.5.5v7a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5V4.5z"
+      fill={muted ? 'transparent' : 'var(--accent-primary-soft)'} />
+    <path d="M5.5 4.5L6.7 5.9" />
   </Svg>
 );
 

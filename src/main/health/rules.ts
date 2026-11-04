@@ -141,6 +141,7 @@ export function runHealthRules(
          FROM todos p
          JOIN todos c ON c.parent_id = p.id
             AND c.deleted_at IS NULL
+            AND c.kind = 'task'
             AND c.status NOT IN ('done','cancelled')
          WHERE p.deleted_at IS NULL AND p.status = 'done'
          GROUP BY p.id`,

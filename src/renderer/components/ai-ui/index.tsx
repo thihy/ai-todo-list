@@ -9,7 +9,7 @@ import { MarkdownText } from './markdown';
 
 export function Button({ variant = 'ghost', size = 'md', icon, className, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'outline' | 'toolbar'; size?: 'md' | 'sm'; icon?: ReactNode }) { return <button type="button" {...props} className={`ai-button ai-button--${variant} ai-button--${size} ${className ?? ''}`}>{icon}{children}</button>; }
 export function Pill(props: HTMLAttributes<HTMLSpanElement>) { return <span {...props} className={`ai-pill ${props.className ?? ''}`} />; }
-export function Modal({ open, onClose, title, description, closeLabel = '关闭', footer, children, className, contentClassName, headless }: { open: boolean; onClose(): void; title: string; description?: string; closeLabel?: string; footer?: ReactNode; children?: ReactNode; className?: string; contentClassName?: string; headless?: boolean }) {
+export function Modal({ open, onClose, title, description, closeLabel = '关闭', footer, children, className, contentClassName, headless, dismissOnBackdrop = true }: { open: boolean; onClose(): void; title: string; description?: string; closeLabel?: string; footer?: ReactNode; children?: ReactNode; className?: string; contentClassName?: string; headless?: boolean; dismissOnBackdrop?: boolean }) {
   const ref = useRef<HTMLDivElement>(null); const titleId = useId();
   useEffect(() => {
     if (!open) return;
@@ -27,7 +27,7 @@ export function Modal({ open, onClose, title, description, closeLabel = '关闭'
     };
     document.addEventListener('keydown', keydown); return () => { document.removeEventListener('keydown', keydown); previous?.focus(); };
   }, [open, onClose]);
-  return open ? createPortal(<div className="ai-modal-mask" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={`ai-modal ${className ?? ''}`}>{!headless && <header><h2 id={titleId}>{title}</h2><Button aria-label={closeLabel} onClick={onClose}>×</Button>{description && <p>{description}</p>}</header>}<div className={contentClassName}>{children}</div>{footer && <footer>{footer}</footer>}</div></div>, document.body) : null;
+  return open ? createPortal(<div className="ai-modal-mask" onMouseDown={event => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose(); }}><div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={`ai-modal ${className ?? ''}`}>{!headless && <header><h2 id={titleId}>{title}</h2><Button aria-label={closeLabel} onClick={onClose}>×</Button>{description && <p>{description}</p>}</header>}<div className={contentClassName}>{children}</div>{footer && <footer>{footer}</footer>}</div></div>, document.body) : null;
 }
 export function DisclosureRow(props: DisclosureRowProps) {
   return <div className={props.className}>

@@ -14,6 +14,7 @@ export type TodoStatus = 'next' | 'doing' | 'done' | 'cancelled' | 'blocked';
 // 级"，最自然的迁移目标就是新体系里最低的一档。DB schema v18 把历史 'none'
 // 行迁移为 'low'；持久化层、AI 工具描述、UI 选项全部对齐。
 export type Priority = 'very-low' | 'low' | 'medium' | 'high' | 'very-high';
+export type TodoKind = 'task' | 'group';
 
 /** A tag registry entry. Tags on a todo are plain strings (Todo.tags); this
  *  registry holds the user-chosen colour for each name, managed in Settings
@@ -30,6 +31,8 @@ export const TODO_STATUSES: readonly TodoStatus[] = ['next', 'doing', 'done', 'c
 export const PRIORITIES: readonly Priority[] = ['very-low', 'low', 'medium', 'high', 'very-high'];
 
 export interface Todo {
+  /** Missing kind in older clients means a tracked task. */
+  kind?: TodoKind;
   metadata?: Record<string, string>;
   id: ULID;
   title: string;
@@ -83,6 +86,7 @@ export interface Todo {
 }
 
 export interface TodoCreate {
+  kind?: TodoKind;
   metadata?: Record<string, string>;
   title: string;
   status?: TodoStatus;

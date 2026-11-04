@@ -6,6 +6,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
+import type { TodoKind } from '../../shared/todo-types';
 import * as paths from './paths';
 import { logger } from '../logger';
 import { TaskDirectoryStore } from './task-directories';
@@ -72,7 +73,7 @@ function rewriteInboxPaths(
  *  the DB is authoritative and the file is a backup for file explorer + git. */
 export function writeTodoJson(
   taskDir: string,
-  todo: { metadata?: Record<string, string>; id: string; title: string; status: string; priority: string; tags: string[]; dueAt: number | null; createdAt: number; updatedAt: number; doneAt: number | null; plannedFor: string | null },
+  todo: { kind?: TodoKind; metadata?: Record<string, string>; id: string; title: string; status: string; priority: string; tags: string[]; dueAt: number | null; createdAt: number; updatedAt: number; doneAt: number | null; plannedFor: string | null },
 ): void {
   try {
     mkdirSync(taskDir, { recursive: true });

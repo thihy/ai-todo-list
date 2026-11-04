@@ -308,6 +308,9 @@ export function registerAiHandlers(aiService: AIService): void {
   register('ai.conversation.create', async (_e, req) => {
     if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     try {
+      if (req?.todoId !== undefined) {
+        return okResult({ conversation: deps.conversations.forTodo(req.todoId) });
+      }
       const conv = deps.conversations.create({ title: req?.title });
       // 容量上限：创建后立即按 updated_at ASC 删最老的，直到未归档数 ≤ 上限。
       // maxConversations = 0 表示不限，跳过 sweep。sweep 只动 DB 不动 JSONL

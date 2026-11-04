@@ -5,6 +5,7 @@
 
 import React from 'react';
 import type { TodoStatus } from '../../shared/todo-types';
+import { IconCheck, IconClose } from './icons';
 
 export const STATUS_LABEL: Record<TodoStatus, string> = {
   next: '未完成',
@@ -26,47 +27,18 @@ export function nextStatus(s: TodoStatus): TodoStatus {
 }
 
 export const StatusGlyph: React.FC<{ status: TodoStatus }> = ({ status }) => {
-  switch (status) {
-    case 'done':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="8" fill="var(--accent-success)" />
-          <path d="M5.5 9.2L8 11.5L12.5 6.5" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case 'doing':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.2" stroke="var(--accent-primary)" strokeWidth="1.6" />
-          <path d="M9 1.8A7.2 7.2 0 0116.2 9H9z" fill="var(--accent-primary)" />
-        </svg>
-      );
-    case 'next':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.2" stroke="var(--fg-secondary)" strokeWidth="1.6" />
-          <circle cx="9" cy="9" r="2.6" fill="var(--accent-primary)" />
-        </svg>
-      );
-    case 'blocked':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.2" stroke="var(--accent-danger)" strokeWidth="1.6" />
-          <path d="M4 4L14 14" stroke="var(--accent-danger)" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'cancelled':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.2" stroke="var(--fg-secondary)" strokeWidth="1.6" />
-          <path d="M5 9H13" stroke="var(--fg-secondary)" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      );
-    default:
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.2" stroke="var(--border-strong)" strokeWidth="1.6" />
-        </svg>
-      );
-  }
+  const color = status === 'done' ? 'var(--accent-success)'
+    : status === 'doing' ? 'var(--accent-primary)'
+    : status === 'blocked' ? 'var(--accent-danger)'
+    : 'var(--fg-secondary)';
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true" style={{ color }}>
+      <rect x="2" y="2" width="14" height="14" rx="3" stroke="currentColor" strokeWidth="1.6"
+        fill={status === 'done' ? 'currentColor' : undefined} />
+      {status === 'doing' && <path d="M2 9H9V16H5a3 3 0 0 1-3-3Z" fill="currentColor" />}
+      {status === 'done' && <IconCheck size={14} x={2} y={2} stroke="#fff" strokeWidth={2} />}
+      {status === 'blocked' && <path d="M5.7 9h6.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />}
+      {status === 'cancelled' && <IconClose size={12} x={3} y={3} strokeWidth={1.8} />}
+    </svg>
+  );
 };

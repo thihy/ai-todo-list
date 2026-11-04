@@ -69,13 +69,15 @@ export const CommandPaletteHost: React.FC<{
     });
   };
 
+  const hasSelectedGroup = todos.some(todo => todo.kind === 'group' && selected.has(todo.id));
+
   // ---- batch action handlers -----------------------------------------
   // All actions re-fetch the list after success so the user sees the
   // updated state immediately. Errors surface inline above the action
   // bar; we deliberately don't throw — the palette is supposed to
   // stay open for follow-up actions.
   const applyBatch = async (patch: TodoPatch, label: string): Promise<void> => {
-    if (selected.size === 0) return;
+    if (selected.size === 0 || hasSelectedGroup) return;
     setBusy(true);
     setActionErr(null);
     try {
@@ -189,6 +191,7 @@ export const CommandPaletteHost: React.FC<{
             >
               {selected.size} 个已选：
             </span>
+            {!hasSelectedGroup && <>
             <ActionButton
               disabled={busy}
               onClick={() => void applyBatch({ status: 'next' as TodoStatus }, '状态 → next')}
@@ -225,6 +228,7 @@ export const CommandPaletteHost: React.FC<{
             >
               加入今日
             </ActionButton>
+            </>}
             {onUseAsAiContext && (
               <ActionButton
                 disabled={busy}

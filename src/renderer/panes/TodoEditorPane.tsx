@@ -38,7 +38,7 @@ import { ProgressInline, ProgressTimeline } from '../components/ProgressView';
 import { TaskMetadataEditor } from '../components/TaskMetadataEditor';
 import TodayGlyph from '../components/TodayGlyph';
 import { todayDateKey } from '../components/PlanGuideModal';
-import { IconAttach, IconExternal, IconLink, IconPencil, IconPlus, IconTrash } from '../components/icons';
+import { IconAttach, IconExternal, IconFolder, IconLink, IconPencil, IconPlus, IconTrash } from '../components/icons';
 import type { InboxAttachment, Priority, TodoLink, TodoStatus } from '../../shared/todo-types';
 
 /** 链接 section — 任务收藏的链接，放在自己的区域里(和「文档」工作区分开，
@@ -458,22 +458,27 @@ export const TodoEditorPane: React.FC<{
   if (!todo || todo.id !== todoId) {
     return <div className="editor-pane__loading">加载中…</div>;
   }
+  const isGroup = todo.kind === 'group';
 
   return (
     <div className="editor-pane editor-pane--sections">
       {/* ===== 基本信息 (no heading — the title is the hero) ===== */}
       <section className="editor-pane__section editor-pane__section--basic">
         <div className="editor-pane__title-line">
-          <StatusSelect
+          {isGroup ? (
+            <span className="editor-pane__group-icon" role="img" aria-label="分组" title="分组">
+              <IconFolder size={22} />
+            </span>
+          ) : <StatusSelect
             status={status}
             onChange={(v) => { setStatus(v); void commitMeta({ status: v }); }}
             variant="icon"
-          />
+          />}
           {/* 今日 toggle —— 与列表端 TaskRow 的同款实心/空心圆点。
               复用 .task-row__plan-btn 样式保证两处视觉一致；
               aria-pressed 同时给屏幕阅读器和 is-active 高亮信号。
               归档任务不显示，与列表 archivedView 的隐藏条件对齐。 */}
-          {!todo.archivedAt && (() => {
+          {!isGroup && !todo.archivedAt && (() => {
             const isPlanned = todo.plannedFor === todayKey;
             return (
               <button
@@ -501,14 +506,18 @@ export const TodoEditorPane: React.FC<{
         </div>
 
         <div className="editor-pane__meta">
-          <PriorityPicker
-            value={priority}
-            onChange={(p) => { setPriority(p); void commitMeta({ priority: p }); }}
-          />
-          <DatePicker
-            value={dueAt}
-            onChange={(d) => { setDueAt(d); void commitMeta({ dueAt: d }); }}
-          />
+          {!isGroup && (
+            <>
+              <PriorityPicker
+                value={priority}
+                onChange={(p) => { setPriority(p); void commitMeta({ priority: p }); }}
+              />
+              <DatePicker
+                value={dueAt}
+                onChange={(d) => { setDueAt(d); void commitMeta({ dueAt: d }); }}
+              />
+            </>
+          )}
           <TagInput
             value={tagDraft}
             onChange={(tags) => { setTagDraft(tags); void commitMeta({ tags }); }}
@@ -518,9 +527,9 @@ export const TodoEditorPane: React.FC<{
 
         {/* Progress gets its own row so the bar can span the full width and
             reads as a first-class status of the task, not a tucked-away chip. */}
-        <div className="editor-pane__progress-row">
+        {!isGroup && <div className="editor-pane__progress-row">
           <ProgressInline todoId={todo.id} progress={todo.progress} />
-        </div>
+        </div>}
       </section>
 
       {/* ===== 链接 / 文档 / 动态 — these scroll, the header above does not.
@@ -562,16 +571,17 @@ export const TodoEditorPane: React.FC<{
           <DocumentsView
             todoId={todo.id}
             taskTitle={todo.title}
+            isGroup={isGroup}
             onFullscreen={onFullscreen}
             selectedDocId={selectedDocId ?? todo.selectedDocTab ?? null}
             onSelectDoc={onSelectDoc ?? null}
           />
         </section>
 
-        <section className="editor-pane__section" ref={activityRef}>
+        {!isGroup && <section className="editor-pane__section" ref={activityRef}>
           <h2 className="editor-pane__section-title">动态</h2>
           <ProgressTimeline todoId={todo.id} />
-        </section>
+        </section>}
       </div>
     </div>
   );

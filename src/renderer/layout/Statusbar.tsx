@@ -53,7 +53,7 @@ export const Statusbar: React.FC<{ route: Route }> = ({ route }) => {
   useEffect(() => {
     window.todoList.todo.list({}).then((res) => {
       if (res.ok) {
-        const all = res.data as Todo[];
+        const all = (res.data as Todo[]).filter(todo => todo.kind !== 'group');
         setCounts({
           total: all.length,
           open: all.filter((t) => t.status !== 'done').length,

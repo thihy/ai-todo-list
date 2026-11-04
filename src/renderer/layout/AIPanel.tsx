@@ -19,11 +19,12 @@ const AIPane = React.lazy(() =>
 
 export const AIPanel: React.FC<{
   open: boolean;
+  selectedTodoId?: string | null;
   width: number;
   onToggle: () => void;
   externalSubmit?: ExternalAiSubmitDetail | null;
   onExternalSubmitConsumed?: () => void;
-}> = ({ open, width, onToggle, externalSubmit, onExternalSubmitConsumed }) => {
+}> = ({ open, selectedTodoId, width, onToggle, externalSubmit, onExternalSubmitConsumed }) => {
   const hasOpened = useRef(false);
   if (open) hasOpened.current = true;
   return (
@@ -40,6 +41,7 @@ export const AIPanel: React.FC<{
           {/* Keep the loaded pane alive on collapse; its header owns the toggle. */}
           <Suspense fallback={<div className="ai-panel__loading" role="status" aria-live="polite">加载中…</div>}>
             <AIPane
+              selectedTodoId={selectedTodoId}
               onCollapse={onToggle}
               externalSubmit={externalSubmit}
               onExternalSubmitConsumed={onExternalSubmitConsumed}

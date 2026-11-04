@@ -22,9 +22,9 @@ import {
 } from '../../shared/ai-types';
 import { TagManagementPane } from './TagManagementPane';
 import { DEFAULT_MODEL_TOKEN_LIMITS, normaliseModelTokenLimits, resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
-import type { ShellExecutionMode } from '../../shared/shell-execution';
+import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from '../../shared/shell-execution';
 
-type Category = 'general' | 'model' | 'data' | 'tags' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'health' | 'about';
+type Category = 'general' | 'model' | 'data' | 'tags' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'security' | 'health' | 'about';
 
 const CATEGORIES: { key: Category; label: string }[] = [
   { key: 'general', label: '通用' },
@@ -35,6 +35,7 @@ const CATEGORIES: { key: Category; label: string }[] = [
   { key: 'reminder', label: '提醒' },
   { key: 'integration', label: '外部访问' },
   { key: 'ai-access', label: 'AI 文件与技能' },
+  { key: 'security', label: '安全' },
   { key: 'health', label: '健康' },
   { key: 'about', label: '关于' },
 ];
@@ -123,6 +124,8 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
               <BridgePane data={data} />
             ) : cat === 'ai-access' ? (
               <FileAccessPane data={data} patch={patch} />
+            ) : cat === 'security' ? (
+              <SandboxPane data={data} patch={patch} />
             ) : cat === 'health' ? (
               // QUALITY-01 — deterministic task health. Read-only; the
               // pane re-queries when the user clicks "刷新" or after a
@@ -142,6 +145,120 @@ interface PaneProps {
   data: SettingsGetRes;
   patch: (p: SettingsPatchArgs) => Promise<void>;
 }
+
+const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
+  const [executionMode, setExecutionMode] = useState<ShellExecutionMode>(data.shellExecutionMode ?? 'sandbox');
+  const [mode, setMode] = useState(data.externalFileAccess ?? 'ask');
+  const [reads, setReads] = useState((data.externalReadDirs ?? []).join('\n'));
+  const [read, setRead] = useState(data.sandboxReadDirs ?? []);
+  const [write, setWrite] = useState(data.sandboxWriteDirs ?? []);
+  const [networkMode, setNetworkMode] = useState(data.sandboxNetworkMode ?? 'offline');
+  const [busy, setBusy] = useState<'save' | 'check' | 'pick' | null>(null);
+  const [notice, setNotice] = useState('');
+  const [report, setReport] = useState<SandboxDiagnostic | null>(null);
+  const lines = (value: string) => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const save = async () => {
+    setBusy('save');
+    setNotice('');
+    setReport(null);
+    try {
+      await patch({ shellExecutionMode: executionMode, externalFileAccess: mode, externalReadDirs: lines(reads), sandboxReadDirs: read, sandboxWriteDirs: write, sandboxNetworkMode: networkMode });
+      setNotice('策略已保存。PowerShell 执行方式和沙箱网络策略在下一条命令生效，文件读取规则立即生效。');
+    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+    finally { setBusy(null); }
+  };
+  const check = async () => {
+    setBusy('check');
+    setNotice('');
+    setReport(null);
+    try {
+      if (!window.todoList.settings.checkSandbox) throw new Error('请退出并重新启动 AI 待办，再检查沙箱。');
+      const result = await window.todoList.settings.checkSandbox();
+      if (!result.ok && ['unknown_channel', 'no_handler'].includes(result.code ?? '')) {
+        throw new Error('当前后台仍在使用旧版本。请退出并重新启动 AI 待办，再检查沙箱。');
+      }
+      if (!result.ok) throw new Error(result.message ?? '沙箱检查失败');
+      setReport(result.data);
+    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+    finally { setBusy(null); }
+  };
+  const pick = async (setPaths: React.Dispatch<React.SetStateAction<string[]>>) => {
+    setBusy('pick');
+    setNotice('');
+    try {
+      if (!window.todoList.settings.pickSandboxDirectories) throw new Error('请退出并重新启动 AI 待办，再选择目录。');
+      const result = await window.todoList.settings.pickSandboxDirectories();
+      if (!result.ok && ['unknown_channel', 'no_handler'].includes(result.code ?? '')) {
+        throw new Error('当前后台仍在使用旧版本。请退出并重新启动 AI 待办，再选择目录。');
+      }
+      if (!result.ok) throw new Error(result.message ?? '选择目录失败');
+      setPaths(previous => [...new Map([...result.data, ...previous].map(path => [path.toLowerCase(), path])).values()]);
+    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+    finally { setBusy(null); }
+  };
+  const directories = (label: string, hint: string, paths: string[], setPaths: React.Dispatch<React.SetStateAction<string[]>>) => (
+    <Field label={label} hint={hint}>
+      {paths.length ? <ul className="settings-sandbox-directories" aria-label={label}>
+        {paths.map(path => <li key={path}>
+          <code>{path}</code>
+          <button type="button" className="btn-secondary" aria-label={`移除 ${path}`} disabled={!!busy}
+            onClick={() => setPaths(previous => previous.filter(item => item !== path))}>移除</button>
+        </li>)}
+      </ul> : <p className="muted">尚未添加目录</p>}
+      <button type="button" className="btn-secondary" aria-label={`选择${label}`} disabled={!!busy} onClick={() => void pick(setPaths)}>选择目录</button>
+      <p className="muted">每次添加一个目录，列表只显示所选路径。</p>
+    </Field>
+  );
+  return <div className="settings-pane">
+    <Field label="PowerShell 执行方式" hint={executionMode === 'direct'
+      ? '直接执行使用当前 Windows 用户的文件系统与网络权限。只读会话禁止直接执行。'
+      : '使用 MXC 隔离 PowerShell 的文件系统与网络。'}>
+      <select className="input" aria-label="PowerShell 执行方式" value={executionMode} disabled={!!busy}
+        onChange={event => setExecutionMode(event.target.value as ShellExecutionMode)}>
+        <option value="sandbox">沙箱执行</option><option value="direct">直接执行</option>
+      </select>
+    </Field>
+    <Field label="工作区外的文件读取" hint="适用于原生文件工具的受限模式和 Auto。完全访问模式允许读取外部文件。">
+      <select className="input" aria-label="工作区外的文件读取" value={mode} disabled={!!busy}
+        onChange={event => setMode(event.target.value as 'deny' | 'ask')}>
+        <option value="deny">仅工作区、技能目录与只读白名单</option><option value="ask">其他路径逐次确认</option>
+      </select>
+    </Field>
+    <Field label="只读目录白名单" hint="原生文件工具与沙箱共用。每行一个绝对目录路径，可使用 ~/。">
+      <textarea className="input mono" rows={3} aria-label="只读目录白名单" value={reads} disabled={!!busy} onChange={event => setReads(event.target.value)} />
+    </Field>
+    <h3>沙箱</h3>
+    <Field label="AI 工作区" hint="工作区写入由当前会话权限控制。">
+      <input className="input mono" aria-label="AI 工作区" value={data.aiWorkspaceDir ?? ''} readOnly />
+    </Field>
+    {directories('沙箱只读目录', '仅额外授予沙箱读取权限。已有技能目录和只读白名单也会被使用。', read, setRead)}
+    {directories('沙箱可读写目录', '仅在允许写入的会话生效。磁盘根目录、系统目录和应用数据目录受保护。', write, setWrite)}
+    <Field label="沙箱网络策略" hint={executionMode === 'direct'
+      ? '直接执行使用 Windows 用户的网络权限。切回沙箱执行后使用此策略。'
+      : networkMode === 'outbound'
+        ? '允许沙箱内的 PowerShell 主动连接局域网和外网。入站连接及宿主机回环仍阻断。'
+        : '阻断入站和出站连接，包括本机回环。应用内的 AI 和绘图 MCP 使用各自的本机连接。'}>
+      <select className="input" aria-label="沙箱网络策略" value={networkMode} disabled={!!busy}
+        onChange={event => setNetworkMode(event.target.value as SandboxNetworkMode)}>
+        <option value="offline">离线隔离</option>
+        <option value="outbound">允许出站联网</option>
+      </select>
+    </Field>
+    <div>
+      <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void save()}>{busy === 'save' ? '保存中…' : '保存沙箱策略'}</button>{' '}
+      <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void check()}>{busy === 'check' ? '正在检查…' : '检查沙箱'}</button>
+      <p className="muted">检查使用已保存的配置，并在 MXC 中运行一条仅输出文本的命令。</p>
+    </div>
+    {notice && <p role="status">{notice}</p>}
+    {report && <section aria-label="沙箱检查结果">
+      <strong role="status">{report.launched ? 'MXC 沙箱测试命令已成功运行' : 'MXC 沙箱启动失败'}</strong>
+      {report.error && <p role="alert">{report.error}</p>}
+      <ul>{report.paths.map(({ path, access, issue }) => (
+        <li key={`${access}:${path}`}><code>{path}</code> · {access === 'workspace' ? '工作区' : access === 'read' ? '只读' : '可读写'} · {issue ?? '目录存在'}</li>
+      ))}</ul>
+    </section>}
+  </div>;
+};
 
 const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => (
   <div className="settings-pane">
@@ -782,9 +899,6 @@ const ModelLimitsEditor: React.FC<{ value: ModelTokenLimits; onSave: (limits: Mo
 };
 
 const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
-  const [executionMode, setExecutionMode] = useState<ShellExecutionMode>(data.shellExecutionMode ?? 'sandbox');
-  const [mode, setMode] = useState(data.externalFileAccess ?? 'ask');
-  const [reads, setReads] = useState((data.externalReadDirs ?? []).join('\n'));
   const [skills, setSkills] = useState((data.skillDirs ?? []).join('\n'));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -793,37 +907,20 @@ const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
     setNotice('');
     try {
       const lines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-      await patch({ shellExecutionMode: executionMode, externalFileAccess: mode, externalReadDirs: lines(reads), skillDirs: lines(skills) });
-      setNotice('已保存。PowerShell 执行方式在下一条命令生效，文件读取规则立即生效；额外技能目录在重启应用后生效。');
+      await patch({ skillDirs: lines(skills) });
+      setNotice('已保存。额外技能目录在重启应用后生效。');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '保存失败，草稿已保留');
     } finally { setBusy(false); }
   };
   return <div className="settings-pane">
-    <Field label="PowerShell 执行方式" hint={executionMode === 'direct'
-      ? '直接执行使用当前 Windows 用户的文件系统与网络权限，不经过 MXC 沙箱。仍受工具权限审核；只读会话禁止直接执行命令。应用自身的 AI、MCP 与资源加载仍仅允许本机回环通信。'
-      : '在 MXC 沙箱内执行，隔离工作区外的文件并禁止命令联网。需要宿主 Windows 支持 ProcessContainer；不支持时会明确报错，不会自动切换为直接执行。'}>
-      <select className="input" aria-label="PowerShell 执行方式" value={executionMode} disabled={busy} onChange={event => setExecutionMode(event.target.value as ShellExecutionMode)}>
-        <option value="sandbox">沙箱执行</option><option value="direct">直接执行</option>
-      </select>
-    </Field>
-    <Field label="工作区外的文件读取" hint="适用于原生文件工具的受限模式和 Auto。完全访问模式允许外部文件。沙箱命令由 MXC 隔离；直接执行命令具有当前 Windows 用户的文件访问权限。">
-      <select className="input" aria-label="工作区外的文件读取" value={mode} disabled={busy} onChange={(event) => setMode(event.target.value as 'deny' | 'ask')}>
-        <option value="deny">仅工作区、技能目录与只读白名单</option>
-        <option value="ask">其他路径逐次确认</option>
-      </select>
-    </Field>
-    <Field label="只读目录白名单" hint="每行一个绝对目录路径，可使用 ~/。允许读取其子目录；不授予写入权限。">
-      <textarea className="input mono" rows={4} aria-label="只读目录白名单" value={reads} disabled={busy} onChange={(event) => setReads(event.target.value)} />
-    </Field>
     <Field label="标准技能目录" hint="自动发现用户级 ~/.agents/skills 和工作区项目级 .agents/skills。技能按需加载；脚本执行和写入遵循会话权限。">
       <input className="input mono" aria-label="标准技能目录" value={data.standardSkillDir ?? '~/.agents/skills'} readOnly />
     </Field>
     <Field label="额外技能目录" hint="每行填写一个包含技能子目录的绝对路径。每个技能目录内应有 SKILL.md；配置后重启生效。">
       <textarea className="input mono" rows={4} aria-label="额外技能目录" value={skills} disabled={busy} onChange={(event) => setSkills(event.target.value)} />
     </Field>
-    <p className="muted">逐次确认模式下，Auto 的 Shell 命令也会请求确认，便于核对命令中的外部文件访问。</p>
-    <button type="button" className="btn-primary" disabled={busy} onClick={() => void save()}>{busy ? '保存中…' : '保存访问设置'}</button>
+    <button type="button" className="btn-primary" disabled={busy} onClick={() => void save()}>{busy ? '保存中…' : '保存技能设置'}</button>
     {notice && <div className="notice" role="status">{notice}</div>}
   </div>;
 };

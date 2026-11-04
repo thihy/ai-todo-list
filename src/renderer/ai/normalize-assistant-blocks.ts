@@ -32,7 +32,7 @@ export function normalizeAssistantBlocks(
 ): AssistantTurnBlock[] {
   const emitted: AssistantTurnBlock[] = [];
   for (const block of blocks) {
-    if (block.kind === 'compaction') { emitted.push(block); continue; }
+    if (block.kind === 'compaction' || block.kind === 'steering') { emitted.push(block); continue; }
     if (block.kind === 'reasoning') {
       appendOrMerge(emitted, { kind: 'reasoning', text: block.text });
       continue;

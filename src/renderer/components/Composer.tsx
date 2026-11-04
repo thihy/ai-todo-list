@@ -15,7 +15,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { IconClose, IconSend } from './icons';
 import { blobToDataUrl } from '../utils/blob-to-data-url';
-import type { Priority, TodoStatus } from '../../shared/todo-types';
+import type { Priority, TodoKind, TodoStatus } from '../../shared/todo-types';
 
 interface PastedImage {
   id: string;
@@ -62,8 +62,10 @@ export const Composer: React.FC<{
    *  在「后续待办」/「全部待办」下新建 → 默认不勾选（即后续办）。
    *  这只是**默认值**：复选框仍可手动改，用户永远能覆盖。 */
   defaultPlannedToday?: boolean;
-}> = ({ onClose, navigate, onAiSubmit, defaultPlannedToday = false }) => {
+  kind?: TodoKind;
+}> = ({ onClose, navigate, onAiSubmit, defaultPlannedToday = false, kind = 'task' }) => {
   const [mode, setMode] = useState<'form' | 'ai'>('form');
+  const isGroup = kind === 'group';
   const [text, setText] = useState('');
   const [images, setImages] = useState<PastedImage[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -190,12 +192,13 @@ export const Composer: React.FC<{
   const onDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
+      if (isGroup) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
       for (const f of files) {
         if (f.type.startsWith('image/')) addBlob(f, f.name);
       }
     },
-    [addBlob],
+    [addBlob, isGroup],
   );
 
   const submitAi = async (): Promise<void> => {
@@ -253,11 +256,13 @@ export const Composer: React.FC<{
     try {
       const res = await window.todoList.todo.create({
         title,
-        status: form.status,
-        priority: form.priority,
         ...(tags.length ? { tags } : {}),
-        ...(dueAt != null && Number.isFinite(dueAt) ? { dueAt } : {}),
-        ...(plannedFor ? { plannedFor } : {}),
+        ...(isGroup ? { kind: 'group' as const } : {
+          status: form.status,
+          priority: form.priority,
+          ...(dueAt != null && Number.isFinite(dueAt) ? { dueAt } : {}),
+          ...(plannedFor ? { plannedFor } : {}),
+        }),
       });
       if (!res.ok) throw new Error(res.message ?? '创建任务失败');
       onClose();
@@ -275,7 +280,7 @@ export const Composer: React.FC<{
       onDragOver={(e) => e.preventDefault()}
     >
       <header className="composer__head">
-        <h2 className="composer__title">新建任务</h2>
+        <h2 className="composer__title">{isGroup ? '新增分组' : '新建任务'}</h2>
         <button
           type="button"
           className="icon-btn composer__close"
@@ -287,14 +292,14 @@ export const Composer: React.FC<{
         </button>
       </header>
 
-      <div className="composer__mode-tabs" role="tablist" aria-label="创建方式">
+      {!isGroup && <div className="composer__mode-tabs" role="tablist" aria-label="创建方式">
         <button type="button" role="tab" aria-selected={mode === 'form'} className={mode === 'form' ? 'is-active' : ''} onClick={() => setMode('form')}>
           表单创建
         </button>
         <button type="button" role="tab" aria-selected={mode === 'ai'} className={mode === 'ai' ? 'is-active' : ''} onClick={() => setMode('ai')}>
           AI 创建
         </button>
-      </div>
+      </div>}
 
       {mode === 'ai' ? <div className="composer__surface">
         <textarea
@@ -330,39 +335,43 @@ export const Composer: React.FC<{
         )}
       </div> : <div className="composer__form">
         <label className="composer__field composer__field--wide">
-          <span>任务标题</span>
-          <input autoFocus value={form.title} onChange={(e) => setForm((v) => ({ ...v, title: e.target.value }))} placeholder="输入要完成的事项" />
+          <span>{isGroup ? '分组名称' : '任务标题'}</span>
+          <input autoFocus value={form.title} onChange={(e) => setForm((v) => ({ ...v, title: e.target.value }))} placeholder={isGroup ? '输入分组名称' : '输入要完成的事项'} />
         </label>
-        <label className="composer__field">
-          <span>状态</span>
-          <select value={form.status} onChange={(e) => setForm((v) => ({ ...v, status: e.target.value as TodoStatus }))}>
-            <option value="next">未完成</option><option value="doing">进行中</option><option value="blocked">阻塞中</option><option value="done">已完成</option><option value="cancelled">已取消</option>
-          </select>
-        </label>
-        <label className="composer__field">
-          <span>优先级</span>
-          <select value={form.priority} onChange={(e) => setForm((v) => ({ ...v, priority: e.target.value as Priority }))}>
-            <option value="very-low">极低</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="very-high">极高</option>
-          </select>
-        </label>
-        <label className="composer__field">
-          <span>截止日期</span>
-          <input type="date" value={form.dueDate} onChange={(e) => setForm((v) => ({ ...v, dueDate: e.target.value }))} />
-        </label>
+        {!isGroup && (
+          <>
+            <label className="composer__field">
+              <span>状态</span>
+              <select value={form.status} onChange={(e) => setForm((v) => ({ ...v, status: e.target.value as TodoStatus }))}>
+                <option value="next">未完成</option><option value="doing">进行中</option><option value="blocked">阻塞中</option><option value="done">已完成</option><option value="cancelled">已取消</option>
+              </select>
+            </label>
+            <label className="composer__field">
+              <span>优先级</span>
+              <select value={form.priority} onChange={(e) => setForm((v) => ({ ...v, priority: e.target.value as Priority }))}>
+                <option value="very-low">极低</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="very-high">极高</option>
+              </select>
+            </label>
+            <label className="composer__field">
+              <span>截止日期</span>
+              <input type="date" value={form.dueDate} onChange={(e) => setForm((v) => ({ ...v, dueDate: e.target.value }))} />
+            </label>
+          </>
+        )}
         <label className="composer__field composer__field--wide">
           <span>标签</span>
           <input value={form.tags} onChange={(e) => setForm((v) => ({ ...v, tags: e.target.value }))} placeholder="多个标签用逗号分隔" />
         </label>
-        <label className="composer__today">
+        {!isGroup && <label className="composer__today">
           <input type="checkbox" checked={form.plannedToday} onChange={(e) => setForm((v) => ({ ...v, plannedToday: e.target.checked }))} />
           加入今日待办
-        </label>
+        </label>}
       </div>}
 
       {error && <div className="composer__error">{error}</div>}
 
       <footer className="composer__foot">
-        <span className="composer__hint">{mode === 'ai' ? <>回车交给 AI 创建 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行 · 可粘贴图片</> : '填写明确字段后直接创建，不经过 AI'}</span>
+        <span className="composer__hint">{isGroup ? '可在分组下添加待办和子分组' : mode === 'ai' ? <>回车交给 AI 创建 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行 · 可粘贴图片</> : '填写明确字段后直接创建，不经过 AI'}</span>
         <button
           type="button"
           className="btn-primary composer__send"
@@ -377,7 +386,7 @@ export const Composer: React.FC<{
           }
           onClick={() => void (mode === 'ai' ? submitAi() : submitForm())}
         >
-          {submitting ? '创建中…' : mode === 'ai' ? '交给 AI 创建' : '创建任务'}
+          {submitting ? '创建中…' : mode === 'ai' ? '交给 AI 创建' : isGroup ? '创建分组' : '创建任务'}
           <IconSend size={14} className="composer__send-glyph" />
         </button>
       </footer>

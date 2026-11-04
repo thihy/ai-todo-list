@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { AICompactionNotice } from '../../shared/ai-compaction';
 import { useAiStream, useAppEvent, useProviderStatus, useSettings, useStartupAiState } from '../hooks/useTodoListApi';
 import { useChatAutoFollow } from '../hooks/useChatAutoFollow';
-import { useDataVersion } from '../data-bus';
+import { emitDataChanged, useDataVersion } from '../data-bus';
 import {
   IconEnhanceOutline16,
   IconPlusOutline16,
@@ -11,7 +11,7 @@ import {
   IconChevronDownOutline14,
   Button,
 } from '../components/ai-ui';
-import { IconHistory, IconCollapseBar, IconChevronDown, IconPencil, IconPause, IconSend, IconClose, IconCheck } from '../components/icons';
+import { IconHistory, IconCollapseBar, IconChevronDown, IconPencil, IconPause, IconSend, IconClose, IconCheck, IconLink, IconLinkOff } from '../components/icons';
 import { AssistantCapabilities } from '../components/AssistantCapabilities';
 import type {
   UserQuestionRequest,
@@ -59,7 +59,6 @@ interface TurnMetrics {
 interface Turn {
   activity?: 'waiting' | 'compacting' | 'retrying';
   reasoningActive?: boolean;
-  steering?: { id: string; text: string; attached: AttachedFile[] }[];
   id: string;
   retryGroupId?: string;
   user: string;
@@ -214,6 +213,7 @@ interface ActiveApproval {
   toolName: string;
   reason: string;
   preview?: string;
+  expiresAtMs?: number;
   convId: string;
 }
 
@@ -221,13 +221,23 @@ export const AIPane: React.FC<{
   onCollapse?: () => void;
   externalSubmit?: ExternalAiSubmitDetail | null;
   onExternalSubmitConsumed?: () => void;
-}> = ({ onCollapse, externalSubmit, onExternalSubmitConsumed }) => {
+  selectedTodoId?: string | null;
+}> = ({ onCollapse, externalSubmit, onExternalSubmitConsumed, selectedTodoId }) => {
   const { events, clear } = useAiStream();
   const { data: aiSettings } = useSettings();
 
   const [conversations, setConversations] = useState<ConversationRow[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [followTodo, setFollowTodo] = useState(() => localStorage.getItem('todo-list:ai-follow-todo') === '1');
+  const [todoConversation, setTodoConversation] = useState<{ todoId: string; row: ConversationRow } | null>(null);
+  const [todoLinkError, setTodoLinkError] = useState<string | null>(null);
+  const followTarget = followTodo ? selectedTodoId : null;
+  const switchingTodo = !!followTarget && todoConversation?.todoId !== followTarget;
+  const isFollowingTodo = !!followTarget && todoConversation?.todoId === followTarget && todoConversation.row.id === currentId;
+  const followStatus = !followTodo ? '待办联动已关闭' : isFollowingTodo
+    ? '待办联动已开启，当前正在跟随'
+    : '待办联动已开启，当前未跟随';
   // turnsByConv: keyed by conversationId so switching away/back is lossless.
   const [turnsByConv, setTurnsByConv] = useState<Record<string, Turn[]>>({});
   // Per-conversation streaming state: which conv has an in-flight turn, and
@@ -642,13 +652,14 @@ export const AIPane: React.FC<{
     setQuestionSelected({});
   });
   useAppEvent('ai:user-approval-request', (req) => {
-    const convId = streamingConvId ?? currentId ?? '';
+    const convId = req.conversationId ?? streamingConvId ?? currentId ?? '';
     setActiveApproval({
       reqId: req.reqId,
       invocationId: req.invocationId,
       toolName: req.toolName,
       reason: req.reason,
       preview: req.preview,
+      expiresAtMs: req.expiresAtMs,
       convId,
     });
   });
@@ -776,7 +787,8 @@ export const AIPane: React.FC<{
     ta.style.height = `${Math.min(ta.scrollHeight, maxH)}px`;
   }, [input]);
 
-  const current = conversations.find((c) => c.id === currentId) ?? null;
+  const current = conversations.find((c) => c.id === currentId)
+    ?? (todoConversation?.row.id === currentId ? todoConversation.row : null);
   const currentTurns = useMemo<Turn[]>(
     () => currentId ? turnsByConv[currentId] ?? [] : [],
     [currentId, turnsByConv],
@@ -819,6 +831,8 @@ export const AIPane: React.FC<{
   const aiNotReady = aiStartup.status === 'pending' || aiStartup.status === 'loading';
   const composerBlock: ComposerBlock | undefined = aiNotReady
     ? { reason: '正在启动 AI 助手，任务列表和详情仍可正常使用…' }
+    : switchingTodo
+      ? { reason: todoLinkError ?? '正在打开待办对话…' }
     : awaitingAnswer
       ? { reason: questionSubmitting ? '正在提交答案…' : '请先回答上方的问题…' }
       : awaitingApproval
@@ -1005,16 +1019,35 @@ export const AIPane: React.FC<{
     return done;
   };
 
-  const switchTo = (id: string): void => {
+  const switchTo = useCallback((id: string): void => {
     setShowHistory(false);
     setRowMenuId(null);
-    if (id === currentId) return;
+    if (id === currentIdRef.current) return;
     // 切换会话时清空当前 composer 的附件 chip —— 之前选的文件留在
     // 另一会话的上下文里，跨会话混合会污染 prompt。Draft 期间的 draft
     // 路径还会留在磁盘上，runSubmit 时主进程会 relink 到当前 convId。
     setAttachments([]);
+    currentIdRef.current = id;
     setCurrentId(id);
-  };
+  }, []);
+
+  useEffect(() => {
+    setTodoLinkError(null);
+    if (!followTarget || aiStartup.status !== 'ready') return;
+    let active = true;
+    void window.todoList.conversation.create({ todoId: followTarget }).then(result => {
+      if (!active) return;
+      if (!result.ok) throw new Error(result.message ?? '无法打开待办对话');
+      const row = result.data.conversation;
+      setTodoConversation({ todoId: followTarget, row });
+      setRenaming(false);
+      switchTo(row.id);
+      emitDataChanged('conversations');
+    }).catch((error: unknown) => {
+      if (active) setTodoLinkError(error instanceof Error ? error.message : '无法打开待办对话');
+    });
+    return () => { active = false; };
+  }, [followTarget, aiStartup.status, switchTo]);
 
   const commitRename = async (): Promise<void> => {
     if (!current) return;
@@ -1515,6 +1548,7 @@ export const AIPane: React.FC<{
     let capturedAttachments: AttachedFile[] = [];
     try {
       const settled = override ? [] : await settlePendingPastes();
+      if (currentIdRef.current !== target) return;
       const attached = override ? override.images : [...attachments, ...settled.filter((item) => !attachments.some((other) => other.path === item.path))];
       capturedAttachments = [...attached];
       const prompt = (override?.prompt ?? draft).trim();
@@ -1534,7 +1568,6 @@ export const AIPane: React.FC<{
         const result = await window.todoList.ai.steer({ conversationId: active.conversationId, invocationId: active.invocationId, prompt: wire });
         if (!result.ok) { setQueueNotice(result.message ?? '引导失败，草稿已保留'); return; }
         if (result.data.accepted) {
-          setTurnsByConv((previous) => ({ ...previous, [active.conversationId]: (previous[active.conversationId] ?? []).map((turn) => turn.id === active.invocationId ? { ...turn, steering: [...(turn.steering ?? []), { id: message.id, text: prompt, attached: [...attached] }] } : turn) }));
           setQueueNotice('引导已提交，将在当前任务的下一步生效。');
         } else {
           updateQueue((items) => [...items, message]);
@@ -1617,7 +1650,7 @@ export const AIPane: React.FC<{
       externalSubmit.onRejected('AI 助手启动失败，请重试启动后再次提交；标注已保留。');
       return;
     }
-    if (aiNotReady) return;
+    if (aiNotReady || switchingTodo) return;
     if (admissionLockRef.current) {
       const timer = window.setTimeout(() => setExternalAdmissionTick(value => value + 1), 50);
       return () => window.clearTimeout(timer);
@@ -1628,7 +1661,7 @@ export const AIPane: React.FC<{
     void submitMessage('queue', externalSubmit);
     return;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalSubmit, streamingTurnId, activeQuestion, activeApproval, currentId, aiNotReady, aiStartup.status, needsAiSetup, externalAdmissionTick]);
+  }, [externalSubmit, streamingTurnId, activeQuestion, activeApproval, currentId, aiNotReady, switchingTodo, aiStartup.status, needsAiSetup, externalAdmissionTick]);
 
   const permissionControl = <>
             {presetState !== null && (
@@ -1736,6 +1769,21 @@ export const AIPane: React.FC<{
           )}
           <div className="aipane__title-spacer" />
           <div className="aipane__actions">
+            <button
+              type="button"
+              className="icon-btn aipane__follow-todo"
+              aria-label="自动联动待办"
+              aria-pressed={followTodo}
+              aria-description={followStatus}
+              title={followStatus}
+              onClick={() => {
+                const next = !followTodo;
+                localStorage.setItem('todo-list:ai-follow-todo', next ? '1' : '0');
+                setFollowTodo(next);
+              }}
+            >
+              {followTodo && !isFollowingTodo ? <IconLinkOff size={16} /> : <IconLink size={16} />}
+            </button>
             <AssistantCapabilities onCompose={(prompt) => { setInput(prompt); setTimeout(() => textareaRef.current?.focus(), 0); }} />
             <button
               type="button"
@@ -2152,9 +2200,11 @@ export const AIPane: React.FC<{
       )}
       {activeApproval && activeApproval.convId === currentId && (
         <PendingApprovalCard
+          key={activeApproval.reqId}
           toolName={activeApproval.toolName}
           reason={activeApproval.reason}
           preview={activeApproval.preview}
+          expiresAtMs={activeApproval.expiresAtMs}
           reqId={activeApproval.reqId}
           conversationId={activeApproval.convId ?? undefined}
           onAllow={() => void submitApproval('allow-once')}
@@ -2193,7 +2243,6 @@ export const AIPane: React.FC<{
                 if (!result.ok) { setQueueNotice(result.message ?? '引导失败，消息仍保留在队列'); return; }
                 if (!result.data.accepted) { setQueueNotice('当前任务已结束，消息仍保留在队列'); return; }
                 updateQueue(items => items.filter(queued => queued.id !== item.id));
-                setTurnsByConv(previous => ({ ...previous, [active.conversationId]: (previous[active.conversationId] ?? []).map(turn => turn.id === active.invocationId ? { ...turn, steering: [...(turn.steering ?? []), { id: item.id, text: item.prompt, attached: [...item.attached] }] } : turn) }));
                 setQueueNotice('引导已提交，将在当前任务的下一步生效。');
               } catch (cause) { setQueueNotice(`引导失败，消息仍保留在队列：${String(cause)}`); } finally { setSteeringQueue(null); }
             }}><IconSend size={15} /></button>
@@ -2205,6 +2254,7 @@ export const AIPane: React.FC<{
         {(currentId !== null && stoppingConversation === currentId) || backendInvocations.some(item => item.phase === 'stopping') || backendJobs.some(job => job.status === 'stopping') ? '正在停止，等待后台执行结束…' : backendJobs.length ? `后台正在执行…（${backendJobs.length} 个后台任务）` : '后台正在执行…'}
       </div>}
       {queueNotice && <div className="aipane__queue-notice" role="status">{queueNotice}</div>}
+      {switchingTodo && todoLinkError && <div className="aipane__queue-notice" role="status">待办对话打开失败：{todoLinkError}</div>}
       {current !== null && (
         <AIComposer
           ref={textareaRef}
@@ -2383,11 +2433,15 @@ const TurnView: React.FC<{ turn: Turn; onRetry?: () => void; retryDisabled?: boo
           {turn.user}
         </div>
       ))}
-      <AssistantTurnContent blocks={blocks} status={status} error={turn.error} reasoningActive={turn.reasoningActive} activity={turn.activity} />
-      {turn.steering?.map((message) => <div key={message.id} className="turn__steering">
-        <span className="muted">引导当前任务</span>
-        <div className="bubble bubble--user">{message.text}{message.attached.length > 0 && <span className="muted"> · {message.attached.map((item) => item.name).join('、')}</span>}</div>
-      </div>)}
+      <AssistantTurnContent blocks={blocks} status={status} error={turn.error} reasoningActive={turn.reasoningActive} activity={turn.activity}
+        renderSteering={(text) => {
+          const { userText, attached } = parseAttachedBlocks(text);
+          return <div className="turn__steering">
+            <span className="muted">引导当前任务</span>
+            <div className="bubble bubble--user">{userText}{attached.length > 0 && <span className="muted"> · {attached.map(item => item.name).join('、')}</span>}</div>
+          </div>;
+        }}
+      />
       {status === 'error' && onRetry && (
         <div className="turn__retry">
           <button type="button" className="turn__retry-button" onClick={onRetry} disabled={retryDisabled}>

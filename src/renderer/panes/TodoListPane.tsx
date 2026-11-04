@@ -25,9 +25,9 @@ import { useTodos } from '../hooks/useTodoListApi';
 import type { ListFilter, SortKey } from '../router';
 import { ToastHost } from '../components/Toast';
 import type { ToastBus } from '../components/Toast';
-import type { Todo, TodoStatus, ULID } from '../../shared/todo-types';
+import type { Todo, TodoKind, TodoStatus, ULID } from '../../shared/todo-types';
 import { StatusSelect } from '../components/StatusSelect';
-import { IconCalendar, IconCollapseBar, IconDrawing, IconInboxEmpty, IconTrash } from '../components/icons';
+import { IconCalendar, IconCheck, IconCollapseBar, IconDrawing, IconFolder, IconInboxEmpty, IconTrash } from '../components/icons';
 import { todayDateKey } from '../components/PlanGuideModal';
 import TodayGlyph from '../components/TodayGlyph';
 import './todo-list-density.css';
@@ -42,7 +42,7 @@ export const TodoListPane: React.FC<{
   onSubtaskCreated?: (id: string) => void;
   /** AI 通过 todo_create 建完任务后拿到新任务 id —— 这次**要**跳转详情。 */
   onAiCreated?: (id: string) => void;
-  onCompose: () => void;
+  onCompose: (kind?: TodoKind) => void;
   onCollapse?: () => void;
   toastBus: ToastBus;
 }> = ({ filter, sort, selectedId, onSelect, onSubtaskCreated, onAiCreated, onCompose, onCollapse, toastBus }) => {
@@ -122,8 +122,8 @@ export const TodoListPane: React.FC<{
   // IPC 调用、强制展开父节点、刷新列表 —— 把"创建后的可见性"问题一次性
   // 在顶层解决，避免每个 TaskBranch 自己持有 expandMap 的引用。
   const onCreateSubtask = useCallback(
-    async (parentId: string, title: string): Promise<boolean> => {
-      const res = await window.todoList.todo.create({ parentId, title });
+    async (parentId: string, title: string, kind: TodoKind): Promise<boolean> => {
+      const res = await window.todoList.todo.create({ parentId, title, ...(kind === 'group' ? { kind } : {}) });
       if (!res.ok) return false;
       // 父节点可能处于折叠态；强制展开以展示新子任务，否则用户连"创建成功"
       // 都看不到。refresh 重新拉 data，children ul 同步出现。
@@ -206,13 +206,16 @@ export const TodoListPane: React.FC<{
     [refresh, toastBus],
   );
 
-  // Root tasks: top-level (no parentId). SubTasks nest under their parent
-  // via TaskBranch, so the root list is just the parentId === null set.
+  // Subtasks nest under visible parents. When a filter excludes a parent
+  // (such as a group in a status filter), its matching child remains visible.
   // The repo orders by updated_at DESC, but the user-facing sort (字母顺序
   // by default, or 创建日期 / 截止日期 / 优先级) is applied here in the
   // renderer because the tree is assembled client-side from the fetched set.
   const rootTasks = useMemo(
-    () => sortTodos(data.filter((t) => !t.parentId), sort),
+    () => {
+      const ids = new Set(data.map(t => t.id));
+      return sortTodos(data.filter(t => !t.parentId || !ids.has(t.parentId)), sort);
+    },
     [data, sort],
   );
   // —— 今日待办 上半区的派生 ——
@@ -259,8 +262,8 @@ export const TodoListPane: React.FC<{
   // （Sidebar 上那个入口仍然是激活态）。切换视图请用 Sidebar。
   // 上半区要展示的根任务 = shownSet 里 parentId === null 的任务，按 sort 排序。
   const plannedRoots = useMemo(
-    () => (shownSet.size === 0 ? [] : sortTodos(data.filter((t) => !t.parentId && shownSet.has(t.id)), sort)),
-    [data, shownSet, sort],
+    () => rootTasks.filter(t => shownSet.has(t.id)),
+    [rootTasks, shownSet],
   );
   // —— 中区「后续待办」派生 ——
   // 根任务自身非今日（plannedFor !== todayKey，包括 null 和未来/过去日期）才会
@@ -270,12 +273,8 @@ export const TodoListPane: React.FC<{
   // 递归展开），通过 shownSet 让祖先行展示今日图标 —— 即便父任务非今日，子任务
   // 里也可能存在今日项。
   const nonTodayRoots = useMemo(
-    () =>
-      sortTodos(
-        data.filter((t) => !t.parentId && t.plannedFor !== todayKey),
-        sort,
-      ),
-    [data, sort, todayKey],
+    () => rootTasks.filter(t => t.plannedFor !== todayKey),
+    [rootTasks, todayKey],
   );
   // 已删除 view: deletion-roots = deleted tasks whose parent is NOT itself
   // deleted (or has no parent). Because delete() cascades to the subtree, a
@@ -315,15 +314,14 @@ export const TodoListPane: React.FC<{
           flex child the PaneDivider drag resizes; this section just
           stretches to fill it. */}
       <header className="task-list__header">
-        <button type="button" className="task-list__add-btn" onClick={onCompose}>
+        <button type="button" className="task-list__add-btn" onClick={() => onCompose()}>
           <PlusGlyph /> 新建任务
         </button>
-        {/* Tool cluster on the right of 新建任务. Only 收起 lives here — the
-            通知 / 搜索 buttons that used to sit in the old 44px
-            `.task-list-panel__brand` band are gone: both are already in the
-            Topbar, so a second copy in the column was pure duplication.
-            Dropping that band also reclaims 44px of vertical space. */}
         <div className="task-list__tools">
+          <button type="button" className="task-list__tool-btn" onClick={() => onCompose('group')}
+            title="新增分组" aria-label="新增分组">
+            <IconFolder size={14} />
+          </button>
           {branchIds.size > 0 && (
             /* Single toggle replaces the old expand-all / collapse-all pair.
                 Glyph + label swap with state: when the tree is fully expanded
@@ -359,7 +357,8 @@ export const TodoListPane: React.FC<{
 
       <div className="task-list__view-toolbar">
         <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : filter.kind === 'all' ? '全部待办' : '当前筛选'}</span>
-        <span className="task-list__view-count">{data.length}</span>
+        <span className="task-list__view-count">{data.filter(t => t.kind !== 'group' &&
+          (!todayView || plannedSet.has(t.id)) && (!nonTodayView || !plannedSet.has(t.id))).length}</span>
       <div className="task-list__density" role="group" aria-label="任务列表显示方式">
         <button type="button" aria-pressed={density === 'card'} onClick={() => changeDensity('card')}>卡片</button>
         <button type="button" aria-pressed={density === 'compact'} onClick={() => changeDensity('compact')}>紧凑</button>
@@ -410,7 +409,7 @@ export const TodoListPane: React.FC<{
                     ? '所有任务都已安排到今日，或当前列表还没有任务'
                     : '点击上方「新建任务」输入，或按 Ctrl+Shift+T 快速捕获'}
               </div>
-              <button type="button" className="btn-primary task-list__empty-action" onClick={onCompose}>
+              <button type="button" className="btn-primary task-list__empty-action" onClick={() => onCompose()}>
                 <PlusGlyph /> {todayEmpty ? '添加今日待办' : '新建任务'}
               </button>
             </div>
@@ -631,7 +630,8 @@ function sortTodos(todos: Todo[], sort: SortKey): Todo[] {
       });
       break;
     case 'priority':
-      arr.sort((a, b) => PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority]);
+      arr.sort((a, b) =>
+        (b.kind === 'group' ? 0 : PRIORITY_WEIGHT[b.priority]) - (a.kind === 'group' ? 0 : PRIORITY_WEIGHT[a.priority]));
       break;
   }
   return arr;
@@ -666,7 +666,7 @@ const TaskBranch: React.FC<{
   onRestore: (id: string) => void;
   /** 创建子任务 —— 返回 true 表示 IPC 成功，调用方已展开父节点 + refresh。
    *  返回 false 表示失败，SubtaskCreateRow 保留 draft 并展示 is-error。 */
-  onCreateSubtask: (parentId: string, title: string) => Promise<boolean>;
+  onCreateSubtask: (parentId: string, title: string, kind: TodoKind) => Promise<boolean>;
   /** 下半区行尾 "+ 今日" 按钮（仅下半区 TaskBranch 传；上半区 PlannedBranch 不传） */
   onPlanToday?: (id: string) => Promise<void>;
   /** 下半区把已计划任务的 "+ 今日" 切成"今天不做了"用 */
@@ -674,24 +674,26 @@ const TaskBranch: React.FC<{
 }> = ({ todo, depth, selectedId, onSelect, allTodos, sort, getExpanded, toggleExpanded, archivedView, todayKey, shownSet, onCycle, onDelete, onRestore, onCreateSubtask, onPlanToday, onUnplan }) => {
   const children = subtasksOf(allTodos, todo.id, sort);
   const hasSubtasks = children.length > 0;
-  const doneCount = hasSubtasks ? children.filter((c) => c.status === 'done').length : 0;
+  const trackedChildren = children.filter(c => c.kind !== 'group');
+  const doneCount = trackedChildren.filter(c => c.status === 'done').length;
   const expanded = getExpanded(todo.id);
 
   // —— Inline "add subtask" UI state ——
   // 提升到 TaskBranch：(a) 叶子任务也要能创建子任务，没有 children ul 可挂；
   // (b) creating 时让 TaskRow 知道当前是"展开状态"，CSS 把 + 按钮常驻。
   // (c) 创建后需要保留 creating=true + 清空 draft 让用户连续创建。
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<TodoKind | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleAddClick = useCallback(() => {
-    setCreating(true);
+  const handleAddClick = useCallback((kind: TodoKind) => {
+    if (busy) return;
+    setCreating(kind);
     // 如果父节点已经有 children 但被折叠，先展开让 input 行可见。
     if (hasSubtasks && !expanded) toggleExpanded(todo.id);
-  }, [hasSubtasks, expanded, toggleExpanded, todo.id]);
+  }, [busy, hasSubtasks, expanded, toggleExpanded, todo.id]);
 
-  const handleSubmit = useCallback(async (): Promise<boolean> => {
+  const handleSubmit = useCallback(async (kind: TodoKind): Promise<boolean> => {
     const title = draft.trim();
     if (!title) {
       // 空标题：保留 draft，让 SubtaskCreateRow 闪一下 is-error。
@@ -700,7 +702,7 @@ const TaskBranch: React.FC<{
     if (busy) return false;
     setBusy(true);
     try {
-      const ok = await onCreateSubtask(todo.id, title);
+      const ok = await onCreateSubtask(todo.id, title, kind);
       if (ok) {
         setDraft('');
         // creating 保持 true：input 节点不卸载，焦点自然保留，连续创建无感。
@@ -712,7 +714,7 @@ const TaskBranch: React.FC<{
   }, [draft, busy, todo.id, onCreateSubtask]);
 
   const handleCancel = useCallback(() => {
-    setCreating(false);
+    setCreating(null);
     setDraft('');
   }, []);
 
@@ -724,7 +726,7 @@ const TaskBranch: React.FC<{
         onSelect={onSelect}
         onCycle={onCycle}
         hasSubtasks={hasSubtasks}
-        subtaskCount={children.length}
+        subtaskCount={trackedChildren.length}
         subtaskDoneCount={doneCount}
         subtasksExpanded={expanded}
         onToggleSubtasks={() => toggleExpanded(todo.id)}
@@ -742,18 +744,13 @@ const TaskBranch: React.FC<{
           }
         }}
       />
-      {!archivedView && creating && (
-        <SubtaskCreateRow
-          draft={draft}
-          busy={busy}
-          onChange={setDraft}
-          onSubmit={handleSubmit}
-          onCancel={handleCancel}
-        />
-      )}
-      {hasSubtasks && expanded && (
+      {((hasSubtasks && expanded) || (!archivedView && creating)) && (
         <ul className="task-branch__children">
-          {children.map((c) => (
+          {!archivedView && creating && (
+            <SubtaskCreateRow kind={creating} draft={draft} busy={busy} onChange={setDraft}
+              onSubmit={handleSubmit} onCancel={handleCancel} />
+          )}
+          {expanded && children.map((c) => (
             <TaskBranch
               key={c.id}
               todo={c}
@@ -808,10 +805,11 @@ const PlannedBranch: React.FC<{
   onCycle: (next: TodoStatus) => Promise<void>;
   onDelete: (id: string) => void;
   onUnplan: (id: string) => Promise<void>;
-  onCreateSubtask: (parentId: string, title: string) => Promise<boolean>;
+  onCreateSubtask: (parentId: string, title: string, kind: TodoKind) => Promise<boolean>;
 }> = ({ todo, depth, selectedId, onSelect, allTodos, sort, getExpanded, toggleExpanded, todayKey, shownSet, getPeerExpanded, togglePeerExpanded, onCycle, onDelete, onUnplan, onCreateSubtask }) => {
   const children = subtasksOf(allTodos, todo.id, sort);
   const shownChildren = children.filter((c) => shownSet.has(c.id));
+  const trackedChildren = children.filter(c => c.kind !== 'group');
   const peerChildren = children.filter((c) => !shownSet.has(c.id));
   const hasShownChildren = shownChildren.length > 0;
   const hasPeerChildren = peerChildren.length > 0;
@@ -823,31 +821,35 @@ const PlannedBranch: React.FC<{
   // —— Inline "add subtask" UI state ——
   // 上半区与下半区保持一致：叶子任务也能创建子任务；creating=true 时 + 按钮常驻，
   // SubtaskCreateRow 挂在 TaskRow 下方的子任务列表里（深度 +1）。
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<TodoKind | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleAddClick = useCallback(() => {
-    setCreating(true);
+  const handleAddClick = useCallback((kind: TodoKind) => {
+    if (busy) return;
+    setCreating(kind);
     if ((hasShownChildren || hasPeerChildren) && !expanded) toggleExpanded(todo.id);
-  }, [hasShownChildren, hasPeerChildren, expanded, toggleExpanded, todo.id]);
+  }, [busy, hasShownChildren, hasPeerChildren, expanded, toggleExpanded, todo.id]);
 
-  const handleSubmit = useCallback(async (): Promise<boolean> => {
+  const handleSubmit = useCallback(async (kind: TodoKind): Promise<boolean> => {
     const title = draft.trim();
     if (!title) return false;
     if (busy) return false;
     setBusy(true);
     try {
-      const ok = await onCreateSubtask(todo.id, title);
-      if (ok) setDraft('');
+      const ok = await onCreateSubtask(todo.id, title, kind);
+      if (ok) {
+        setDraft('');
+        if (!getPeerExpanded(todo.id)) togglePeerExpanded(todo.id);
+      }
       return ok;
     } finally {
       setBusy(false);
     }
-  }, [draft, busy, todo.id, onCreateSubtask]);
+  }, [draft, busy, todo.id, onCreateSubtask, getPeerExpanded, togglePeerExpanded]);
 
   const handleCancel = useCallback(() => {
-    setCreating(false);
+    setCreating(null);
     setDraft('');
   }, []);
 
@@ -860,8 +862,8 @@ const PlannedBranch: React.FC<{
         onSelect={onSelect}
         onCycle={onCycle}
         hasSubtasks={hasShownChildren || hasPeerChildren}
-        subtaskCount={children.length}
-        subtaskDoneCount={children.filter((c) => c.status === 'done').length}
+        subtaskCount={trackedChildren.length}
+        subtaskDoneCount={trackedChildren.filter(c => c.status === 'done').length}
         subtasksExpanded={expanded}
         onToggleSubtasks={() => toggleExpanded(todo.id)}
         archivedView={false}
@@ -877,19 +879,12 @@ const PlannedBranch: React.FC<{
         }}
         hideExpandToggle
       />
-      {/* 子任务创建输入行 —— 与下半区一致：creating=true 时挂在该行下方，
-          深度 +1。 */}
-      {creating && (
-        <SubtaskCreateRow
-          draft={draft}
-          busy={busy}
-          onChange={setDraft}
-          onSubmit={handleSubmit}
-          onCancel={handleCancel}
-        />
-      )}
-      {hasShownChildren && (
+      {(creating || hasShownChildren) && (
         <ul className="task-branch__children">
+          {creating && (
+            <SubtaskCreateRow kind={creating} draft={draft} busy={busy} onChange={setDraft}
+              onSubmit={handleSubmit} onCancel={handleCancel} />
+          )}
           {shownChildren.map((c) => (
             <PlannedBranch
               key={`shown-${c.id}`}
@@ -979,10 +974,8 @@ const TaskRow: React.FC<{
   archivedView: boolean;
   onDelete: () => void;
   onRestore: () => void;
-  /** true 表示该行下方的"添加子任务"输入行已经展开，CSS 把 + 按钮常驻可见 */
-  creating?: boolean;
-  /** 非空时行尾 hover 出现 + 按钮；undefined = 当前行不支持创建（归档视图） */
-  onAddSubtask?: () => void;
+  creating?: TodoKind | null;
+  onAddSubtask?: (kind: TodoKind) => void;
   /** startOfToday() —— 用于判断本行是否今日；上半区祖先任务行强制显示图标 */
   todayKey: string;
   /** 上半区节点（或下半区祖先已被展示）传 true，行内强制显示今日图标 */
@@ -997,6 +990,7 @@ const TaskRow: React.FC<{
    *  a busy branch on demand. */
   hideExpandToggle?: boolean;
 }> = ({ todo, active, onSelect, onCycle, hasSubtasks, subtaskCount, subtaskDoneCount, subtasksExpanded, onToggleSubtasks, archivedView, onDelete, onRestore, creating, onAddSubtask, todayKey, onTogglePlan, hideExpandToggle }) => {
+  const isGroup = todo.kind === 'group';
   const st = todo.status;
   // Terminal/voided states recede (icon mutes, title strikes); blocked is still
   // active but flagged. Each off-default status gets its own row class so the
@@ -1015,7 +1009,7 @@ const TaskRow: React.FC<{
       role="button"
       tabIndex={0}
       className={`task-row${active ? ' is-active' : ''}${statusCls}${creatingCls}${plannedCls}`}
-      data-priority={todo.priority || 'very-low'}
+      data-priority={isGroup ? undefined : todo.priority || 'very-low'}
       onClick={() => onSelect(todo.id)}
       onDoubleClick={(e) => {
         // Double-click toggles expand/collapse WITHOUT deselecting/navigating
@@ -1041,8 +1035,9 @@ const TaskRow: React.FC<{
           {/* Glyph: leaf tasks get a document icon; tasks WITH subtasks get
               a folder-style icon of the same 14×14 stroke family so the
               tree reads as one icon set. Done tasks mute. */}
-          <span className="task-row__icon" aria-hidden="true">
-            {hasSubtasks ? <TaskBranchGlyph open={subtasksExpanded} done={recede} /> : <TaskGlyph done={recede} />}
+          <span className={`task-row__icon${isGroup ? ' task-row__icon--group' : ''}`} role={isGroup ? 'img' : undefined}
+            aria-label={isGroup ? '分组' : undefined} title={isGroup ? '分组（不跟踪）' : undefined} aria-hidden={!isGroup}>
+            {hasSubtasks || isGroup ? <IconFolder size={14} muted={recede} /> : <TaskGlyph done={recede} />}
           </span>
           <span className="task-row__title" title={todo.title || '(无标题)'}>{todo.title || '(无标题)'}</span>
           {/* 今日状态指示不再在行内以图标方式展示 —— 改为让下方的
@@ -1070,7 +1065,7 @@ const TaskRow: React.FC<{
           )}
           {(!hasSubtasks || hideExpandToggle) && <span className="task-row__toggle-spacer" aria-hidden="true" />}
           {/* 状态选择器推到行尾，margin-left:auto 让标题左侧不被挤。 */}
-          <StatusSelect status={todo.status} onChange={onCycle} variant="icon" />
+          {!isGroup && <StatusSelect status={todo.status} onChange={onCycle} variant="icon" />}
         </div>
         {/* 第二行：合并旧的 subtitle（优先级/进度/截止/绘图/子任务）+ 行尾
             动作按钮。同一行 flex 布局，左侧元信息（pill 区）、右侧操作。
@@ -1087,7 +1082,7 @@ const TaskRow: React.FC<{
                 点击根据当前状态切换：
                   - 未加入 → 加入今日（tooltip 预告下一步 = 切到"今天不做了"）
                   - 已加入 → 从今日剔除（tooltip 预告下一步 = 切到"今天要做的"） */}
-            {onTogglePlan && !archivedView && (
+            {onTogglePlan && !archivedView && !isGroup && (
               <button
                 type="button"
                 className={`task-row__action task-row__plan-btn${isSelfPlanned ? ' is-active' : ''}`}
@@ -1102,19 +1097,32 @@ const TaskRow: React.FC<{
                 <TodayGlyph planned={isSelfPlanned} />
               </button>
             )}
-            {/* + 子任务：创建时（creating=true）常驻可见作为视觉锚点。archivedView 不显示。 */}
             {onAddSubtask && (
               <button
                 type="button"
-                className="task-row__action task-row__add-subtask"
+                className={`task-row__action task-row__add-subtask${creating === 'task' ? ' is-current' : ''}`}
                 aria-label="添加子任务"
                 title="添加子任务"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onAddSubtask();
+                  onAddSubtask('task');
                 }}
               >
                 <PlusGlyph />
+              </button>
+            )}
+            {onAddSubtask && isGroup && (
+              <button
+                type="button"
+                className={`task-row__action task-row__add-subgroup${creating === 'group' ? ' is-current' : ''}`}
+                aria-label="新增子分组"
+                title="新增子分组"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddSubtask('group');
+                }}
+              >
+                <IconFolder size={14} />
               </button>
             )}
             {/* Per-row action — 在 active 列表是 quick delete；归档视图是 restore。 */}
@@ -1161,31 +1169,37 @@ const TaskRow: React.FC<{
  *  - 提交失败时（IPC res.ok=false 或空标题）父级保留 draft；本组件展示 is-error
  *    红色边框 + 抖动一次，让用户感知原因并立即修改重试 */
 const SubtaskCreateRow: React.FC<{
+  kind: TodoKind;
   draft: string;
   busy: boolean;
   onChange: (next: string) => void;
   /** 返回 true = 创建成功；false = 失败（draft 保留，触发 is-error） */
-  onSubmit: () => Promise<boolean>;
+  onSubmit: (kind: TodoKind) => Promise<boolean>;
   onCancel: () => void;
-}> = ({ draft, busy, onChange, onSubmit, onCancel }) => {
+}> = ({ kind, draft, busy, onChange, onSubmit, onCancel }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [showError, setShowError] = useState(false);
 
   useEffect(() => {
     inputRef.current?.focus();
-  }, []);
+  }, [kind]);
+
+  const submit = (): void => {
+    if (busy) return;
+    inputRef.current?.focus();
+    void onSubmit(kind).then((ok) => {
+      if (!ok) {
+        setShowError(true);
+        window.setTimeout(() => setShowError(false), 400);
+      }
+    });
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (busy) return;
-      void onSubmit().then((ok) => {
-        if (!ok) {
-          setShowError(true);
-          // 抖动结束后清除 class，避免下次正常提交时还残留红色
-          window.setTimeout(() => setShowError(false), 400);
-        }
-      });
+      submit();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onCancel();
@@ -1199,14 +1213,15 @@ const SubtaskCreateRow: React.FC<{
     >
       <div className="task-row__main">
         <div className="task-row__title-line">
-          <span className="task-row__icon" aria-hidden="true">
-            <PlusGlyph />
+          <span className="task-row__toggle-spacer" aria-hidden="true" />
+          <span className="task-row__subtask-type-icon" aria-hidden="true">
+            {kind === 'group' ? <IconFolder size={14} /> : <PlusGlyph />}
           </span>
           <input
             ref={inputRef}
             className="task-row__subtask-input"
             type="text"
-            placeholder="添加子任务…（回车创建，Esc 取消）"
+            placeholder={kind === 'group' ? '添加子分组…（回车创建，Esc 取消）' : '添加子任务…（回车创建，Esc 取消）'}
             value={draft}
             readOnly={busy}
             aria-busy={busy}
@@ -1216,6 +1231,12 @@ const SubtaskCreateRow: React.FC<{
             }}
             onKeyDown={handleKeyDown}
           />
+          <button type="button" className="task-row__action task-row__subtask-save"
+            aria-label={kind === 'group' ? '保存子分组' : '保存子任务'}
+            title={kind === 'group' ? '保存子分组' : '保存子任务'}
+            disabled={busy || !draft.trim()} onClick={submit}>
+            <IconCheck size={14} />
+          </button>
           <button
             type="button"
             className="task-row__action task-row__subtask-cancel"
@@ -1236,6 +1257,7 @@ const SubtaskCreateRow: React.FC<{
 
 const Subtitle: React.FC<{ todo: Todo; subtaskCount: number; subtaskDoneCount: number }> = ({ todo, subtaskCount, subtaskDoneCount }) => {
   const bits: React.ReactNode[] = [];
+  const isGroup = todo.kind === 'group';
   // Priority is rendered as a small colored chip next to the other metadata.
   // We render all 5 tiers — including very-low — so an explicit user choice
   // is always visible. The earlier "default ⇒ suppress" logic was for the old
@@ -1243,7 +1265,7 @@ const Subtitle: React.FC<{ todo: Todo; subtaskCount: number; subtaskDoneCount: n
   // is `low`, which still shows a chip; suppressing `very-low` would hide
   // the user's deliberate "this is unimportant" selection and made them
   // think the change didn't persist.
-  if (todo.priority) {
+  if (!isGroup && todo.priority) {
     bits.push(
       <span key="p" className={`task-row__prio task-row__prio--${todo.priority}`} title={`优先级：${PRIORITY_LABEL[todo.priority]}`}>
         <span className="task-row__prio-dot" aria-hidden="true" />
@@ -1253,14 +1275,14 @@ const Subtitle: React.FC<{ todo: Todo; subtaskCount: number; subtaskDoneCount: n
   }
   // 进度以 "X%" pill 紧跟优先级后，按优先级 pill 的色调淡化。Not-started
   // (0%) 不渲染，避免无意义的 "0%" 噪音。
-  if (todo.progress != null && todo.progress > 0) {
+  if (!isGroup && todo.progress > 0) {
     bits.push(
       <span key="prog" className="task-row__progress" title={`进度 ${todo.progress}%`}>
         {todo.progress}%
       </span>,
     );
   }
-  if (todo.dueAt) {
+  if (!isGroup && todo.dueAt) {
     bits.push(
       <span key="d" className="task-row__due">
         <IconCalendar size={11} className="task-row__due-icon" />
@@ -1281,7 +1303,7 @@ const Subtitle: React.FC<{ todo: Todo; subtaskCount: number; subtaskDoneCount: n
   }
   // Subtask progress: "done/total". When all subtasks are done the chip
   // uses the success colour so a glance tells you the branch is clear.
-  if (subtaskCount > 0) {
+  if (!isGroup && subtaskCount > 0) {
     const allDone = subtaskDoneCount === subtaskCount;
     bits.push(
       <span key="sub" className={allDone ? 'task-row__sub--done' : undefined}>
@@ -1328,25 +1350,6 @@ const TaskGlyph: React.FC<{ done: boolean }> = ({ done }) => (
       fill="none"
       stroke={done ? 'var(--fg-muted)' : 'var(--accent-primary)'}
       strokeWidth="1" strokeLinejoin="round" />
-  </svg>
-);
-
-// TaskBranchGlyph — folder glyph for tasks that HAVE subtasks. Same 14×14
-// stroke family as TaskGlyph so folders and leaves read as one icon set.
-// `open` rotates the tab to indicate expanded vs collapsed; `done` mutes.
-const TaskBranchGlyph: React.FC<{ open: boolean; done: boolean }> = ({ open, done }) => (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-    style={{ transition: 'transform .12s' }}>
-    <path d="M1.5 4.5h4l1.2 1.4h7.3a.5.5 0 01.5.5v7a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5V4.5z"
-      fill={done ? 'transparent' : 'var(--accent-primary-soft)'}
-      stroke={done ? 'var(--fg-muted)' : 'var(--accent-primary)'}
-      strokeWidth="1" strokeLinejoin="round" />
-    {/* folder tab — flips up when open, same as a classic file explorer */}
-    <path d="M5.5 4.5L6.7 5.9"
-      fill="none"
-      stroke={done ? 'var(--fg-muted)' : 'var(--accent-primary)'}
-      strokeWidth="1" strokeLinecap="round"
-      style={{ transform: open ? 'translateY(0)' : 'none' }} />
   </svg>
 );
 
@@ -1408,12 +1411,13 @@ const DeletedRow: React.FC<{
   onSelect: (id: string) => void;
   onRestore: (id: string) => void;
 }> = ({ todo, active, descendantCount, onSelect, onRestore }) => {
+  const isGroup = todo.kind === 'group';
   return (
     <li
       role="button"
       tabIndex={0}
       className={`task-row${active ? ' is-active' : ''}`}
-      data-priority={todo.priority || 'very-low'}
+      data-priority={isGroup ? undefined : todo.priority || 'very-low'}
       onClick={() => onSelect(todo.id)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') onSelect(todo.id);
@@ -1421,8 +1425,8 @@ const DeletedRow: React.FC<{
     >
       <div className="task-row__main">
         <div className="task-row__title-line">
-          <span className="task-row__icon" aria-hidden="true">
-            <TaskGlyph done={false} />
+          <span className={`task-row__icon${isGroup ? ' task-row__icon--group' : ''}`} aria-hidden="true">
+            {isGroup ? <IconFolder size={14} /> : <TaskGlyph done={false} />}
           </span>
           <span className="task-row__title">{todo.title || '(无标题)'}</span>
           <span className="task-row__deleted-time">{formatDateTime(todo.deletedAt)}</span>

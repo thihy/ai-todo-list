@@ -34,17 +34,33 @@ test('native steer reaches the next model step in the same active invocation and
       await window.todoList.settings.set({ provider: 'custom', customProviderId: 'steer-test', customProviders: [{ id: 'steer-test', name: 'Test', protocol: 'openai', baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: 'test', model: 'steer-test' }] });
       const conversation = await window.todoList.conversation.create({ title: '原生 Steer 验证' }); if (!conversation.ok) throw Error(conversation.message); return conversation.data.conversation.id;
     }, port);
-    const active = handle.win.evaluate(id => window.todoList.ai.ask({ conversationId: id, invocationId: 'same-invocation', prompt: '读取任务统计后继续回答。' }), id);
+    await handle.win.reload();
+    await expect(handle.win.locator('.aipane__conv-title')).toHaveText('原生 Steer 验证');
+    const input = handle.win.locator('.aipane__composer textarea');
+    await input.fill('读取任务统计后继续回答。');
+    await input.press('Enter');
     await firstRequest;
-    const accepted = await handle.win.evaluate(id => window.todoList.ai.steer({ conversationId: id, invocationId: 'same-invocation', prompt: 'STEER_SAME_TURN：后续回答请使用中文。' }), id);
-    expect(accepted.ok && accepted.data.accepted).toBe(true);
     const running = await handle.win.evaluate(id => window.todoList.ai.execution(id), id);
     expect(running.ok && running.data.invocations).toHaveLength(1);
+    if (!running.ok) throw Error(running.message);
+    const accepted = await handle.win.evaluate(({ id, invocationId }) => window.todoList.ai.steer({ conversationId: id, invocationId, prompt: 'STEER_SAME_TURN：后续回答请使用中文。' }), { id, invocationId: running.data.invocations[0].invocationId });
+    expect(accepted.ok && accepted.data.accepted).toBe(true);
     release();
-    const result = await active;
-    expect(result.ok && result.data.content).toContain('STEER_SEEN'); expect(steerSeen).toBe(true);
+    const checkOrder = async () => {
+      const marker = handle.win.getByText('STEER_SAME_TURN：后续回答请使用中文。', { exact: true });
+      await expect(marker).toBeVisible();
+      await expect(handle.win.getByText('STEER_SEEN', { exact: true })).toBeVisible();
+      expect(await marker.evaluate(element => {
+        const response = [...document.querySelectorAll('.bubble--assistant')].find(item => item.textContent?.includes('STEER_SEEN'));
+        return !!response && !!(element.compareDocumentPosition(response) & Node.DOCUMENT_POSITION_FOLLOWING);
+      })).toBe(true);
+    };
+    await checkOrder();
+    expect(steerSeen).toBe(true);
     const history = await handle.win.evaluate(id => window.todoList.conversation.history(id), id);
     expect(history.ok && history.data.turns.some(turn => turn.type === 'user' && turn.text.includes('STEER_SAME_TURN'))).toBe(true);
+    await handle.win.reload();
+    await checkOrder();
   } finally { release(); await handle.app.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
@@ -124,14 +140,15 @@ test('reload recovers authoritative running state and clears it only after backe
     const snapshot = await handle.win.evaluate(id => window.todoList.ai.execution(id), id);
     expect(snapshot.ok && snapshot.data.invocations).toHaveLength(1);
     await handle.win.reload(); await openAiPane(handle.win);
-    await expect(handle.win.getByRole('status', { name: '实际执行状态' })).toHaveText('后台正在执行…');
+    const stop = handle.win.getByRole('button', { name: '停止生成', exact: true });
+    await expect(stop).toBeVisible();
     if (!snapshot.ok) throw Error(snapshot.message);
     const steering = await handle.win.evaluate(({ id, invocationId }) => window.todoList.ai.steer({ conversationId: id, invocationId, prompt: 'STEER_MARKER' }), { id, invocationId: snapshot.data.invocations[0].invocationId });
     expect(steering.ok && steering.data.accepted).toBe(true);
     await handle.win.screenshot({ path: test.info().outputPath('backend-running-after-reload.png') });
     release();
     await expect.poll(async () => { const result = await handle.win.evaluate(id => window.todoList.ai.execution(id), id); return result.ok ? result.data.invocations.length : -1; }).toBe(0);
-    await expect(handle.win.getByRole('status', { name: '实际执行状态' })).toHaveCount(0);
+    await expect(stop).toHaveCount(0);
     await expect(handle.win.getByText('STEER_ACCEPTED', { exact: false }).first()).toBeVisible();
     await handle.win.evaluate(id => window.todoList.aiPermissionPreset.set({ conversationId: id, preset: 'workspace-write' }), id);
     const recovery = await handle.win.evaluate(async id => {

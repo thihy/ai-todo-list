@@ -278,6 +278,7 @@ export function handleUserApprovalRequest(req: {
     toolName: string;
     callId?: unknown;
     reason?: string;
+    preview?: string;
     signal?: AbortSignal;
   }): Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'> {
     const convId = req.agent?.id != null ? String(req.agent.id) : '';
@@ -325,6 +326,7 @@ export function handleUserApprovalRequest(req: {
             invocationId: '',
             toolName: req.toolName,
             reason: req.reason ?? '',
+            preview: req.preview,
             expiresAtMs,
           });
         }

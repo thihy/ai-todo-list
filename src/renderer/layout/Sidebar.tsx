@@ -52,10 +52,11 @@ export const Sidebar: React.FC<{
     } finally { petToggleBusy.current = false; }
   };
   const today = todayDateKey();
+  const tracked = data.filter(t => t.kind !== 'group');
   const counts = {
-    today: data.filter(t => t.plannedFor === today).length,
-    'non-today': data.filter(t => t.plannedFor !== today).length,
-    all: data.length,
+    today: tracked.filter(t => t.plannedFor === today).length,
+    'non-today': tracked.filter(t => t.plannedFor !== today).length,
+    all: tracked.length,
   };
   return (
   <nav className="sidebar" aria-label="侧边导航">

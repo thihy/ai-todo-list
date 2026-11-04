@@ -5,6 +5,8 @@ export interface FileAccessSettings {
   externalFileAccess?: 'deny' | 'ask';
   externalReadDirs?: string[];
   skillDirs?: string[];
+  sandboxReadDirs?: string[];
+  sandboxWriteDirs?: string[];
 }
 
 export const standardSkillRoot = (): string => join(homedir(), '.agents', 'skills');
@@ -30,6 +32,8 @@ export function validateFileAccessPatch(value: FileAccessSettings): FileAccessSe
   return {
     ...(value.externalFileAccess !== undefined ? { externalFileAccess: value.externalFileAccess } : {}),
     ...(value.externalReadDirs !== undefined ? { externalReadDirs: directoryList(value.externalReadDirs) } : {}),
+    ...(value.sandboxReadDirs !== undefined ? { sandboxReadDirs: directoryList(value.sandboxReadDirs) } : {}),
+    ...(value.sandboxWriteDirs !== undefined ? { sandboxWriteDirs: directoryList(value.sandboxWriteDirs) } : {}),
     ...(value.skillDirs !== undefined ? { skillDirs: directoryList(value.skillDirs) } : {}),
   };
 }

@@ -62,7 +62,7 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'todo_list',
     ...wire('todo_list'),
-    description: 'List TODO items, optionally filtered. Every field is optional; omit all of them to return every todo. The model may pass status/priority/tag as a single string or a JSON array. "all" / unknown values for status/priority mean no filter.',
+    description: 'List TODO items, optionally filtered. Every field is optional. Records with kind=group are untracked groups. Use them as parent or content references and ignore their tracking fields. The model may pass status/priority/tag as a single string or a JSON array. "all" / unknown values for status/priority mean no filter.',
     parameters: {
       description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
       status: { type: 'string', description: 'Filter by status: next | doing | done | cancelled | blocked (or comma-separated)' },

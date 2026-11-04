@@ -12,6 +12,7 @@ import { cpSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { userInfo } from 'node:os';
 import { installRouter, okResult, failResult, register } from './ipc/router';
+import { pickDirectory } from './ipc/pick-directory';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDrawingCanvasHandlers, getDrawingCanvasHost } from './ipc/drawing-canvas-handlers';
@@ -287,12 +288,14 @@ function bootstrap(): void {
     register('app.compactProgress', (_event, req) => {
       const todo = repo.get(req.todoId);
       if (!todo || todo.deletedAt !== null) return failResult('todo_not_found', '任务不存在或已删除');
+      if (todo.kind === 'group') return failResult('group_untracked', '分组不参与待办跟踪');
       compact.showProgress(todo.id);
       return okResult(undefined);
     });
     register('app.compactTaskMenu', async (_event, req) => {
       const todo = repo.get(req.todoId);
       if (!todo || todo.deletedAt !== null) return failResult('todo_not_found', '任务不存在或已删除');
+      if (todo.kind === 'group') return failResult('group_untracked', '分组不参与待办跟踪');
       return okResult(await compact.popupTaskMenu(todo));
     });
     const { TaskDirectoryStore } = await import('./files/task-directories');
@@ -921,6 +924,25 @@ function registerSettingsHandlers(
   oldRootDir: string,
 ): void {
   register('settings.get', () => Promise.resolve(okResult(store.publicView())));
+  register('settings.pickSandboxDirectories', async (event) => {
+    try {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const path = await pickDirectory(owner, { title: '选择要授权的沙箱目录' });
+      if (path === null) return okResult([]);
+      const { inspectSandboxDirectory } = await import('./ai/sandbox-local-path');
+      return okResult([await inspectSandboxDirectory(path)]);
+    } catch (error) {
+      return failResult('sandbox_directory_pick_failed', error instanceof Error ? error.message : String(error));
+    }
+  });
+  register('settings.checkSandbox', async () => {
+    try {
+      const { checkConfiguredSandbox } = await import('./ai/configured-sandbox');
+      return okResult(await checkConfiguredSandbox(store, oldRootDir));
+    } catch (error) {
+      return failResult('sandbox_check_failed', error instanceof Error ? error.message : String(error));
+    }
+  });
   register('settings.set', async (_e, req) => {
     // Settings writes hit the disk synchronously inside `store.patch` /
     // `mergeCustomProviders` (writeFileSync on userData/config.json). A full
@@ -936,6 +958,9 @@ function registerSettingsHandlers(
         ...(req.shellExecutionMode !== undefined ? { shellExecutionMode: req.shellExecutionMode } : {}),
         ...(req.externalFileAccess !== undefined ? { externalFileAccess: req.externalFileAccess } : {}),
         ...(req.externalReadDirs !== undefined ? { externalReadDirs: req.externalReadDirs } : {}),
+        ...(req.sandboxReadDirs !== undefined ? { sandboxReadDirs: req.sandboxReadDirs } : {}),
+        ...(req.sandboxWriteDirs !== undefined ? { sandboxWriteDirs: req.sandboxWriteDirs } : {}),
+        ...(req.sandboxNetworkMode !== undefined ? { sandboxNetworkMode: req.sandboxNetworkMode } : {}),
         ...(req.skillDirs !== undefined ? { skillDirs: req.skillDirs } : {}),
         ...(req.provider ? { provider: req.provider } : {}),
         ...(req.model ? { model: req.model } : {}),
@@ -1003,16 +1028,12 @@ function registerSettingsHandlers(
   register('settings.chooseDataDir', async () => {
     try {
       const { dialog, app: electronApp } = await import('electron');
-      const win = BrowserWindow.getFocusedWindow() ?? undefined;
-      const res = await dialog.showOpenDialog(win as never, {
+      const win = BrowserWindow.getFocusedWindow();
+      const chosen = await pickDirectory(win, {
         title: '选择数据目录',
-        properties: ['openDirectory', 'createDirectory'],
         defaultPath: store.getDataDir(),
-      });
-      if (res.canceled || res.filePaths.length === 0) {
-        return okResult({ path: null });
-      }
-      const chosen = res.filePaths[0];
+      }, true);
+      if (chosen === null) return okResult({ path: null });
 
       // Refuse a no-op or nested-in-source move that would recurse forever.
       if (chosen === oldRootDir || oldRootDir.startsWith(chosen + '\\') || oldRootDir.startsWith(chosen + '/')) {

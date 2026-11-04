@@ -19,7 +19,16 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
   let compactionFailure: string | undefined;
   const toolFailures = new Map<string, string>();
   const activity = createPiActivityReporter(session, onEvent);
+  let receivedInitialUserMessage = false;
   const off = session.subscribe(event => {
+    if (event.type === 'message_start' && event.message.role === 'user') {
+      if (receivedInitialUserMessage) {
+        const content = event.message.content;
+        const text = typeof content === 'string' ? content : content.filter(block => block.type === 'text').map(block => block.text).join('\n');
+        onEvent({ type: 'user/steering', data: { text } });
+      }
+      receivedInitialUserMessage = true;
+    }
     for (const value of piEvent(event as Parameters<typeof piEvent>[0])) onEvent(value);
     activity(event);
     if (requireSuccessfulTools && event.type === 'tool_execution_end') {

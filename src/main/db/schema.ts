@@ -900,6 +900,19 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
     const columns = db.prepare('PRAGMA table_info(todos)').all() as Array<{ name: string }>;
     if (!columns.some(column => column.name === 'metadata_json')) db.exec("ALTER TABLE todos ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'");
   } },
+  { version: 27, sql: '', run: db => {
+    const columns = db.prepare('PRAGMA table_info(todos)').all() as Array<{ name: string }>;
+    if (!columns.some(column => column.name === 'kind')) {
+      db.exec("ALTER TABLE todos ADD COLUMN kind TEXT NOT NULL DEFAULT 'task' CHECK (kind IN ('task', 'group'))");
+    }
+  } },
+  { version: 28, sql: '', run: db => {
+    const columns = db.prepare('PRAGMA table_info(conversations)').all() as Array<{ name: string }>;
+    if (!columns.some(column => column.name === 'todo_id')) {
+      db.exec('ALTER TABLE conversations ADD COLUMN todo_id TEXT REFERENCES todos(id) ON DELETE SET NULL');
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_todo ON conversations(todo_id) WHERE todo_id IS NOT NULL');
+  } },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20

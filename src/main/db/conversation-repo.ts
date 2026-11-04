@@ -101,16 +101,29 @@ export class ConversationRepo {
    * sidebar before the user renames either. The caller can pass an explicit
    * title to skip the default.
    */
-  create(opts?: { title?: string; automationId?: string }): Conversation {
+  create(opts?: { title?: string; automationId?: string; todoId?: string }): Conversation {
     const id = newId();
     const now = Date.now();
     const title = opts?.title ?? `新对话 ${new Date(now).toLocaleString('zh-CN', { hour12: false })}`;
     this.db
       .prepare(
-        'INSERT INTO conversations(id, title, created_at, updated_at, archived, automation_id) VALUES (?, ?, ?, ?, 0, ?)',
+        'INSERT INTO conversations(id, title, created_at, updated_at, archived, automation_id, todo_id) VALUES (?, ?, ?, ?, 0, ?, ?)',
       )
-      .run(id, title, now, now, opts?.automationId ?? null);
+      .run(id, title, now, now, opts?.automationId ?? null, opts?.todoId ?? null);
     return { id, title, createdAt: now, updatedAt: now, archived: false, permissionPreset: null, automationId: opts?.automationId ?? null };
+  }
+
+  forTodo(todoId: string): Conversation {
+    return this.db.transaction(() => {
+      const todo = this.db.prepare('SELECT title FROM todos WHERE id = ? AND deleted_at IS NULL').get(todoId) as { title: string } | undefined;
+      if (!todo) throw new Error('待办不存在或已删除');
+      const existing = this.db.prepare('SELECT id FROM conversations WHERE todo_id = ?').get(todoId) as { id: string } | undefined;
+      if (!existing) return this.create({ title: todo.title, todoId });
+      const conversation = this.get(existing.id)!;
+      if (!conversation.archived) return conversation;
+      this.unarchive(existing.id);
+      return this.get(existing.id)!;
+    }).immediate();
   }
 
   rename(id: string, title: string): boolean {
@@ -192,13 +205,13 @@ export class ConversationRepo {
    */
   sweep(maxCount: number): string[] {
     if (!Number.isFinite(maxCount) || maxCount <= 0) return [];
-    const current = this.count(false); // 仅未归档
+    const { c: current } = this.db.prepare('SELECT COUNT(*) AS c FROM conversations WHERE archived = 0 AND todo_id IS NULL').get() as { c: number };
     if (current <= maxCount) return [];
     const overflow = current - maxCount;
     const selectIds = this.db
       .prepare<[number]>(
         `SELECT id FROM conversations
-         WHERE archived = 0
+         WHERE archived = 0 AND todo_id IS NULL
          ORDER BY updated_at ASC
          LIMIT ?`,
       )

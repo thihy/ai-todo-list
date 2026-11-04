@@ -26,7 +26,7 @@ import { Composer, type ExternalAiSubmitDetail } from './components/Composer';
 import { DRAWING_AI_SUBMIT_EVENT } from './drawing/annotations';
 import { TodoListPane } from './panes/TodoListPane';
 import { TaskListPanel } from './layout/TaskListPanel';
-import type { Todo } from '../shared/todo-types';
+import type { Todo, TodoKind } from '../shared/todo-types';
 // TodoEditorPane is the task-detail body. Only rendered when the user has
 // actually selected a task — split it off so the typical cold-start (no
 // selection yet) doesn't pay for its dependencies (MarkdownEditor +
@@ -99,7 +99,7 @@ export const App: React.FC = () => {
   const toast = useToastBus();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState<TodoKind | null>(null);
   const [pendingAiSubmits, setPendingAiSubmits] = useState<ExternalAiSubmitDetail[]>([]);
   const [listFilter, setListFilter] = useState<ListFilter>({ kind: 'all' });
   const [listSort, setListSort] = useState<SortKey>('alpha');
@@ -177,7 +177,7 @@ export const App: React.FC = () => {
       }
       // 没有任何活跃任务时不弹——"今天安排些什么？"对空库没意义。仍写
       // lastPlanGuideDate 避免当天反复判定同一段空状态。
-      const active = all.filter((t) => !t.archivedAt && !t.deletedAt);
+      const active = all.filter((t) => t.kind !== 'group' && !t.archivedAt && !t.deletedAt);
       if (active.length === 0) {
         settings.patch({ lastPlanGuideDate: todayKey }).catch(() => {
           /* 空库引导抑制失败不影响主流程，静默 */
@@ -198,7 +198,7 @@ export const App: React.FC = () => {
       if (!res.ok) return;
       setPlanCandidates(
         (res.data as Todo[]).filter(
-          (t) => !t.archivedAt && !t.deletedAt,
+          (t) => t.kind !== 'group' && !t.archivedAt && !t.deletedAt,
         ),
       );
       setPlanGuideOpen(true);
@@ -206,7 +206,10 @@ export const App: React.FC = () => {
   });
 
   useEffect(() => {
-    const onHash = () => setRoute(parseHash(location.hash));
+    const onHash = () => {
+      setHighlightId(null);
+      setRoute(parseHash(location.hash));
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -362,10 +365,9 @@ export const App: React.FC = () => {
   // 那一行"，但**不能**跳转 —— 行内输入框刻意保留焦点以便连续创建，
   // 跳走会打断这个输入流。所以高亮走独立的 state，不改 hash。
   //
-  // 路由选中优先：只要用户点开了某个任务详情，就以路由为准，清掉高亮，
-  // 免得同时出现"高亮的是 A、详情是 B"这种自相矛盾的画面。
+  // 行内创建时短暂突出新节点。导航时清除高亮，恢复显示详情对应的节点。
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const listHighlightId = selectedId ?? highlightId;
+  const listHighlightId = highlightId ?? selectedId;
   const showFullscreen = view === 'list' && fullscreenTodoId !== null && selectedId === fullscreenTodoId;
 
   // Per-task selected-doc tab: in-memory map wins (session override). The
@@ -382,7 +384,7 @@ export const App: React.FC = () => {
     const canonical = routeToHash(route);
     if (location.hash !== canonical) history.replaceState(history.state, '', canonical);
     if (!route.drawingId) return;
-    setComposing(false);
+    setComposing(null);
     const tabId = `g:${route.drawingId}`;
     setSelectedDocByTodo(previous => ({ ...previous, [route.id]: tabId }));
     void window.todoList.todo.setSelectedDoc(route.id, tabId);
@@ -506,7 +508,7 @@ export const App: React.FC = () => {
                         setHighlightId(null);
                         navigate(routeToHash({ name: 'todo', id }));
                       }}
-                      onCompose={() => setComposing(true)}
+                      onCompose={(kind = 'task') => setComposing(kind)}
                       onCollapse={toggleList}
                       toastBus={toast}
                     />
@@ -537,7 +539,7 @@ export const App: React.FC = () => {
                 <TaskDetail
                   todoId={selectedId}
                   composing={composing}
-                  onCloseCompose={() => setComposing(false)}
+                  onCloseCompose={() => setComposing(null)}
                   onAiSubmit={(detail) => {
                     setPendingAiSubmits(previous => [...previous, detail]);
                     openAi();
@@ -562,6 +564,7 @@ export const App: React.FC = () => {
           {aiOpen && <PaneDivider onDrag={(dx) => setAiWidth(aiWidth - dx)} />}
           <AIPanel
             open={aiOpen}
+            selectedTodoId={selectedId}
             width={aiWidth}
             onToggle={toggleAi}
             externalSubmit={pendingAiSubmits[0] ?? null}
@@ -569,7 +572,7 @@ export const App: React.FC = () => {
           />
         </div>
         <Statusbar route={route} />
-        <CommandPaletteHost open={paletteOpen} onClose={() => setPaletteOpen(false)} navigate={navigate} onCompose={() => { setPaletteOpen(false); setComposing(true); }} />
+        <CommandPaletteHost open={paletteOpen} onClose={() => setPaletteOpen(false)} navigate={navigate} onCompose={() => { setPaletteOpen(false); setComposing('task'); }} />
         <Suspense fallback={null}>
           <SettingsModal open={settingsOpen} onClose={closeSettings} />
         </Suspense>
@@ -588,7 +591,7 @@ export const App: React.FC = () => {
 
 const TaskDetail: React.FC<{
   todoId: string | null;
-  composing: boolean;
+  composing: TodoKind | null;
   onCloseCompose: () => void;
   onAiSubmit: (detail: ExternalAiSubmitDetail) => void;
   navigate: (to: string) => void;
@@ -601,6 +604,8 @@ const TaskDetail: React.FC<{
     return (
       <div className="task-detail task-detail--compose">
         <Composer
+          key={composing}
+          kind={composing}
           onClose={onCloseCompose}
           navigate={navigate}
           onAiSubmit={onAiSubmit}
@@ -666,6 +671,7 @@ const FullscreenDoc: React.FC<{
             <DocumentsView
               todoId={todoId}
               taskTitle={taskTitle}
+              isGroup={todo?.kind === 'group'}
               onFullscreen={onExit}
               selectedDocId={selectedDocId ?? todo?.selectedDocTab ?? null}
               onSelectDoc={onSelectDoc}

@@ -120,6 +120,7 @@ export const DocumentsView: React.FC<{
   /** Task title — included in the focus push so the AI sees it without a
    *  separate todo.get call. Optional; falls back to a generic title. */
   taskTitle?: string | null;
+  isGroup?: boolean;
   /** Open the editor fullscreen (hides the task list; AI pane stays). */
   onFullscreen?: () => void;
   /** Controlled active tab id, lifted to the App so the selection survives
@@ -127,7 +128,7 @@ export const DocumentsView: React.FC<{
    *  when omitted, DocumentsView falls back to its own internal state. */
   selectedDocId?: string | null;
   onSelectDoc?: ((tabId: string) => void) | null;
-}> = ({ todoId, taskTitle, onFullscreen, selectedDocId, onSelectDoc }) => {
+}> = ({ todoId, taskTitle, isGroup, onFullscreen, selectedDocId, onSelectDoc }) => {
   const { documents, error, refresh, refreshFromDisk } = useDocuments(todoId);
   const [createError, setCreateError] = useState<string | null>(null);
   const [diskRevision, setDiskRevision] = useState(0);
@@ -171,12 +172,12 @@ export const DocumentsView: React.FC<{
       return {
         kind: f.kind,
         fileName: f.fileName,
-        label: f.label,
+        label: isGroup && f.kind === 'progress' ? '概览' : f.label,
         drawingId: f.kind === 'drawing' ? drawingFileId(todoId, f.fileName) : null,
         thumb: null,
       };
     });
-  }, [documents, todoId]);
+  }, [documents, todoId, isGroup]);
 
   const tabId = (t: Tab): string => (t.drawingId ? `g:${t.drawingId}` : `d:${t.fileName}`);
 

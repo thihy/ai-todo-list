@@ -19,7 +19,7 @@ import { globalSkillRoots } from '../ai/file-access';
 import { isWithinWorkspace } from '../ai/path-guard';
 import { handleUserQuestionRequest, handleUserApprovalRequest, drainPendingForConversation } from './interactions';
 import { CanvasImageStore } from './image-store';
-import { createWindowsShellOperations } from './windows-shell';
+import { configuredShell } from './configured-sandbox';
 import { BackgroundJobRegistry } from './background-jobs';
 import { createBackgroundTools, withBackgroundShell } from './sdk-background-tools';
 import { logger } from '../logger';
@@ -104,9 +104,11 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           if (active.get(id)?.denied.has(signature)) throw new Error('APPROVAL_NOT_GRANTED: 相同请求此前未获允许。停止该写入意图，不要重试或换工具试探。');
           const deniedByPolicy = active.get(id)?.policyDenied.get(signature);
           if (deniedByPolicy) throw new Error(deniedByPolicy);
+          const shell = ['pwsh', 'powershell', 'bash'].includes(name);
           const ask = async (reason: string) => {
             rejectUnattendedInteraction(id, `${name} 需要额外确认（${reason}），后台运行无法等待确认`);
-            const outcome = await handleUserApprovalRequest({ agent, toolName: name, reason, signal });
+            const preview = JSON.stringify(shell ? { ...args as Record<string, unknown>, workingDirectory: workspace } : args, null, 2);
+            const outcome = await handleUserApprovalRequest({ agent, toolName: name, reason, preview, signal });
             if (outcome === 'allowed-once') return true;
             active.get(id)?.denied.add(signature);
             throw new Error(approvalFailureMessage(outcome));
@@ -127,7 +129,6 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
               return ask(`读取工作区外的路径：${path}`);
             }
           }
-          const shell = ['pwsh', 'powershell', 'bash'].includes(name);
           if (full || (!shell && tierFor(name) !== 'block') || ['skill', 'skill_list', 'find', 'glob', 'ls', 'ask_user_question', 'ask_user_approval'].includes(name)) return true;
           if (currentPreset(id) === 'auto') {
             if (active.get(id)?.denied.size || active.get(id)?.policyDenied.size) return ask('本轮已有操作被拒绝，请人工核对本次调用参数后决定。');
@@ -143,7 +144,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
             }
             return ask(review.reason);
           }
-          return ask(JSON.stringify(args));
+          return ask(policy.kind === 'ask' && policy.reason ? policy.reason : '当前权限预设要求你确认本次操作。');
         };
         const services = {
           get(name: string): unknown {
@@ -165,16 +166,9 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           sessionManager.appendCustomEntry('assistant-plan', args);
           return { content: [{ type: 'text', text: JSON.stringify(args) }], details: args };
         } });
-        const builtins = createSdkTools(workspace, { powershell: process.platform === 'win32' ? createWindowsShellOperations({
-          workspace, tempRoot: join(root, 'shell-temp'),
-          nativeBinaryDir: app.isPackaged ? join(process.resourcesPath, 'ai', 'mxc', process.arch) : undefined,
-          executionMode: () => deps.settings.get().shellExecutionMode,
-          policy: () => ({
-            allowWrite: currentPreset(id) !== 'read-only',
-            unrestricted: currentPreset(id) === 'danger-full-access',
-            readonlyPaths: [builtinSkillsDir, ...globalSkillRoots(), ...deps.settings.get().skillDirs, ...deps.settings.get().externalReadDirs],
-          }),
-        }) : undefined });
+        const builtins = createSdkTools(workspace, { powershell: process.platform === 'win32'
+          ? configuredShell(deps.settings, join(root, '..'), workspace, () => currentPreset(id) !== 'read-only')
+          : undefined });
         for (const builtin of builtins) {
           const original = ['powershell', 'bash'].includes(builtin.name) ? withBackgroundShell(builtin, jobs, id, () => active.get(id)?.invocationId) : builtin;
           const name = original.name === 'powershell' ? 'pwsh' : original.name;
@@ -214,7 +208,15 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         if (options.toolFilter) for (let index = tools.length - 1; index >= 0; index--) if (!options.toolFilter(id, tools[index].name)) tools.splice(index, 1);
         const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: persona + '\n' + (options.systemPrompt?.(id) ?? ''), tools, sessionManager, skillCatalog: skills,
           extensions: [pi => {
-            pi.on('before_agent_start', event => ({ systemPrompt: `${event.systemPrompt}\n当前 PowerShell 执行方式：${deps.settings.get().shellExecutionMode === 'direct' ? '直接执行（子进程使用 Windows 用户的文件系统与网络权限）' : '沙箱执行（MXC 隔离并禁止命令联网）'}。${active.get(id)?.automation ? `\n${automationInstructions}` : ''}` }));
+            pi.on('before_agent_start', event => {
+              const { shellExecutionMode, sandboxNetworkMode } = deps.settings.get();
+              const shellPolicy = shellExecutionMode === 'direct'
+                ? '直接执行（子进程使用 Windows 用户的文件系统与网络权限）'
+                : sandboxNetworkMode === 'outbound'
+                  ? '沙箱执行（MXC 隔离，网络策略为允许出站联网）'
+                  : '沙箱执行（MXC 隔离，网络策略为离线隔离）';
+              return { systemPrompt: `${event.systemPrompt}\n当前 PowerShell 执行方式：${shellPolicy}。${active.get(id)?.automation ? `\n${automationInstructions}` : ''}` };
+            });
             if (drawingContext) pi.on('context', async event => {
               const content = await drawingContext.read();
               if (content) return { messages: [...event.messages, { role: 'custom' as const, customType: 'todo-live-drawing', content, display: false, timestamp: Date.now() }] };

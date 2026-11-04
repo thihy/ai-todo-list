@@ -55,6 +55,7 @@ export function registerTodoHandlers(
       // logged but don't roll back the DB insert.
       const fresh = repo.get(todo.id)!;
       writeTodoJson(resolveTaskDir(todo.id), {
+        kind: fresh.kind,
         id: fresh.id,
         title: fresh.title,
         status: fresh.status,
@@ -102,6 +103,7 @@ export function registerTodoHandlers(
         // snapshot belongs at the new path.
         const taskDir = resolveTaskDir(req.id);
         writeTodoJson(taskDir, {
+          kind: updated.kind,
           id: updated.id,
           title: updated.title,
           status: updated.status,
@@ -119,6 +121,7 @@ export function registerTodoHandlers(
         // snapshot fresh so the file mirror doesn't drift.
         const taskDir = resolveTaskDir(req.id);
         writeTodoJson(taskDir, {
+          kind: updated.kind,
           id: updated.id,
           title: updated.title,
           status: updated.status,

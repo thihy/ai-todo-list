@@ -33,7 +33,6 @@ vi.mock('../../src/renderer/hooks/useTodoListApi', async () => {
 vi.mock('../../src/renderer/hooks/useChatAutoFollow', () => ({ useChatAutoFollow: () => harness.follow }));
 vi.mock('../../src/renderer/data-bus', () => ({ useDataVersion: () => 0 }));
 
-vi.mock('../../src/renderer/components/icons', () => ({ IconHistory: () => null, IconCollapseBar: () => null }));
 vi.mock('../../src/renderer/components/Composer', () => ({ AI_SUBMIT_EVENT: 'test:submit' }));
 vi.mock('../../src/renderer/ai/AIComposer', async () => {
   const react = await import('react');

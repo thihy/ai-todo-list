@@ -191,6 +191,8 @@ const api: TodoListApi = {
   },
   settings: {
     get: () => invoke('settings.get', undefined as never),
+    checkSandbox: () => invoke('settings.checkSandbox', undefined as never),
+    pickSandboxDirectories: () => invoke('settings.pickSandboxDirectories', undefined as never),
     set: (patch: SettingsPatchArgs) => invoke('settings.set', patch),
     chooseDataDir: () => invoke('settings.chooseDataDir', undefined as never),
   },

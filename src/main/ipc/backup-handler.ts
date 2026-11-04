@@ -19,7 +19,8 @@
 
 import { okResult, failResult, register } from './router';
 import type Database from 'better-sqlite3';
-import { dialog, BrowserWindow, app } from 'electron';
+import { BrowserWindow, app } from 'electron';
+import { pickDirectory } from './pick-directory';
 import { createBackup, BackupError } from '../backup/backup-service';
 import { logger } from '../logger';
 
@@ -36,16 +37,11 @@ export function registerBackupHandlers(opts: {
   // familiar navigation root; the user can navigate elsewhere.
   register('app.backup.chooseDest', async () => {
     try {
-      const win = BrowserWindow.getFocusedWindow() ?? undefined;
-      const res = await dialog.showOpenDialog(win as never, {
+      const path = await pickDirectory(BrowserWindow.getFocusedWindow(), {
         title: '选择备份目录',
-        properties: ['openDirectory', 'createDirectory'],
         defaultPath: app.getPath('documents'),
-      });
-      if (res.canceled || res.filePaths.length === 0) {
-        return okResult({ canceled: true });
-      }
-      return okResult({ canceled: false, path: res.filePaths[0] });
+      }, true);
+      return okResult(path === null ? { canceled: true } : { canceled: false, path });
     } catch (err) {
       const msg = (err as Error).message || '选择目录失败';
       logger.warn(`backup: chooseDest failed: ${msg}`);

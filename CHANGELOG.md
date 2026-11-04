@@ -4,6 +4,13 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc29] - 2026-11-04
+
+- AI 助手支持跟随待办切换专属对话，工具栏显示关闭、正在跟随和暂未跟随三种状态。
+- 任务树支持不跟踪的分组、子分组和同级分组名称检查。
+- 安全设置支持沙箱目录授权、执行检查和独立的 PowerShell 沙箱网络策略。
+- 修复 AI 引导消息顺序、任务状态菜单对齐及目录选择。
+
 ## [1.0.0-rc28] - 2026-11-04
 
 ### Fixed

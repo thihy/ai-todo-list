@@ -12,6 +12,7 @@ import type {
   Todo,
   TodoCreate,
   TodoFilter,
+  TodoKind,
   TodoPatch,
   TodoStats,
   TodoStatus,
@@ -33,6 +34,7 @@ import type {
 export const PROGRESS_MERGE_WINDOW_MS = 5 * 60_000;
 
 interface TodoRow {
+  kind: TodoKind;
   id: string;
   title: string;
   status: TodoStatus;
@@ -52,6 +54,7 @@ interface TodoRow {
 
 function rowToTodo(row: TodoRow, tags: string[], drawingIds: string[], attachmentIds: string[]): Todo {
   return {
+    ...(row.kind === 'group' ? { kind: row.kind } : {}),
     metadata: validateTaskMetadata(JSON.parse((row as TodoRow & { metadata_json?: string }).metadata_json ?? '{}')),
     id: row.id,
     title: row.title,
@@ -93,6 +96,9 @@ export class TodoRepo {
   list(filter: TodoFilter = {}): Todo[] {
     const where: string[] = [];
     const params: (string | number)[] = [];
+    if (filter.status?.length || filter.priority?.length || filter.dueBefore != null || filter.dueAfter != null) {
+      where.push("kind = 'task'");
+    }
 
     if (filter.status?.length) {
       where.push(
@@ -168,34 +174,41 @@ export class TodoRepo {
   create(input: TodoCreate, bodyPath = 'progress.md'): Todo {
     const id = newId();
     const now = Date.now();
-    const status = input.status ?? 'next';
-    const priority = input.priority ?? 'low';
-    const dueAt = input.dueAt ?? null;
+    const kind = input.kind ?? 'task';
+    const status = kind === 'group' ? 'next' : (input.status ?? 'next');
+    const priority = kind === 'group' ? 'low' : (input.priority ?? 'low');
+    const dueAt = kind === 'group' ? null : (input.dueAt ?? null);
     const parentId = input.parentId ?? null;
-    const plannedFor = input.plannedFor ?? null;
+    const plannedFor = kind === 'group' ? null : (input.plannedFor ?? null);
     const metadata = validateTaskMetadata(input.metadata ?? {});
 
     // Validate parent exists when set. We don't enforce a "depth" limit —
     // the renderer (and the user) can nest arbitrarily deep; the data model
     // doesn't care.
     if (parentId !== null) {
-      const exists = this.db.prepare('SELECT 1 FROM todos WHERE id = ?').get(parentId);
-      if (!exists) throw new Error(`parent_not_found: ${parentId}`);
+      const parent = this.db.prepare<[ULID], { kind: TodoKind }>('SELECT kind FROM todos WHERE id = ?').get(parentId);
+      if (!parent) throw new Error(`parent_not_found: ${parentId}`);
+      if (kind === 'group' && parent.kind !== 'group') throw new Error('子分组只能创建在分组下');
     }
 
     const tx = this.db.transaction(() => {
+      if (kind === 'group' && this.db.prepare(
+        "SELECT 1 FROM todos WHERE parent_id IS ? AND kind = 'group' AND deleted_at IS NULL AND archived_at IS NULL AND trim(title) = ?",
+      ).get(parentId, input.title.trim())) {
+        throw new Error('当前层级已有同名分组');
+      }
       this.db
         .prepare(
-          `INSERT INTO todos (id, title, status, priority, due_at, body_path, created_at, updated_at, parent_id, planned_for, metadata_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO todos (id, title, status, priority, due_at, body_path, created_at, updated_at, parent_id, planned_for, metadata_json, kind)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, input.title, status, priority, dueAt, bodyPath, now, now, parentId, plannedFor, JSON.stringify(metadata));
+        .run(id, input.title, status, priority, dueAt, bodyPath, now, now, parentId, plannedFor, JSON.stringify(metadata), kind);
       if (input.tags?.length) {
         const stmt = this.db.prepare('INSERT OR IGNORE INTO tags(todo_id, tag) VALUES (?, ?)');
         for (const t of input.tags) stmt.run(id, t);
       }
     });
-    tx();
+    tx.immediate();
 
     // After the write, fold any newly-attached names into the catalog
     // (or revive a retired one) so the management list reflects reality
@@ -210,6 +223,8 @@ export class TodoRepo {
   }
 
   update(id: ULID, patch: TodoPatch): Todo {
+    if (patch.status !== undefined || patch.priority !== undefined || patch.dueAt !== undefined ||
+      patch.progress !== undefined || patch.plannedFor !== undefined) this.requireTracked(id);
     const fields: string[] = [];
     const params: (string | number | null)[] = [];
     if (patch.metadata !== undefined) { fields.push('metadata_json = ?'); params.push(JSON.stringify(validateTaskMetadata(patch.metadata))); }
@@ -380,6 +395,7 @@ export class TodoRepo {
     percent: number,
     note?: string,
   ): { entry: ProgressLogEntry; todo: Todo } {
+    this.requireTracked(todoId);
     const clamped = Math.max(0, Math.min(100, Math.round(percent)));
     const now = Date.now();
     const normalizedNote = note?.trim() ? note.trim() : null;
@@ -410,6 +426,11 @@ export class TodoRepo {
         }
       : { id: 'unknown', todoId, percent: clamped, note: normalizedNote, createdAt: now };
     return { entry: finalEntry, todo: this.get(todoId)! };
+  }
+
+  private requireTracked(id: ULID): void {
+    const row = this.db.prepare<[ULID], { kind: TodoKind }>('SELECT kind FROM todos WHERE id = ?').get(id);
+    if (row?.kind === 'group') throw new Error('分组不参与待办跟踪');
   }
 
   /** Audit timeline for a task, newest-first. Used by the detail editor's
@@ -524,7 +545,7 @@ export class TodoRepo {
       .prepare(
         `UPDATE todos
          SET archived_at = ?
-         WHERE status = 'done'
+         WHERE kind = 'task' AND status = 'done'
            AND done_at IS NOT NULL
            AND done_at < ?
            AND archived_at IS NULL`,
@@ -540,7 +561,7 @@ export class TodoRepo {
     const row = this.db
       .prepare<[string], { c: number }>(
         `SELECT COUNT(*) AS c FROM todos
-         WHERE planned_for = ?
+         WHERE kind = 'task' AND planned_for = ?
            AND deleted_at IS NULL
            AND archived_at IS NULL`,
       )
@@ -554,7 +575,7 @@ export class TodoRepo {
     const row = this.db
       .prepare<[], { c: number }>(
         `SELECT COUNT(*) AS c FROM todos
-         WHERE deleted_at IS NULL
+         WHERE kind = 'task' AND deleted_at IS NULL
            AND archived_at IS NULL`,
       )
       .get();
@@ -579,22 +600,7 @@ export class TodoRepo {
       .join(' OR ');
     if (!ftsQuery) return [];
 
-    type Row = {
-      id: string;
-      title: string;
-      status: TodoStatus;
-      priority: Priority;
-      due_at: number | null;
-      body_path: string;
-      created_at: number;
-      updated_at: number;
-      done_at: number | null;
-      parent_id: string | null;
-      archived_at: number | null;
-      deleted_at: number | null;
-      progress: number;
-      planned_for: string | null;
-      selected_doc_tab: string | null;
+    type Row = TodoRow & {
       snippet: string;
       score: number;
     };
@@ -621,9 +627,6 @@ export class TodoRepo {
   stats(windowDays = 7): TodoStats {
     // Stats describe LIVE work only — exclude soft-deleted rows so a
     // deleted task doesn't inflate totals or the done count.
-    const total = (
-      this.db.prepare<[], { c: number }>('SELECT COUNT(*) as c FROM todos WHERE deleted_at IS NULL').get()
-    )?.c ?? 0;
     const byStatus: Record<TodoStatus, number> = {
       next: 0,
       doing: 0,
@@ -633,16 +636,17 @@ export class TodoRepo {
     };
     const statusRows = this.db
       .prepare<[], { status: TodoStatus; c: number }>(
-        'SELECT status, COUNT(*) as c FROM todos WHERE deleted_at IS NULL GROUP BY status',
+        "SELECT status, COUNT(*) as c FROM todos WHERE kind = 'task' AND deleted_at IS NULL GROUP BY status",
       )
       .all();
     for (const r of statusRows) byStatus[r.status] = r.c;
+    const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
 
     const windowStart = Date.now() - windowDays * 24 * 3600 * 1000;
     const completedRecent = (
       this.db
         .prepare<[string, number], { c: number }>(
-          'SELECT COUNT(*) as c FROM todos WHERE status = ? AND done_at >= ? AND deleted_at IS NULL',
+          "SELECT COUNT(*) as c FROM todos WHERE kind = 'task' AND status = ? AND done_at >= ? AND deleted_at IS NULL",
         )
         .get('done', windowStart)
     )?.c ?? 0;
@@ -653,7 +657,7 @@ export class TodoRepo {
     const avgLatency = (
       this.db
         .prepare<[string], { avg: number | null }>(
-          'SELECT AVG(done_at - created_at) as avg FROM todos WHERE status = ? AND done_at IS NOT NULL AND deleted_at IS NULL',
+          "SELECT AVG(done_at - created_at) as avg FROM todos WHERE kind = 'task' AND status = ? AND done_at IS NOT NULL AND deleted_at IS NULL",
         )
         .get('done')
     )?.avg ?? 0;

@@ -44,6 +44,29 @@ describe('TodoRepo + MarkdownStore', () => {
     expect(t.title).toBe('Test');
   });
 
+  it('keeps groups in the tree and outside task tracking', () => {
+    const group = repo.create({ title: '材料分组', kind: 'group', status: 'done', dueAt: 1, plannedFor: '2026-11-04' });
+    const child = repo.create({ title: '子待办', parentId: group.id, plannedFor: '2026-11-04' });
+    expect(() => repo.create({ title: '分组', kind: 'group', parentId: child.id })).toThrow('子分组只能创建在分组下');
+    expect(repo.get(group.id)).toMatchObject({ kind: 'group', dueAt: null, doneAt: null, plannedFor: null });
+    expect(repo.list({ parentId: group.id }).map(todo => todo.id)).toEqual([child.id]);
+    expect(repo.list({ status: ['next'], priority: ['low'] }).map(todo => todo.id)).toEqual([child.id]);
+    expect(repo.stats()).toMatchObject({ total: 1, byStatus: { next: 1, done: 0 } });
+    expect(repo.countActive()).toBe(1);
+    expect(repo.countPlannedFor('2026-11-04')).toBe(1);
+    expect(() => repo.batchUpdate([child.id, group.id], { status: 'done' })).toThrow('分组不参与待办跟踪');
+    expect(repo.get(child.id)?.status).toBe('next');
+    expect(() => repo.logProgress(group.id, 80)).toThrow('分组不参与待办跟踪');
+    expect(repo.update(group.id, { tags: ['资料'] }).tags).toEqual(['资料']);
+  });
+
+  it('rejects a duplicate sibling group before inserting a second row', () => {
+    const parent = repo.create({ title: '材料分组', kind: 'group' });
+    const group = repo.create({ title: '资料', kind: 'group', parentId: parent.id });
+    expect(() => repo.create({ title: ' 资料 ', kind: 'group', parentId: parent.id })).toThrow('当前层级已有同名分组');
+    expect(repo.list({ parentId: parent.id }).map(todo => todo.id)).toEqual([group.id]);
+  });
+
   it('updates fields and tags', () => {
     const t = repo.create({ title: 'A' }, 'x');
     const updated = repo.update(t.id, { status: 'doing', priority: 'high', tags: ['x', 'y'] });

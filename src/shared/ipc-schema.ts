@@ -3,7 +3,7 @@
 import type { CaptureRect, ScreenshotState } from './screenshot';
 import type { AICompactionNotice } from './ai-compaction';
 import type { ModelTokenLimits } from './model-token-limits';
-import type { ShellExecutionMode } from './shell-execution';
+import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from './shell-execution';
 import type { AutomationRun } from './automation-types';
 
 import type {
@@ -320,7 +320,7 @@ export interface AIPermissionPresetSetRes {
 export interface AIPermissionPresetConfirmReq { preset: string }
 export interface AIPermissionPresetConfirmRes { confirmed: boolean }
 
-export interface AIConversationCreateReq { title?: string }
+export interface AIConversationCreateReq { title?: string; todoId?: string }
 export interface AIConversationCreateRes { conversation: AIConversation }
 
 export interface AIConversationRenameReq { id: string; title: string }
@@ -397,6 +397,9 @@ export interface SettingsSetReq {
   aiEnterAction?: 'queue' | 'steer';
   externalFileAccess?: 'deny' | 'ask';
   externalReadDirs?: string[];
+  sandboxReadDirs?: string[];
+  sandboxWriteDirs?: string[];
+  sandboxNetworkMode?: SandboxNetworkMode;
   skillDirs?: string[];
   provider?: AIProvider;
   model?: AIModel;
@@ -440,6 +443,9 @@ export interface SettingsGetRes extends AISettings {
   aiEnterAction: 'queue' | 'steer';
   externalFileAccess: 'deny' | 'ask';
   externalReadDirs: string[];
+  sandboxReadDirs: string[];
+  sandboxWriteDirs: string[];
+  sandboxNetworkMode: SandboxNetworkMode;
   skillDirs: string[];
   standardSkillDir: string;
   captureHotkey: string;
@@ -705,6 +711,8 @@ export interface IpcRegistry {
   // delivered via the renderer-side `useAppEvent` hook.)
 
   'settings.get': IpcChannel<SettingsGetReq, IpcResult<SettingsGetRes>>;
+  'settings.checkSandbox': IpcChannel<undefined, IpcResult<SandboxDiagnostic>>;
+  'settings.pickSandboxDirectories': IpcChannel<undefined, IpcResult<string[]>>;
   'settings.set': IpcChannel<SettingsSetReq, IpcResult<SettingsGetRes>>;
   // Opens a native folder picker; on confirm, persists dataDir and relaunches.
   'settings.chooseDataDir': IpcChannel<undefined, IpcResult<SettingsChooseDataDirRes>>;

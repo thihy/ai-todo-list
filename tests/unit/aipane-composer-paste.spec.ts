@@ -207,7 +207,7 @@ describe('AIPane composer paste image', () => {
     await act(async () => { harness.composer!.onSteer(); await settle(); });
     expect(window.todoList.ai.steer).toHaveBeenCalledWith({ conversationId: 'conv-1', invocationId: ask.mock.calls[0][0].invocationId, prompt: 'use Chinese' });
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain('引导当前任务');
+    expect(container.textContent).toContain('引导已提交，将在当前任务的下一步生效。');
     vi.mocked(window.todoList.ai.steer).mockResolvedValueOnce({ ok: false, code: 'steer_failed', message: 'failed' });
     await act(async () => { harness.composer!.onChange('keep draft'); });
     await act(async () => { harness.composer!.onSteer(); await settle(); });

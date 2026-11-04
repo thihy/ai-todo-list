@@ -16,14 +16,16 @@ export const AssistantTurnContent: React.FC<{
   status: 'streaming' | 'done' | 'error' | 'cancelled';
   error?: string;
   reasoningActive?: boolean;
+  renderSteering: (text: string) => React.ReactNode;
   activity?: 'waiting' | 'compacting' | 'retrying';
-}> = ({ blocks, status, error, reasoningActive = false, activity }) => {
+}> = ({ blocks, status, error, reasoningActive = false, activity, renderSteering }) => {
   const streaming = status === 'streaming';
 
   return (
     <>
       {blocks.map((block, index) => {
         if (block.kind === 'compaction') return <CompactionNotice key={`${block.notice.id}-${block.notice.phase}`} notice={block.notice} />;
+        if (block.kind === 'steering') return <React.Fragment key={`s-${index}`}>{renderSteering(block.text)}</React.Fragment>;
         if (block.kind === 'reasoning') {
           // Reasoning rows have their own running indicator; we just pass
           // through here.

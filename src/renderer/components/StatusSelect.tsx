@@ -12,8 +12,7 @@
 // pills clip cleanly when the row gets narrow — that same overflow context
 // also clips the popover when it extends below the row, leaving the user with
 // only the top sliver of the menu visible. Portalling escapes that ancestor
-// chain entirely. The icon variant right-aligns the menu so it stays inside
-// the (narrow) sidebar at the left edge; the pill variant left-aligns.
+// chain entirely. The surface controls which trigger edge anchors the menu.
 //
 // Vertical placement is a TWO-PASS layout effect (see below). A trigger in the
 // bottom rows of the task list — e.g. the last visible row, where the viewport
@@ -30,12 +29,8 @@ import { STATUS_LABEL, StatusGlyph } from './StatusGlyph';
 import { IconClose } from './icons';
 
 interface MenuPos {
-  // Viewport coords the CSS uses to anchor the menu. `left` is set for the
-  // pill trigger (anchor by left edge) and `right` for the icon trigger
-  // (anchor by right edge so the menu grows leftward into the sidebar).
   top: number;
-  left?: number;
-  right?: number;
+  left: number;
 }
 
 export const StatusSelect: React.FC<{
@@ -79,16 +74,17 @@ export const StatusSelect: React.FC<{
     // window with a tall menu), this pins it to the top edge instead of
     // letting it run off-screen.
     const top = Math.min(Math.max(preferredTop, gap), Math.max(gap, vh - menuH - gap));
-    const next: MenuPos =
-      variant === 'icon'
-        ? { top, right: window.innerWidth - rect.right }
-        : { top, left: rect.left };
+    const menuWidth = menuRef.current?.offsetWidth ?? 0;
+    const alignRight = getComputedStyle(t).getPropertyValue('--status-menu-align').trim() === 'right';
+    const preferredLeft = alignRight ? rect.right - menuWidth : rect.left;
+    const left = Math.min(Math.max(preferredLeft, gap), Math.max(gap, window.innerWidth - menuWidth - gap));
+    const next: MenuPos = { top, left };
     // Keep the previous object identity when nothing moved: the measuring
     // layout effect depends on `pos`, so a fresh object on every pass
     // would re-trigger it forever. Returning `prev` also lets React bail
     // out of the re-render entirely.
     setPos((prev) =>
-      prev && prev.top === next.top && prev.left === next.left && prev.right === next.right
+      prev && prev.top === next.top && prev.left === next.left
         ? prev
         : next,
     );
@@ -108,11 +104,7 @@ export const StatusSelect: React.FC<{
     const t = triggerRef.current;
     if (!t) return;
     const rect = t.getBoundingClientRect();
-    setPos(
-      variant === 'icon'
-        ? { top: rect.bottom + 4, right: window.innerWidth - rect.right }
-        : { top: rect.bottom + 4, left: rect.left },
-    );
+    setPos({ top: rect.bottom + 4, left: rect.left });
   }, [open, variant]);
 
   // Pass 2 (the menu is mounted now, so offsetHeight is real): decide the
@@ -196,11 +188,7 @@ export const StatusSelect: React.FC<{
           className={`status-select__menu status-select__menu--fixed${flipUp ? ' is-flipped' : ''}${variant === 'icon' ? ' is-icon' : ' is-pill'}`}
           role="listbox"
           aria-label="选择状态"
-          style={
-            variant === 'icon'
-              ? { top: pos.top, right: pos.right, left: 'auto' as const }
-              : { top: pos.top, left: pos.left }
-          }
+          style={{ top: pos.top, left: pos.left, right: 'auto' }}
         >
           {TODO_STATUSES.map((s) => (
             <button

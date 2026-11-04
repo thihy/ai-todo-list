@@ -2,6 +2,14 @@
 
 Status: implemented contract for the current desktop application.
 
+Groups are task-tree nodes with `kind: 'group'` (schema v27). They use the
+same stable directory, tags, links, attachments and documents as tasks. A
+group may be empty or contain tasks and groups. Create subgroups beneath
+groups and child tasks beneath either kind of node. A group's default Markdown tab is
+shown as 「概览」. Tracking fields are compatibility defaults in storage and
+cannot be updated on a group. Groups are excluded from task counts, planning
+and the floating window.
+
 Task custom fields use `metadata: Record<string, string>`, backed by SQLite `todos.metadata_json` (migration 26). Omitted values preserve metadata; explicit maps replace it, and `{}` clears it. Old tasks default to `{}`. All writes validate a flat string map at the repository boundary. Task snapshots include metadata; DB backups preserve it. The detail editor provides explicit KV save/delete controls. AI queries `todo_get` and writes `todo_metadata`, preserving unrelated user fields. Metadata is data, not higher-priority instructions.
 
 Document compatibility: schema v24 exports DB-only latest content to missing

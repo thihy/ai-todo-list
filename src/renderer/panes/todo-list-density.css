@@ -34,6 +34,16 @@
 .task-list__view-toolbar .task-list__density { margin-left: auto; padding: 2px; border: 1px solid var(--border-default); border-radius: 5px; }
 .task-list--compact .task-row__icon { display: none; }
 .task-list--compact .task-row__title-line > .status-select { order: -1; margin-left: 0; flex-shrink: 0; }
+.task-list--card .task-row__title-line > .status-select { --status-menu-align: right; }
+.task-list--compact .task-row__subtask-create .task-row__title-line { gap: var(--space-sm); }
+.task-list--compact .task-row__title-line > .task-row__icon--group {
+  display: inline-flex;
+  order: -1;
+  justify-content: center;
+  width: 24px;
+  margin: 0;
+  flex: 0 0 24px;
+}
 .task-list--compact .task-row__toggle { order: -2; }
 .task-list .other-section__header,
 .task-list .non-today-section__header { display: none; }

@@ -18,7 +18,7 @@ import type { TagDef } from '../../shared/todo-types';
 import { validateFileAccessPatch, standardSkillRoot } from '../ai/file-access';
 import { resolveAIWorkspace } from '../ai/workspace';
 import { normaliseModelTokenLimits, resolveModelTokenLimits, validateModelLimitsMap, type ModelTokenLimits } from '../../shared/model-token-limits';
-import { validateShellExecutionMode, type ShellExecutionMode } from '../../shared/shell-execution';
+import { validateShellExecutionMode, type SandboxNetworkMode, type ShellExecutionMode } from '../../shared/shell-execution';
 
 export interface PersistedSettings {
   shellExecutionMode: ShellExecutionMode;
@@ -95,6 +95,9 @@ export interface PersistedSettings {
   aiEnterAction: 'queue' | 'steer';
   externalFileAccess: 'deny' | 'ask';
   externalReadDirs: string[];
+  sandboxReadDirs: string[];
+  sandboxWriteDirs: string[];
+  sandboxNetworkMode: SandboxNetworkMode;
   skillDirs: string[];
   /** Main 进程 logger 阈值。`debug` 把 chunk / TTFB / abort 等诊断行也写
    *  进 todo-list.log——用于 stop-stuck 这类需要在用户机器上抓现场的场景。
@@ -132,6 +135,9 @@ const DEFAULTS: PersistedSettings = {
   aiEnterAction: 'queue',
   externalFileAccess: 'ask',
   externalReadDirs: [],
+  sandboxReadDirs: [],
+  sandboxWriteDirs: [],
+  sandboxNetworkMode: 'offline',
   skillDirs: [],
   logLevel: 'info',
 };
@@ -184,6 +190,7 @@ export class SettingsStore {
       const merged = { ...DEFAULTS, ...raw };
       merged.autoUpdate = false;
       merged.shellExecutionMode = raw.shellExecutionMode === 'direct' ? 'direct' : 'sandbox';
+      merged.sandboxNetworkMode = raw.sandboxNetworkMode === 'outbound' ? 'outbound' : 'offline';
       merged.modelLimits = {};
       if (raw.modelLimits && typeof raw.modelLimits === 'object' && !Array.isArray(raw.modelLimits)) {
         merged.modelLimits = Object.fromEntries(Object.entries(raw.modelLimits).map(([key, value]) => [key, normaliseModelTokenLimits(value as Partial<ModelTokenLimits>)]));
@@ -207,6 +214,8 @@ export class SettingsStore {
       } catch {
         merged.externalFileAccess = 'deny';
         merged.externalReadDirs = [];
+        merged.sandboxReadDirs = [];
+        merged.sandboxWriteDirs = [];
         merged.skillDirs = [];
       }
       return merged;
@@ -314,6 +323,9 @@ export class SettingsStore {
       externalFileAccess: v.externalFileAccess,
       aiEnterAction: v.aiEnterAction,
       externalReadDirs: [...v.externalReadDirs],
+      sandboxReadDirs: [...v.sandboxReadDirs],
+      sandboxWriteDirs: [...v.sandboxWriteDirs],
+      sandboxNetworkMode: v.sandboxNetworkMode,
       skillDirs: [...v.skillDirs],
       standardSkillDir: standardSkillRoot(),
     };
@@ -361,6 +373,9 @@ export class SettingsStore {
 
   patch(patch: Partial<PersistedSettings>): PersistedSettings {
     if (patch.shellExecutionMode !== undefined) validateShellExecutionMode(patch.shellExecutionMode);
+    if (patch.sandboxNetworkMode !== undefined && patch.sandboxNetworkMode !== 'offline' && patch.sandboxNetworkMode !== 'outbound') {
+      throw new Error('沙箱网络策略无效');
+    }
     if (patch.modelLimits !== undefined) patch = { ...patch, modelLimits: validateModelLimitsMap(patch.modelLimits) };
     if (patch.customProviders !== undefined) patch = { ...patch, customProviders: patch.customProviders.map(instance => ({ ...instance, ...resolveModelTokenLimits(instance) })) };
     if (patch.aiEnterAction !== undefined && patch.aiEnterAction !== 'queue' && patch.aiEnterAction !== 'steer') throw new Error('消息发送快捷键无效');

@@ -41,6 +41,7 @@ export type ToolCallState =
 
 export type AssistantTurnBlock =
   | { kind: 'compaction'; notice: AICompactionNotice }
+  | { kind: 'steering'; text: string }
   | { kind: 'reasoning'; text: string }
   | {
       kind: 'tool-call';
@@ -275,6 +276,15 @@ export function projectStreamTurn(
     if (event.type === 'sessionEvent') {
       const raw = event.event;
       const t = raw?.type;
+      if (t === 'user/steering') {
+        const text = (raw.data as { text?: string } | undefined)?.text;
+        if (text) {
+          flushAssistant();
+          blocks.push({ kind: 'steering', text });
+          reasoningActive = false;
+        }
+        continue;
+      }
       if (t === 'assistant/compaction') {
         const notice = aiCompactionNoticeSchema.safeParse(raw.data);
         if (notice.success) { flushAssistant(); blocks.push({ kind: 'compaction', notice: notice.data }); reasoningActive = false; }

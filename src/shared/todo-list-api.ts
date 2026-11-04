@@ -2,7 +2,7 @@
 import type { CaptureRect } from './screenshot';
 import type { AIContextSnapshot } from './ai-context';
 import type { ModelTokenLimits } from './model-token-limits';
-import type { ShellExecutionMode } from './shell-execution';
+import type { SandboxNetworkMode, ShellExecutionMode } from './shell-execution';
 
 import type {
   IpcChannelName,
@@ -166,6 +166,9 @@ export interface SettingsPatchArgs {
   aiEnterAction?: 'queue' | 'steer';
   externalFileAccess?: 'deny' | 'ask';
   externalReadDirs?: string[];
+  sandboxReadDirs?: string[];
+  sandboxWriteDirs?: string[];
+  sandboxNetworkMode?: SandboxNetworkMode;
   skillDirs?: string[];
   provider?: AIProvider;
   apiKey?: string;
@@ -351,6 +354,8 @@ export interface TodoListApi {
     remove(args: InboxRemoveArgs): Promise<IpcResponse<'inbox.remove'>>;
   };
   settings: {
+    checkSandbox(): Promise<IpcResponse<'settings.checkSandbox'>>;
+    pickSandboxDirectories(): Promise<IpcResponse<'settings.pickSandboxDirectories'>>;
     get(): Promise<IpcResponse<'settings.get'>>;
     set(patch: SettingsPatchArgs): Promise<IpcResponse<'settings.set'>>;
     chooseDataDir(): Promise<IpcResponse<'settings.chooseDataDir'>>;
@@ -510,7 +515,7 @@ export interface TodoListApi {
    */
   conversation: {
     list(opts?: { includeArchived?: boolean; limit?: number; offset?: number }): Promise<IpcResponse<'ai.conversation.list'>>;
-    create(input?: { title?: string }): Promise<IpcResponse<'ai.conversation.create'>>;
+    create(input?: IpcRequest<'ai.conversation.create'>): Promise<IpcResponse<'ai.conversation.create'>>;
     rename(id: string, title: string): Promise<IpcResponse<'ai.conversation.rename'>>;
     archive(id: string): Promise<IpcResponse<'ai.conversation.archive'>>;
     unarchive(id: string): Promise<IpcResponse<'ai.conversation.unarchive'>>;

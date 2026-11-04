@@ -122,6 +122,8 @@ const RUNTIME_CHANNEL_KEYS = [
   'ai.tools.listGranted',
   'ai.tools.revoke',
   'settings.get',
+  'settings.checkSandbox',
+  'settings.pickSandboxDirectories',
   'settings.set',
   'settings.chooseDataDir',
   'tag.list',

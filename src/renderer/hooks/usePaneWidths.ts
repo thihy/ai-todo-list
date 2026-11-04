@@ -1,22 +1,8 @@
 // usePaneWidths — persisted widths for the resizable 3-pane layout.
 //
-// Two knobs: the user has a *basis* (their preferred open width, in px,
-// persisted via localStorage). The *derived* width is what actually gets
-// applied — it tracks the basis, but scales with the viewport so the
-// three columns stay in proportion when the window grows or shrinks.
-//
-// Why scale at all? Without it the AI / list panes stay at the basis
-// pixels even when the window triples in width, leaving the detail pane
-// absurdly wide and the side columns oddly narrow. With scaling the
-// side panes grow with the viewport (up to MAX) and stay at MIN when
-// the window can't afford them.
-//
-// The user keeps full control: dragging a divider calls setListWidth /
-// setAiWidth, which updates the basis. The next resize event then
-// derives from the new basis. We deliberately do NOT write the derived
-// value back into localStorage — only the basis is persisted, so a
-// later restart with a different window size doesn't snap the panes
-// to whatever the previous window happened to be.
+// The list scales with the viewport. The AI pane uses the saved pixel
+// width from its divider and only shrinks when the window needs more room
+// for the detail pane. Temporary constraints never overwrite preferences.
 
 import { useCallback, useEffect, useState } from 'react';
 
@@ -40,6 +26,8 @@ const DESIGN_VIEWPORT_W = 1280;
 // Detail pane must stay at least this wide so the editor isn't crushed
 // at small window sizes; used to decide whether to clamp the sides.
 const DETAIL_MIN = 360;
+// Navigation rail and the two separators are outside the three pane widths.
+const LAYOUT_CHROME_WIDTH = 60;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -153,7 +141,8 @@ export function usePaneWidths(): {
   }, []);
 
   const listWidth = deriveWidth(listBasis, viewportW, LIST_MIN, LIST_MAX, AI_MIN);
-  const aiWidth = deriveWidth(aiBasis, viewportW, AI_MIN, AI_MAX, LIST_MIN);
+  const aiAvailable = viewportW - listWidth - DETAIL_MIN - LAYOUT_CHROME_WIDTH;
+  const aiWidth = Math.min(aiBasis, Math.max(AI_MIN, aiAvailable));
 
   return { listWidth, aiWidth, setListWidth, setAiWidth };
 }
