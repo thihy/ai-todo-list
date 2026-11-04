@@ -160,6 +160,7 @@ export const DocumentsView: React.FC<{
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const editInputRef = useRef<HTMLInputElement>(null);
+  const activeTabRef = useRef<HTMLButtonElement>(null);
 
   // 拼装 tab 列表 —— **完全从目录扫描结果派生**，documents 就是那张权威
   // 清单（progress 第一，其余按标签名排序）。
@@ -270,14 +271,16 @@ export const DocumentsView: React.FC<{
   // 标题交给 main 端的 DrawingStore 决定（默认「绘图」）：在这里写死一个
   // '新绘图' 会让磁盘文件名变成 新绘图.excalidraw，和默认规则对不上。
   const addDrawing = useCallback(async (): Promise<void> => {
+    setCreateError(null);
     const res = await window.todoList.drawing.save(todoId, { elements: [], appState: {} });
     if (res.ok) {
-      await refreshDrawings();
-      const d = res.data as { id: string };
-      setSelected(`g:${d.id}`);
+      await refresh();
+      setSelected(`g:${res.data.id}`);
+    } else {
+      setCreateError(res.message ?? '新增绘图失败');
     }
     setAddOpen(false);
-  }, [todoId, refreshDrawings, setSelected]);
+  }, [todoId, refresh, setSelected]);
 
   // Close the add menu on outside click.
   useEffect(() => {
@@ -291,6 +294,21 @@ export const DocumentsView: React.FC<{
   }, [addOpen]);
 
   const selected = tabs.find((t) => tabId(t) === effectiveSelected) ?? null;
+  const activeTabId = selected ? tabId(selected) : null;
+
+  useEffect(() => {
+    const tab = activeTabRef.current;
+    const strip = tab?.parentElement;
+    if (!tab || !strip) return;
+    const tabBounds = tab.getBoundingClientRect();
+    const stripBounds = strip.getBoundingClientRect();
+    // Scroll only the tab strip, without moving the task detail pane.
+    if (tabBounds.left < stripBounds.left || tabBounds.width > stripBounds.width) {
+      strip.scrollLeft += tabBounds.left - stripBounds.left;
+    } else if (tabBounds.right > stripBounds.right) {
+      strip.scrollLeft += tabBounds.right - stripBounds.right;
+    }
+  }, [activeTabId, todoId]);
 
   // Push the document/drawing focus to main on every tab change so the AI's
   // `app.currentContext` tool knows what's open. We push the most-specific
@@ -332,6 +350,7 @@ export const DocumentsView: React.FC<{
             return (
               <button
                 key={id}
+                ref={id === activeTabId ? activeTabRef : undefined}
                 type="button"
                 role="tab"
                 aria-selected={id === effectiveSelected}

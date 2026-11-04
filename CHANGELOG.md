@@ -4,6 +4,13 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc28] - 2026-11-04
+
+### Fixed
+
+- Open the newly created drawing or Markdown document in the task workspace, including documents assigned a suffix to avoid name collisions.
+- Scroll the tab strip to reveal the active document when tabs overflow.
+
 ## [1.0.0-rc27] - 2026-11-03
 
 ### Fixed
