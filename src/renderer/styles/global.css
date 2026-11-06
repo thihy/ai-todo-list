@@ -7516,3 +7516,80 @@ a:hover {
 }
 .settings-sandbox-directories code { overflow-wrap: anywhere; }
 .settings-sandbox-directories button { flex: none; }
+
+/* Compact task resources: a stable label column, wrapping content and a
+   dedicated add action. Editors and dialogs keep their existing behaviour. */
+.editor-pane__section--resources {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  padding: 10px 0;
+}
+.editor-pane__section--resources > h2 { padding-top: 6px; }
+.editor-pane__section--resources :is(.links-view, .attachments-view) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.editor-pane__section--resources :is(.links-view__list, .attachments-view__list) { min-width: 0; min-height: 28px; align-items: center; }
+.editor-pane__section--resources :is(.links-view__item, .attachments-view__item) { max-width: 100%; }
+.editor-pane__section--resources .links-view__url {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.editor-pane__section--resources .links-view__desc { display: block; overflow: visible; overflow-wrap: anywhere; }
+.editor-pane__section--resources .links-view__main { flex-wrap: wrap; }
+.editor-pane__section--resources .links-view__url { flex: 1 1 120px; min-width: min(120px, 100%); }
+.editor-pane__section--resources .links-view__main > svg { flex-shrink: 0; }
+.editor-pane__section--resources .attachments-view__item { flex-wrap: nowrap; }
+.editor-pane__section--resources .attachments-view__name {
+  flex: 1 1 auto; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.editor-pane__section--resources .attachments-view__item > :is(svg, .attachments-view__rename, .attachments-view__open, .attachments-view__remove) { flex-shrink: 0; }
+.editor-pane__section--resources :is(.links-view__add, .attachments-view__add) {
+  display: grid; place-items: center; width: 28px; height: 28px;
+  padding: 0; border: 0; border-radius: 5px;
+}
+.task-extra-info { padding: 10px 0; }
+.task-extra-info__line { align-items: baseline; gap: 12px; }
+.task-extra-info__line h2 { flex: 0 0 64px; }
+.task-extra-info__values { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+
+/* Security owns its scroll body so the save/check area is always visible. */
+.settings-modal__content:has(.settings-pane--security) { display: flex; overflow: hidden; padding: 0; }
+.settings-pane--security { flex: 1; min-width: 0; min-height: 0; max-width: none; padding: 0; gap: 0; }
+.settings-security__body { flex: 1; overflow: auto; min-height: 0; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+.settings-security__execution { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.settings-security__execution .input { width: 100%; min-width: 0; }
+.settings-security__footer { flex: none; border-top: 1px solid var(--border-default); background: var(--bg-surface); padding: 12px 24px; }
+.settings-security__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.settings-security__actions > span { margin-right: auto; }
+.settings-security__feedback { margin: 8px 0 0; font-size: var(--font-sm); overflow-wrap: anywhere; }
+.settings-security__directory { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.settings-security__directory h4 { margin: 0; font-size: var(--font-sm); color: var(--fg-secondary); }
+.settings-security__directory > :is(ul, p) { grid-column: 1 / -1; margin: 0; }
+.settings-security__directory code { flex: 1; min-width: 0; }
+.settings-security__details { font-size: var(--font-sm); color: var(--fg-secondary); }
+.settings-security__details summary { cursor: pointer; }
+@container (max-width: 520px) { .settings-security__execution { grid-template-columns: 1fr; } }
+.settings-security__feedback.is-error { color: var(--accent-danger); }
+.settings-security__feedback.is-success { color: var(--accent-success); }
+.settings-modal__content:has(.settings-pane--security) { container-type: inline-size; }
+.priority-picker__menu--fixed { position: fixed; z-index: 10000; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; }
+.status-select__menu { max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; }
+.editor-pane__section--basic { container: task-detail / inline-size; }
+@container task-detail (max-width: 380px) {
+  .editor-pane__title-line { flex-wrap: wrap; }
+  .editor-pane__created { flex-basis: 100%; margin-left: 0; }
+}
+.editor-pane__meta > :is(.priority-picker, .date-picker) { flex: 0 0 auto; }
+.task-loading { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.task-loading span { display: block; height: 16px; width: 100%; border-radius: 4px; background: var(--border-default); }
+.task-loading span:first-child { width: 55%; }
+.task-load-error { padding: 10px 12px; margin: 8px; border: 1px solid var(--accent-danger); border-radius: 6px; display: flex; gap: 12px; align-items: center; color: var(--accent-danger); font-size: var(--font-sm); }
+.task-load-error span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task-load-error button { flex: none; color: var(--accent-primary); cursor: pointer; }

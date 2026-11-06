@@ -98,7 +98,7 @@ describe('删除待办的 toast 时长', () => {
 
   it('仍带「恢复」动作 —— 缩短时长不能牺牲可撤销性', async () => {
     await deleteFirstTask();
-    expect(pushed[0].action?.label).toBe('恢复');
+    expect(pushed[0].action?.label).toBe('撤销');
     expect(pushed[0].action?.run).toBeTypeOf('function');
   });
 

@@ -29,7 +29,13 @@ test('new documents open their own editor and reveal the selected tab', async ()
       ['绘图', '绘图', '.docs-workspace__excalidraw .excalidraw'],
       ['绘图', '绘图_1', '.docs-workspace__excalidraw .excalidraw'],
       ['Markdown文档', '文档_1', '.md-editor'],
+      ['绘图', '绘图_2', '.docs-workspace__excalidraw .excalidraw'],
+      ['Markdown文档', '文档_2', '.md-editor'],
     ]) {
+      if (title === '绘图_2') {
+        await win.locator('.docs-workspace').getByRole('button', { name: /全屏/ }).click();
+        await expect(win.getByText('退出全屏', { exact: true })).toBeVisible();
+      }
       await add.click();
       await win.getByRole('button', { name: menu, exact: true }).click();
       const tab = win.locator(`[role="tab"][title="${title}"]`);
@@ -45,7 +51,9 @@ test('new documents open their own editor and reveal the selected tab', async ()
     await expect.poll(() => win.evaluate(async id => {
       const task = await window.todoList.todo.get(id);
       return task.ok ? task.data?.selectedDocTab : null;
-    }, todoId)).toBe('d:文档_1.md');
+    }, todoId)).toBe('d:文档_2.md');
+    await win.getByText('退出全屏', { exact: true }).click();
+    await expect(win.locator('[role="tab"][title="文档_2"]')).toHaveAttribute('aria-selected', 'true');
   } finally {
     await app.close();
   }

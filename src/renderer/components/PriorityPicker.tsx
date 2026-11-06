@@ -8,6 +8,8 @@
 // Semantic colouring: 极高/高=danger / 中=warn / 低=info / 极低=muted.
 
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useAnchoredMenu } from '../hooks/useAnchoredMenu';
 import { IconCheck, IconFlag } from './icons';
 import type { Priority } from '../../shared/todo-types';
 
@@ -38,6 +40,8 @@ export const PriorityPicker: React.FC<{
 }> = ({ value, onChange }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+  const position = useAnchoredMenu(open, rootRef, menuRef);
   const current = find(value);
 
   // Close on outside click / Escape — the menu is unowned by a dialog, so it
@@ -45,10 +49,10 @@ export const PriorityPicker: React.FC<{
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent): void => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      if (rootRef.current && !rootRef.current.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') { setOpen(false); rootRef.current?.querySelector('button')?.focus(); }
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -74,8 +78,8 @@ export const PriorityPicker: React.FC<{
         <span className="priority-picker__label">{current.label}</span>
       </button>
 
-      {open && (
-        <ul className="priority-picker__menu" role="listbox" aria-label="优先级">
+      {open && createPortal(
+        <ul ref={menuRef} className="priority-picker__menu priority-picker__menu--fixed" style={position} role="listbox" aria-label="优先级">
           {OPTIONS.map((o) => {
             const selected = o.value === value;
             return (
@@ -95,7 +99,7 @@ export const PriorityPicker: React.FC<{
             );
           })}
         </ul>
-      )}
+      , document.body)}
     </div>
   );
 };

@@ -6,7 +6,7 @@ describe('drawingDocumentState', () => {
     expect(drawingDocumentState({ viewBackgroundColor: '#fff', zoom: { value: 2 },
       openDialog: { name: 'help' }, editingTextElement: { id: 'text' },
       selectedElementIds: { text: true }, isLoading: true, width: 800,
-      collaborators: new Map(), cursorButton: 'down',
+      collaborators: new Map(), cursorButton: 'down', viewModeEnabled: true, zenModeEnabled: true,
       fileHandle: { createWritable() {} }, userToFollow: { socketId: 'live-user' }, followedBy: new Set(['live-user']),
     })).toEqual({ viewBackgroundColor: '#fff', zoom: { value: 2 } });
   });

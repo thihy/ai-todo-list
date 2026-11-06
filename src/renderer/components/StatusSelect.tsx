@@ -75,7 +75,8 @@ export const StatusSelect: React.FC<{
     // letting it run off-screen.
     const top = Math.min(Math.max(preferredTop, gap), Math.max(gap, vh - menuH - gap));
     const menuWidth = menuRef.current?.offsetWidth ?? 0;
-    const alignRight = getComputedStyle(t).getPropertyValue('--status-menu-align').trim() === 'right';
+    const preference = getComputedStyle(t).getPropertyValue('--status-menu-align').trim();
+    const alignRight = preference === 'right' || (preference !== 'left' && rect.left + rect.width / 2 > window.innerWidth / 2);
     const preferredLeft = alignRight ? rect.right - menuWidth : rect.left;
     const left = Math.min(Math.max(preferredLeft, gap), Math.max(gap, window.innerWidth - menuWidth - gap));
     const next: MenuPos = { top, left };

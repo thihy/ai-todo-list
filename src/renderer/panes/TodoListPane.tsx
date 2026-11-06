@@ -43,11 +43,12 @@ export const TodoListPane: React.FC<{
   /** AI 通过 todo_create 建完任务后拿到新任务 id —— 这次**要**跳转详情。 */
   onAiCreated?: (id: string) => void;
   onCompose: (kind?: TodoKind) => void;
+  onArrangeToday?: () => void;
   onCollapse?: () => void;
   toastBus: ToastBus;
-}> = ({ filter, sort, selectedId, onSelect, onSubtaskCreated, onAiCreated, onCompose, onCollapse, toastBus }) => {
+}> = ({ filter, sort, selectedId, onSelect, onSubtaskCreated, onAiCreated, onCompose, onArrangeToday, onCollapse, toastBus }) => {
   const repoFilter = filterToRepoFilter(filter);
-  const { data, loading, refresh } = useTodos(repoFilter);
+  const { data, loading, error, refresh } = useTodos(repoFilter);
   const [density, setDensity] = useState<'card' | 'compact'>(() => {
     try { return localStorage.getItem('todo-list-density') === 'compact' ? 'compact' : 'card'; }
     catch { return 'card'; }
@@ -155,9 +156,11 @@ export const TodoListPane: React.FC<{
   // 浏览。根任务在「全部待办」里已全部列出，不丢任何信息。
   const allView = filter.kind === 'all';
   const onRestore = useCallback(async (id: string) => {
-    await window.todoList.todo.restore(id);
+    const result = await window.todoList.todo.restore(id);
+    if (!result.ok) { toastBus.push({ kind: 'error', message: result.message ?? '恢复失败', ttl: 5000 }); return; }
     await refresh();
-  }, [refresh]);
+    toastBus.push({ kind: 'success', message: '已恢复任务', ttl: 2500 });
+  }, [refresh, toastBus]);
 
   // Quick-recovery: soft-deleting a task from the active list pops a 30s
   // toast with a 恢复 action. No confirmation — the delete is immediate
@@ -166,22 +169,23 @@ export const TodoListPane: React.FC<{
   // 用户看清"删了哪条"并点「恢复」，超时后任务仍在「已删除」视图里可找回。
   const onDelete = useCallback(async (id: string) => {
     const todo = data.find((t) => t.id === id);
-    await window.todoList.todo.delete(id);
+    const result = await window.todoList.todo.delete(id);
+    if (!result.ok) { toastBus.push({ kind: 'error', message: result.message ?? '删除失败', ttl: 5000 }); return; }
     await refresh();
     if (todo) {
       toastBus.push({
         kind: 'info',
-        message: `已删除「${todo.title || '(无标题)'}」`,
+        message: `任务已移至回收站：「${todo.title || '(无标题)'}」`,
         ttl: 30_000,
         action: {
-          label: '恢复',
+          label: '撤销',
           run: () => {
-            void window.todoList.todo.restore(id).then(() => refresh());
+            void onRestore(id);
           },
         },
       });
     }
-  }, [refresh, data, toastBus]);
+  }, [refresh, data, toastBus, onRestore]);
 
   // —— 今日待办: plan / unplan ——
   // 加进今日：写入 plannedFor = 今天的本地日期串 'YYYY-MM-DD'（tz 稳定，
@@ -299,13 +303,13 @@ export const TodoListPane: React.FC<{
   //
   // 所以空态必须按**视图**判定：先算这个视图实际会渲染的行（哪个 section 亮着
   // 就看哪个的行数），行数为 0 才显示空态。data 为空时沿用原来的「暂无任务」。
-  const todayEmpty = !loading && todayView && plannedRoots.length === 0;
-  const nonTodayEmpty = !loading && nonTodayView && nonTodayRoots.length === 0;
-  const allEmpty = !loading && allView && rootTasks.length === 0;
+  const todayEmpty = !loading && !error && todayView && plannedRoots.length === 0;
+  const nonTodayEmpty = !loading && !error && nonTodayView && nonTodayRoots.length === 0;
+  const allEmpty = !loading && !error && allView && rootTasks.length === 0;
   // 「今日 / 后续待办 / 全部」任一视图为空都给出视图专属空态；allView 不再走
   // data.length 分支，因为它的行就是全部根任务，rootTasks 才是这个视图的真值。
   const viewEmpty = todayEmpty || nonTodayEmpty || allEmpty;
-  const isEmpty = !loading && data.length === 0;
+  const isEmpty = !loading && !error && data.length === 0;
   return (
     <section className={`task-list task-list--${density}`} aria-label="任务列表">
       {/* This pane owns the column's visible chrome. The resizable width and
@@ -368,8 +372,9 @@ export const TodoListPane: React.FC<{
       <div className="task-list__body">
         <>
           {loading && data.length === 0 && (
-            <div className="task-list__hint">加载中…</div>
+            <div className="task-loading" role="status" aria-label="加载任务中"><span /><span /><span /></div>
           )}
+          {error && <div className="task-load-error" role="alert"><span>任务加载失败：{error}</span><button type="button" onClick={() => void refresh()}>重试</button></div>}
           {isEmpty && !deletedView && !viewEmpty && (
             <div className="task-list__empty">
               <IconInboxEmpty size={28} className="task-list__empty-glyph" />
@@ -400,17 +405,17 @@ export const TodoListPane: React.FC<{
                 <IconInboxEmpty size={28} className="task-list__empty-glyph" />
               )}
               <div>
-                {todayEmpty ? '今天没有待办' : nonTodayEmpty ? '没有后续待办' : '暂无任务'}
+                {todayEmpty ? '今天还没有安排任务' : nonTodayEmpty ? '没有后续待办' : '暂无任务'}
               </div>
               <div className="task-list__empty-hint">
                 {todayEmpty
-                  ? '把要做的事加进今日，或按 Ctrl+Shift+T 快速捕获'
+                  ? '从已有任务加入今日，或创建新任务。'
                   : nonTodayEmpty
                     ? '所有任务都已安排到今日，或当前列表还没有任务'
                     : '点击上方「新建任务」输入，或按 Ctrl+Shift+T 快速捕获'}
               </div>
-              <button type="button" className="btn-primary task-list__empty-action" onClick={() => onCompose()}>
-                <PlusGlyph /> {todayEmpty ? '添加今日待办' : '新建任务'}
+              <button type="button" className="btn-primary task-list__empty-action" onClick={() => todayEmpty && onArrangeToday ? onArrangeToday() : onCompose()}>
+                {todayEmpty ? <IconCalendar size={16} /> : <PlusGlyph />} {todayEmpty ? '安排今日待办' : '新建任务'}
               </button>
             </div>
           )}

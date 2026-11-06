@@ -33,10 +33,13 @@ function unwrap<T>(res: { ok: boolean; data?: T; message?: string }, fallback: T
 export function useTodos(filter: TodoFilter): {
   data: Todo[];
   loading: boolean;
+  error: string;
   refresh: () => Promise<void>;
 } {
   const [data, setData] = useState<Todo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const requestId = useRef(0);
   const filterRef = useRef(filter);
   filterRef.current = filter;
   // Re-fetch when the AI (or any background process) mutates todos — otherwise
@@ -45,35 +48,51 @@ export function useTodos(filter: TodoFilter): {
   const filterKey = JSON.stringify(filter);
 
   const refresh = useCallback(async () => {
+    const request = ++requestId.current;
     setLoading(true);
-    const res = await window.todoList.todo.list(filterRef.current);
-    setData(unwrap(res, [] as Todo[]));
-    setLoading(false);
+    setError('');
+    try {
+      const res = await window.todoList.todo.list(filterRef.current);
+      const next = unwrap(res, [] as Todo[]);
+      if (request === requestId.current) setData(next);
+    } catch (cause) {
+      if (request === requestId.current) setError(cause instanceof Error ? cause.message : '任务加载失败');
+    } finally { if (request === requestId.current) setLoading(false); }
   }, []);
 
   useEffect(() => {
     void refresh();
+    return () => { requestId.current++; };
   }, [refresh, filterKey, dataVersion]);
 
-  return { data, loading, refresh };
+  return { data, loading, error, refresh };
 }
 
-export function useTodo(id: string | null): { todo: Todo | null; loading: boolean } {
+export function useTodo(id: string | null): { todo: Todo | null; loading: boolean; error: string; refresh: () => Promise<void> } {
   const [todo, setTodo] = useState<Todo | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const requestId = useRef(0);
   const dataVersion = useDataVersion(['todos']);
-  useEffect(() => {
+  const refresh = useCallback(async () => {
+    const request = ++requestId.current;
+    setError('');
     if (!id) {
       setTodo(null);
+      setLoading(false);
       return;
     }
     setLoading(true);
-    window.todoList.todo.get(id).then((res) => {
-      setTodo(unwrap(res, null as Todo | null));
-      setLoading(false);
-    });
-  }, [id, dataVersion]);
-  return { todo, loading };
+    try {
+      const res = await window.todoList.todo.get(id);
+      const next = unwrap(res, null as Todo | null);
+      if (request === requestId.current) setTodo(next);
+    } catch (cause) {
+      if (request === requestId.current) setError(cause instanceof Error ? cause.message : '任务加载失败');
+    } finally { if (request === requestId.current) setLoading(false); }
+  }, [id]);
+  useEffect(() => { void refresh(); return () => { requestId.current++; }; }, [refresh, dataVersion]);
+  return { todo, loading, error, refresh };
 }
 
 export function useSearch(q: string, limit = 50): { hits: SearchHit[] } {
@@ -306,6 +325,7 @@ export function useGitHistory(
 export function useDocuments(todoId: string | null): {
   documents: TaskFileEntry[];
   error: string | null;
+  addCreated: (entry: TaskFileEntry) => void;
   refresh: () => Promise<void>;
   /** Drop the main-process scan cache and re-read the task directory. Use
    *  after the user changed files outside the app (editor / sync / terminal). */
@@ -313,30 +333,40 @@ export function useDocuments(todoId: string | null): {
 } {
   const [documents, setDocuments] = useState<TaskFileEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const listRequest = useRef(0);
+  const addCreated = useCallback((entry: TaskFileEntry) => {
+    ++listRequest.current;
+    setError(null);
+    setDocuments(previous => previous.some(file => file.fileName === entry.fileName) ? previous : [...previous, entry]);
+  }, []);
   // 'content' scope: document.write/create/remove broadcast app:data-changed
   // { scope: 'content' } so this list + the open editor re-fetch.
   const dataVersion = useDataVersion(['content']);
   const refresh = useCallback(async () => {
+    const request = ++listRequest.current;
     if (!todoId) {
       setDocuments([]);
       return;
     }
     const res = await window.todoList.document.list(todoId);
+    if (request !== listRequest.current) return;
     setError(res.ok ? null : res.message ?? '文档加载失败');
-    setDocuments(unwrap(res, { files: [] as TaskFileEntry[] }).files);
+    if (res.ok) setDocuments(res.data.files);
   }, [todoId]);
   const refreshFromDisk = useCallback(async () => {
     if (!todoId) return;
+    const request = ++listRequest.current;
     // 不走缓存：main 会先 invalidate 这个任务目录的扫描缓存再重读，
     // 所以用户在应用外丢进来的文件会立刻出现。
     const res = await window.todoList.document.refresh(todoId);
+    if (request !== listRequest.current) return;
     setError(res.ok ? null : res.message ?? '文档刷新失败');
-    setDocuments(unwrap(res, { files: [] as TaskFileEntry[] }).files);
+    if (res.ok) setDocuments(res.data.files);
   }, [todoId]);
   useEffect(() => {
     void refresh();
   }, [refresh, dataVersion]);
-  return { documents, error, refresh, refreshFromDisk };
+  return { documents, error, refresh, refreshFromDisk, addCreated };
 }
 
 export function useDocument(

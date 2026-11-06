@@ -78,6 +78,7 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
   return (
     <div className="links-view">
       <ul className="links-view__list">
+        {!links.length && <li className="links-view__empty">暂无链接</li>}
         {links.map((l) => (
           <LinkRow key={l.id} link={l} onRemoved={refresh} />
         ))}
@@ -244,6 +245,7 @@ const AttachmentsView: React.FC<{ todoId: string }> = ({ todoId }) => {
   return (
     <div className="attachments-view">
       <ul className="attachments-view__list">
+        {!attachments.length && <li className="links-view__empty">暂无附件</li>}
         {attachments.map((a) => {
           const title = attachmentName(a);
           const isImage = a.mime.startsWith('image/');
@@ -395,7 +397,7 @@ export const TodoEditorPane: React.FC<{
   selectedDocId?: string | null;
   onSelectDoc?: (tabId: string) => void;
 }> = ({ todoId, onFullscreen, selectedDocId, onSelectDoc }) => {
-  const { todo } = useTodo(todoId);
+  const { todo, loading, error, refresh } = useTodo(todoId);
 
   const [tagDraft, setTagDraft] = useState<string[]>([]);
   const [priority, setPriority] = useState<Priority>('low');
@@ -456,12 +458,15 @@ export const TodoEditorPane: React.FC<{
   // shows the spinner when the user picks a *different* task (cached
   // todo no longer matches the requested id).
   if (!todo || todo.id !== todoId) {
-    return <div className="editor-pane__loading">加载中…</div>;
+    if (error) return <div className="task-load-error" role="alert"><span>任务加载失败：{error}</span><button type="button" onClick={() => void refresh()}>重试</button></div>;
+    if (!loading) return <div className="editor-pane__loading">任务不存在，或已被删除。</div>;
+    return <div className="task-loading" role="status" aria-label="加载任务详情中"><span /><span /><span /></div>;
   }
   const isGroup = todo.kind === 'group';
 
   return (
     <div className="editor-pane editor-pane--sections">
+      {error && <div className="task-load-error" role="alert"><span>刷新失败，已有内容已保留：{error}</span><button type="button" onClick={() => void refresh()}>重试</button></div>}
       {/* ===== 基本信息 (no heading — the title is the hero) ===== */}
       <section className="editor-pane__section editor-pane__section--basic">
         <div className="editor-pane__title-line">
@@ -536,12 +541,12 @@ export const TodoEditorPane: React.FC<{
             Keeping the scroll root here (not on the whole pane) means the
             基本信息 popovers are never clipped by an overflow ancestor. ===== */}
       <div className="editor-pane__scroll">
-        <section className="editor-pane__section">
+        <section className="editor-pane__section editor-pane__section--resources">
           <h2 className="editor-pane__section-title">链接</h2>
           <LinksView todoId={todo.id} />
         </section>
 
-        <section className="editor-pane__section">
+        <section className="editor-pane__section editor-pane__section--resources">
           <h2 className="editor-pane__section-title">附件</h2>
           <AttachmentsView todoId={todo.id} />
         </section>

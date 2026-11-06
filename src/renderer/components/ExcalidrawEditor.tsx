@@ -85,8 +85,12 @@ export const ExcalidrawEditor: React.FC<{
   const { scene, error } = useDrawing(drawingId);
   const toast = useToastBus();
   const hostRef = useRef<HTMLDivElement>(null);
+  const [annotationControls, setAnnotationControls] = useState<HTMLDivElement | null>(null);
   const apiRef = useRef<MinimalExcalidrawApi | null>(null);
   const [annotationApi, setAnnotationApi] = useState<MinimalExcalidrawApi | null>(null);
+  const [annotationMode, setAnnotationMode] = useState(false);
+  const annotationModeRef = useRef(annotationMode);
+  annotationModeRef.current = annotationMode;
   const latestScene = useRef(scene);
   latestScene.current = scene;
   const mountedScene = useRef(scene);
@@ -196,13 +200,21 @@ export const ExcalidrawEditor: React.FC<{
     if (mutating) { applyingCountRef.current++; applyingRef.current = true; }
     void (async () => {
       try {
+        const api = apiRef.current;
+        if (mutating && annotationModeRef.current && api) {
+          api.updateScene({ appState: { viewModeEnabled: false }, captureUpdate: CaptureUpdateAction.NEVER });
+          for (let attempt = 0; api.getAppState().viewModeEnabled && attempt < 30; attempt++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        }
         const result = engine ? await engine.execute(payload) : { drawingId, opId: payload.opId, ok: false, state: 'completed' as const, code: 'unavailable' as const, error: '画布尚未就绪', liveChanged: false };
         if (engineRef.current === engine && result.liveChanged) {
           if ((payload.kind === 'apply' || payload.kind === 'native-action') && result.checkpointId) setLastAiCheckpoint(result.checkpointId);
           if (payload.kind === 'restore' && result.ok) setLastAiCheckpoint(null);
         }
         await window.todoList.drawing.engineResult(result);
-      } finally { if (mutating) { applyingCountRef.current--; applyingRef.current = applyingCountRef.current > 0; } }
+      } finally {
+        if (mutating && annotationModeRef.current) apiRef.current?.updateScene({ appState: { viewModeEnabled: true }, captureUpdate: CaptureUpdateAction.NEVER });
+        if (mutating) { applyingCountRef.current--; applyingRef.current = applyingCountRef.current > 0; }
+      }
     })();
   });
 
@@ -257,7 +269,7 @@ export const ExcalidrawEditor: React.FC<{
       mountedScene.current = initial;
       root.render(React.createElement(mod.Excalidraw, {
         initialData: { elements: initial.elements, files: initial.files,
-          appState: { ...drawingDocumentState(initial.appState ?? {}), collaborators: new Map() } } as never,
+          appState: { ...drawingDocumentState(initial.appState ?? {}), viewModeEnabled: false, zenModeEnabled: false, collaborators: new Map() } } as never,
         excalidrawAPI: (api) => {
           if (cancelled) return;
           apiRef.current = api as unknown as MinimalExcalidrawApi;
@@ -321,10 +333,12 @@ export const ExcalidrawEditor: React.FC<{
     };
   }, [drawingId, sceneLoaded, todoId]);
 
-  return <div className={className} style={{ position: 'relative' }}>
+  return <div className={className} style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
+    <div className="drawing-mode-toolbar" ref={setAnnotationControls} />
+    <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
     <div role="toolbar" aria-label="绘图操作" style={{ position: 'absolute', right: narrowActions ? 16 : 60, bottom: narrowActions ? 64 : 16, zIndex: 2, display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, maxWidth: 'calc(100% - 32px)' }}>
     {lastAiCheckpoint && <button type="button" aria-label="撤销 AI 修改" title="恢复最近一次 AI 修改前的绘图；已有后续编辑时不会覆盖"
-      disabled={restoring}
+      disabled={restoring || annotationMode}
       style={canvasActionStyle}
       onClick={() => {
         const api = apiRef.current, engine = engineRef.current;
@@ -354,7 +368,8 @@ export const ExcalidrawEditor: React.FC<{
     </div>
     {error && <div role="alert">绘图加载失败：{error}</div>}
     <div ref={hostRef} style={{ height: '100%', position: 'relative', zIndex: 0 }} aria-label="绘图画布" />
-    <DrawingAnnotations key={drawingId} api={annotationApi} drawingId={drawingId} host={hostRef} />
+    <DrawingAnnotations key={drawingId} api={annotationApi} drawingId={drawingId} host={hostRef} onModeChange={setAnnotationMode} controls={annotationControls} />
+    </div>
   </div>;
 };
 

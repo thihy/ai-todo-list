@@ -193,17 +193,18 @@ export const App: React.FC = () => {
   }, [settings.data, todayKey]);
 
   // 通知点击触发：从 main 进程推 `app:plan-guide`，App 重新计算候选并打开 modal。
-  useAppEvent('app:plan-guide', () => {
+  const openPlanGuide = () => {
     void window.todoList.todo.list({}).then((res) => {
-      if (!res.ok) return;
+      if (!res.ok) { toast.push({ kind: 'error', message: res.message ?? '读取待办失败，请重试', ttl: 4000 }); return; }
       setPlanCandidates(
         (res.data as Todo[]).filter(
           (t) => t.kind !== 'group' && !t.archivedAt && !t.deletedAt,
         ),
       );
       setPlanGuideOpen(true);
-    });
-  });
+    }).catch(error => toast.push({ kind: 'error', message: `读取待办失败：${String(error)}`, ttl: 4000 }));
+  };
+  useAppEvent('app:plan-guide', openPlanGuide);
 
   useEffect(() => {
     const onHash = () => {
@@ -509,6 +510,7 @@ export const App: React.FC = () => {
                         navigate(routeToHash({ name: 'todo', id }));
                       }}
                       onCompose={(kind = 'task') => setComposing(kind)}
+                      onArrangeToday={openPlanGuide}
                       onCollapse={toggleList}
                       toastBus={toast}
                     />

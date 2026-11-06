@@ -24,3 +24,18 @@
 .drawing-annotation-batch li textarea { padding:3px 0 8px; }
 .drawing-annotation-notice { position:absolute; bottom:64px; left:16px; right:16px; width:max-content; max-width:calc(100% - 32px); box-sizing:border-box; padding:8px 10px; border-radius:8px; background:var(--bg-canvas); border:1px solid var(--border-default); box-shadow:0 2px 10px #0001; pointer-events:auto; }
 .drawing-annotation-notice button { margin-left:8px; }
+.drawing-mode-toolbar { display:flex; gap:6px; flex:0 0 40px; align-items:center; justify-content:flex-end; padding:0 12px; border-bottom:1px solid var(--border-default); background:var(--bg-canvas); }
+.drawing-annotation-toggle { display:flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--border-default); border-radius:6px; background:var(--bg-canvas); color:var(--fg-secondary); font:inherit; cursor:pointer; }
+.drawing-annotation-toggle.is-active { color:var(--accent-primary); background:var(--accent-primary-soft); }
+.drawing-annotation-toggle:disabled { cursor:default; opacity:.5; }
+.drawing-annotation-mode-notice { margin-right:auto; color:var(--accent-primary); font-size:12px; }
+.drawing-annotation-mode-notice span { margin-left:16px; font-size:11px; }
+.drawing-annotation-target { position:absolute; border:2px solid var(--accent-primary); border-radius:4px; box-sizing:border-box; }
+.drawing-annotation-panel { position:absolute; box-sizing:border-box; right:0; top:104px; width:min(300px, 46%); max-height:calc(100% - 180px); overflow:auto; pointer-events:auto; padding:10px; border:1px solid var(--border-default); border-radius:10px; background:var(--bg-canvas); box-shadow:0 4px 18px #00000012; }
+.drawing-annotation-panel>header { display:flex; align-items:center; justify-content:space-between; padding:0 0 8px; }
+.drawing-annotation-panel .drawing-annotation-composer,.drawing-annotation-panel .drawing-annotation-batch { position:static; width:100%; max-width:none; max-height:none; box-shadow:none; margin-bottom:8px; }
+.drawing-annotation-panel .drawing-annotation-batch ol { max-height:200px; }
+.drawing-annotation-panel header button { white-space:nowrap; }
+.drawing-annotation-panel-footer { position:sticky; bottom:0; padding:8px 0; background:var(--bg-canvas); }
+.drawing-annotation-panel-footer .drawing-annotation-submit { width:100%; display:flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
+.drawing-annotation-mode-notice span { display:inline-block; }

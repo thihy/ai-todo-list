@@ -129,7 +129,7 @@ export const DocumentsView: React.FC<{
   selectedDocId?: string | null;
   onSelectDoc?: ((tabId: string) => void) | null;
 }> = ({ todoId, taskTitle, isGroup, onFullscreen, selectedDocId, onSelectDoc }) => {
-  const { documents, error, refresh, refreshFromDisk } = useDocuments(todoId);
+  const { documents, error, refresh, refreshFromDisk, addCreated } = useDocuments(todoId);
   const [createError, setCreateError] = useState<string | null>(null);
   const [diskRevision, setDiskRevision] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
@@ -258,13 +258,14 @@ export const DocumentsView: React.FC<{
     setCreateError(null);
     const res = await window.todoList.document.create({ todoId, title: '文档' });
     if (res.ok) {
-      await refresh();
+      addCreated(res.data);
       setSelected(`d:${res.data.fileName}`);
+      void refresh();
     } else {
       setCreateError(res.message ?? '新增文档失败');
     }
     setAddOpen(false);
-  }, [todoId, refresh, setSelected]);
+  }, [todoId, refresh, setSelected, addCreated]);
 
   // 绘图: create the drawing in-place, refresh the tab list, and select it.
   // The Excalidraw editor mounts directly inside the tab body — no separate
@@ -275,13 +276,16 @@ export const DocumentsView: React.FC<{
     setCreateError(null);
     const res = await window.todoList.drawing.save(todoId, { elements: [], appState: {} });
     if (res.ok) {
-      await refresh();
+      if (res.data.fileName) {
+        addCreated({ kind: 'drawing', fileName: res.data.fileName, label: res.data.title ?? res.data.fileName.replace(/\.excalidraw$/i, ''), sizeBytes: 0, mtimeMs: res.data.updatedAt });
+      }
       setSelected(`g:${res.data.id}`);
+      void refresh();
     } else {
       setCreateError(res.message ?? '新增绘图失败');
     }
     setAddOpen(false);
-  }, [todoId, refresh, setSelected]);
+  }, [todoId, refresh, setSelected, addCreated]);
 
   // Close the add menu on outside click.
   useEffect(() => {
@@ -309,7 +313,7 @@ export const DocumentsView: React.FC<{
     } else if (tabBounds.right > stripBounds.right) {
       strip.scrollLeft += tabBounds.right - stripBounds.right;
     }
-  }, [activeTabId, todoId]);
+  }, [activeTabId, tabs, todoId]);
 
   // Push the document/drawing focus to main on every tab change so the AI's
   // `app.currentContext` tool knows what's open. We push the most-specific

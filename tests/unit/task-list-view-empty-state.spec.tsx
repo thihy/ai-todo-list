@@ -72,6 +72,7 @@ let container: HTMLDivElement;
 let root: Root | null = null;
 let toastBus: ToastBus;
 let onCompose: () => void;
+let onArrangeToday: () => void;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -81,6 +82,7 @@ beforeEach(() => {
   root = createRoot(container);
   toastBus = { push: () => {} } as unknown as ToastBus;
   onCompose = vi.fn();
+  onArrangeToday = vi.fn();
   (window as unknown as { todoList: unknown }).todoList = {
     on: () => () => {},
     todo: {
@@ -105,6 +107,7 @@ function renderWith(filter: ListFilter) {
         selectedId={null}
         onSelect={() => {}}
         onCompose={onCompose}
+        onArrangeToday={onArrangeToday}
         toastBus={toastBus}
       />,
     );
@@ -130,18 +133,18 @@ describe('TodoListPane 视图级空态', () => {
     // 节点（纯空白），现在必须有可见的空态。
     expect(todos.length).toBeGreaterThan(0);
     expect(viewEmptyEl()).not.toBeNull();
-    expect(viewEmptyText()).toContain('今天没有待办');
+    expect(viewEmptyText()).toContain('今天还没有安排任务');
   });
 
-  it('「今日」空态提供「添加今日待办」主行动，点击打开 Composer', () => {
+  it('今日空态打开现有今日规划入口', () => {
     todos = ONLY_FUTURE;
     renderWith({ kind: 'today' });
     const btn = emptyAction();
     expect(btn).not.toBeNull();
-    expect(btn!.textContent).toContain('添加今日待办');
+    expect(btn!.textContent).toContain('安排今日待办');
     act(() => btn!.click());
-    // Composer 在今日视图下带 defaultPlannedToday，新建即落在这个视图。
-    expect(onCompose).toHaveBeenCalledTimes(1);
+    expect(onArrangeToday).toHaveBeenCalledTimes(1);
+    expect(onCompose).not.toHaveBeenCalled();
   });
 
   it('「后续待办」为空时显示自己的文案，不复用今日的', () => {

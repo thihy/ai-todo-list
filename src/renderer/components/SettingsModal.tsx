@@ -23,6 +23,7 @@ import {
 import { TagManagementPane } from './TagManagementPane';
 import { DEFAULT_MODEL_TOKEN_LIMITS, normaliseModelTokenLimits, resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
 import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from '../../shared/shell-execution';
+import { IconFolder, IconTrash } from './icons';
 
 type Category = 'general' | 'model' | 'data' | 'tags' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'security' | 'health' | 'about';
 
@@ -156,20 +157,26 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
   const [busy, setBusy] = useState<'save' | 'check' | 'pick' | null>(null);
   const [notice, setNotice] = useState('');
   const [report, setReport] = useState<SandboxDiagnostic | null>(null);
+  const [noticeError, setNoticeError] = useState(false);
+  const dirty = executionMode !== (data.shellExecutionMode ?? 'sandbox') || mode !== (data.externalFileAccess ?? 'ask')
+    || reads !== (data.externalReadDirs ?? []).join('\n') || JSON.stringify(read) !== JSON.stringify(data.sandboxReadDirs ?? [])
+    || JSON.stringify(write) !== JSON.stringify(data.sandboxWriteDirs ?? []) || networkMode !== (data.sandboxNetworkMode ?? 'offline');
   const lines = (value: string) => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const save = async () => {
     setBusy('save');
     setNotice('');
+    setNoticeError(false);
     setReport(null);
     try {
       await patch({ shellExecutionMode: executionMode, externalFileAccess: mode, externalReadDirs: lines(reads), sandboxReadDirs: read, sandboxWriteDirs: write, sandboxNetworkMode: networkMode });
       setNotice('策略已保存。PowerShell 执行方式和沙箱网络策略在下一条命令生效，文件读取规则立即生效。');
-    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+    } catch (error) { setNoticeError(true); setNotice(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(null); }
   };
   const check = async () => {
     setBusy('check');
     setNotice('');
+    setNoticeError(false);
     setReport(null);
     try {
       if (!window.todoList.settings.checkSandbox) throw new Error('请退出并重新启动 AI 待办，再检查沙箱。');
@@ -179,12 +186,13 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
       }
       if (!result.ok) throw new Error(result.message ?? '沙箱检查失败');
       setReport(result.data);
-    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+    } catch (error) { setNoticeError(true); setNotice(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(null); }
   };
   const pick = async (setPaths: React.Dispatch<React.SetStateAction<string[]>>) => {
     setBusy('pick');
     setNotice('');
+    setNoticeError(false);
     try {
       if (!window.todoList.settings.pickSandboxDirectories) throw new Error('请退出并重新启动 AI 待办，再选择目录。');
       const result = await window.todoList.settings.pickSandboxDirectories();
@@ -193,23 +201,26 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
       }
       if (!result.ok) throw new Error(result.message ?? '选择目录失败');
       setPaths(previous => [...new Map([...result.data, ...previous].map(path => [path.toLowerCase(), path])).values()]);
-    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+    } catch (error) { setNoticeError(true); setNotice(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(null); }
   };
   const directories = (label: string, hint: string, paths: string[], setPaths: React.Dispatch<React.SetStateAction<string[]>>) => (
-    <Field label={label} hint={hint}>
+    <section className="settings-security__directory" aria-label={label}>
+      <h4>{label}</h4>
+      <button type="button" className="btn-secondary" aria-label={`选择${label}`} disabled={!!busy} onClick={() => void pick(setPaths)}><IconFolder size={16} /> 选择目录</button>
       {paths.length ? <ul className="settings-sandbox-directories" aria-label={label}>
         {paths.map(path => <li key={path}>
-          <code>{path}</code>
+          <IconFolder size={16} /><code title={path}>{path}</code>
           <button type="button" className="btn-secondary" aria-label={`移除 ${path}`} disabled={!!busy}
-            onClick={() => setPaths(previous => previous.filter(item => item !== path))}>移除</button>
+            title={`移除 ${path}`} onClick={() => setPaths(previous => previous.filter(item => item !== path))}><IconTrash size={16} /></button>
         </li>)}
       </ul> : <p className="muted">尚未添加目录</p>}
-      <button type="button" className="btn-secondary" aria-label={`选择${label}`} disabled={!!busy} onClick={() => void pick(setPaths)}>选择目录</button>
-      <p className="muted">每次添加一个目录，列表只显示所选路径。</p>
-    </Field>
+      <p className="muted">{hint}</p>
+    </section>
   );
-  return <div className="settings-pane">
+  return <div className="settings-pane settings-pane--security">
+    <div className="settings-security__body">
+    <div className="settings-security__execution">
     <Field label="PowerShell 执行方式" hint={executionMode === 'direct'
       ? '直接执行使用当前 Windows 用户的文件系统与网络权限。只读会话禁止直接执行。'
       : '使用 MXC 隔离 PowerShell 的文件系统与网络。'}>
@@ -224,12 +235,13 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
         <option value="deny">仅工作区、技能目录与只读白名单</option><option value="ask">其他路径逐次确认</option>
       </select>
     </Field>
-    <Field label="只读目录白名单" hint="原生文件工具与沙箱共用。每行一个绝对目录路径，可使用 ~/。">
-      <textarea className="input mono" rows={3} aria-label="只读目录白名单" value={reads} disabled={!!busy} onChange={event => setReads(event.target.value)} />
-    </Field>
-    <h3>沙箱</h3>
+    </div>
+    <h3>目录授权</h3>
     <Field label="AI 工作区" hint="工作区写入由当前会话权限控制。">
       <input className="input mono" aria-label="AI 工作区" value={data.aiWorkspaceDir ?? ''} readOnly />
+    </Field>
+    <Field label="只读目录白名单" hint="原生文件工具与沙箱共用。每行一个绝对目录路径，可使用 ~/。">
+      <textarea className="input mono" rows={3} aria-label="只读目录白名单" value={reads} disabled={!!busy} onChange={event => setReads(event.target.value)} />
     </Field>
     {directories('沙箱只读目录', '仅额外授予沙箱读取权限。已有技能目录和只读白名单也会被使用。', read, setRead)}
     {directories('沙箱可读写目录', '仅在允许写入的会话生效。磁盘根目录、系统目录和应用数据目录受保护。', write, setWrite)}
@@ -244,12 +256,10 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
         <option value="outbound">允许出站联网</option>
       </select>
     </Field>
-    <div>
-      <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void save()}>{busy === 'save' ? '保存中…' : '保存沙箱策略'}</button>{' '}
-      <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void check()}>{busy === 'check' ? '正在检查…' : '检查沙箱'}</button>
+    <details className="settings-security__details"><summary>技术说明</summary>
+      <p>每次添加一个目录，列表只显示所选路径。执行方式和网络策略在保存后的下一条命令生效。</p>
       <p className="muted">检查使用已保存的配置，并在 MXC 中运行一条仅输出文本的命令。</p>
-    </div>
-    {notice && <p role="status">{notice}</p>}
+    </details>
     {report && <section aria-label="沙箱检查结果">
       <strong role="status">{report.launched ? 'MXC 沙箱测试命令已成功运行' : 'MXC 沙箱启动失败'}</strong>
       {report.error && <p role="alert">{report.error}</p>}
@@ -257,6 +267,15 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
         <li key={`${access}:${path}`}><code>{path}</code> · {access === 'workspace' ? '工作区' : access === 'read' ? '只读' : '可读写'} · {issue ?? '目录存在'}</li>
       ))}</ul>
     </section>}
+    </div>
+    <footer className="settings-security__footer">
+      <div className="settings-security__actions">
+        <span className="muted">{dirty ? '有未保存的修改' : '配置与已保存策略一致'}</span>
+        <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void check()}>{busy === 'check' ? '正在检查…' : '检查沙箱'}</button>
+        <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void save()}>{busy === 'save' ? '保存中…' : '保存沙箱策略'}</button>
+      </div>
+      {notice && <p className={`settings-security__feedback ${noticeError ? 'is-error' : 'is-success'}`} role={noticeError ? 'alert' : 'status'}>{notice}</p>}
+    </footer>
   </div>;
 };
 
