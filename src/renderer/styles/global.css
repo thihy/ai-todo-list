@@ -4929,7 +4929,7 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 8px;
+  padding: 2px 5px;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 360px;
@@ -4945,7 +4945,7 @@ a:hover {
 .links-view__main {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
 }
 .links-view__url {
@@ -4957,6 +4957,7 @@ a:hover {
   color: var(--accent-primary);
   text-decoration: none;
 }
+.links-view__app-action { text-align: left; cursor: pointer; }
 .links-view__desc {
   margin: 0;
   padding-left: 20px; /* align under the title, past the icon */
@@ -7541,9 +7542,9 @@ a:hover {
   overflow-wrap: anywhere;
 }
 .editor-pane__section--resources .links-view__desc { display: block; overflow: visible; overflow-wrap: anywhere; }
-.editor-pane__section--resources .links-view__main { flex-wrap: wrap; }
-.editor-pane__section--resources .links-view__url { flex: 1 1 120px; min-width: min(120px, 100%); }
-.editor-pane__section--resources .links-view__main > svg { flex-shrink: 0; }
+.editor-pane__section--resources .links-view__main { min-width: 0; }
+.editor-pane__section--resources .links-view__url { flex: 0 1 auto; min-width: 0; padding-inline: 0; }
+.editor-pane__section--resources .links-view__main > :is(svg, .links-view__local-action) { flex-shrink: 0; }
 .editor-pane__section--resources .attachments-view__item { flex-wrap: nowrap; }
 .editor-pane__section--resources .attachments-view__name {
   flex: 1 1 auto; min-width: 0; white-space: nowrap;

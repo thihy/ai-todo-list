@@ -22,6 +22,8 @@ import { registerHealthHandlers } from './ipc/health-handler';
 import { registerUpdaterHandlers } from './ipc/updater-handler';
 import { registerBackupHandlers } from './ipc/backup-handler';
 import { registerLinkHandlers } from './ipc/link-handlers';
+import { registerAppLinkHandlers } from './ipc/app-link-handlers';
+import { LinkAppRepo } from './db/link-app-repo';
 import { registerCapturePreviewHandler } from './ipc/capture-preview-handler';
 import { registerStartupHandler } from './ipc/startup-handler';
 import { resolveEndpoint } from './ai/endpoints';
@@ -387,7 +389,9 @@ function bootstrap(): void {
     // 持有跨调用的 in-flight 状态（谁在等画布就绪、谁在等回执），和内容
     // 存储的职责是两回事。
     registerDrawingCanvasHandlers();
-    registerDocumentHandlers(docs, links, resolveTaskDir, todosDir);
+    const appLinks = new LinkAppRepo(handle.db);
+    registerDocumentHandlers(docs, links, resolveTaskDir, todosDir, appLinks);
+    registerAppLinkHandlers(appLinks, links);
     registerLinkHandlers();
     // docs 注入给 inbox.rename —— 改附件名时要把同一个 todo 的 progress /
     // note_md 文档里的 inline image alt 同步替换成新名字，调用走 DocumentStore

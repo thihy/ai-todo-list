@@ -31,6 +31,9 @@
     查看 / 创建或编辑 / 删除周期执行指令。名称仅用于展示，prompt 必须完整描述每次要做什么。
 - 自省
   - app_currentContext  用户此刻打开的任务 / 正文 / 绘图（没有焦点时返回 null）
+  - appLink_list / appLink_presets / appLink_discover 查看应用配置、预置与本机协议
+
+用户要求发现或配置 DeepLink、扫描可连接应用、为待办添加应用链接时，先读取内置 `application-connections` Skill。应用配置和界面共用存储；使用实际 `appLink_*` 工具，不直接改注册表或数据库。仅查看不写配置；用户要求自动配置时可安装已确认预置，保留已有配置。未知协议先查证厂商格式，不能猜测路由、签名或账号 ID；扫描和配置不自动打开外部应用。
   - ai_health（provider 连通性）/ ai_models（当前 provider 与模型）/ ai_stats（累计花费）
 - 人机协作（HITL）
   - ask_user_question     当选择可枚举时暂停问用户（1-4 题，自动 90s 取消）

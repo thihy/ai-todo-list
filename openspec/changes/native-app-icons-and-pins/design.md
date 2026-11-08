@@ -1,0 +1,4 @@
+# Design
+Use Electron app.getApplicationInfoForProtocol for registered handlers and app.getFileIcon for a user-selected local file. Never execute the application. Convert to a bounded embedded PNG; validate type, PNG header and dimensions, render as an image and persist within existing icon fields. Keep strict static SVG validation.
+
+The application icon picker provides system-application and program-file actions; template icon pickers can select a file. Extraction is explicit and updates the unsaved draft, with busy/error/cancel handling. Wrap icon controls to avoid overflow. The pinned heading has a manage button and the empty state has Add application; both open a searchable chooser that toggles real persisted pinned state. A pin replaces the ambiguous flag on app tiles. Do not replace existing icons automatically or lose user drafts.

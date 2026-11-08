@@ -64,8 +64,11 @@ test('local documents refresh current contents and import through a dialog', asy
     await handle.win.getByRole('tab', { name: '本地文件', exact: true }).click();
     await handle.win.getByRole('button', { name: '选择本地文件链接', exact: true }).click();
     await handle.win.getByRole('button', { name: '保存', exact: true }).last().click();
-    await expect(handle.win.getByRole('button', { name: '默认应用打开', exact: true })).toBeVisible();
-    await expect(handle.win.getByRole('button', { name: '在文件夹中显示', exact: true })).toBeVisible();
+    await expect(handle.win.locator('.links-view__item').getByRole('link')).toBeVisible();
+    await handle.win.getByRole('button', { name: /^链接操作 / }).click();
+    await expect(handle.win.getByRole('menuitem', { name: '在文件夹中显示', exact: true })).toBeVisible();
+    await expect(handle.win.getByRole('menuitem', { name: '删除链接', exact: true })).toBeVisible();
+    await expect(handle.win.getByRole('menuitem', { name: '复制链接', exact: true }).locator('svg')).toBeVisible();
     expect(readdirSync(taskDir).sort()).toEqual(beforeLinks);
     // Exercise webUtils across the real context bridge with a genuine File.
     const result = await handle.win.evaluate(() => {

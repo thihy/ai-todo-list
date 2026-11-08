@@ -13,6 +13,13 @@ export const IconMore: React.FC<IconProps> = (p) => (
   <Svg {...p}><circle cx="3" cy="8" r=".7" /><circle cx="8" cy="8" r=".7" /><circle cx="13" cy="8" r=".7" /></Svg>
 );
 
+export const IconCopy: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="5.5" y="5.5" width="8" height="8" rx="1.4" />
+    <path d="M10.5 3.5v-.2a.8.8 0 0 0-.8-.8H3.3a.8.8 0 0 0-.8.8v6.4a.8.8 0 0 0 .8.8h.2" />
+  </Svg>
+);
+
 /** Settings — follows the shared 16px line-icon convention. */
 export const IconSettings: React.FC<IconProps> = (p) => (
   <Svg {...p}>
@@ -55,6 +62,10 @@ export const IconPlus: React.FC<IconProps> = (p) => (
   <Svg {...p}>
     <path d="M8 3v10M3 8h10" />
   </Svg>
+);
+/** Pin an application to its shortcuts area. */
+export const IconPin: React.FC<IconProps> = (p) => (
+  <Svg {...p}><path d="M5.5 2h5m-4.2 0v4L4.5 8v1h7V8L9.7 6V2M8 9v5" /></Svg>
 );
 
 /** History — conversation / activity history. A clock with a counter-

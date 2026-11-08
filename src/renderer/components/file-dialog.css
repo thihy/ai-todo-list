@@ -36,7 +36,5 @@
 .link-choice-dialog__path { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-choice-dialog__footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--border-subtle); padding-top: 15px; margin-top: 18px; }
 .link-choice-dialog__footer > span { color: var(--fg-muted); font-size: 10px; }
-.links-view__kind { border-radius: 4px; padding: 1px 5px; font-size: 10px; white-space: nowrap; color: var(--fg-muted); background: var(--bg-soft); }
-.links-view__kind--local { color: var(--accent-primary); background: var(--accent-primary-soft); }
-.links-view__local-action { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; color: var(--fg-muted); cursor: pointer; }
+.links-view__local-action { display: grid; place-items: center; width: 20px; height: 24px; padding: 0; border-radius: 5px; color: var(--fg-muted); cursor: pointer; }
 .links-view__local-action:hover { color: var(--accent-primary); background: var(--bg-hover); }

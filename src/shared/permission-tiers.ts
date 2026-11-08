@@ -18,6 +18,7 @@ export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   ...INTERNAL_DRAWING_TOOLS,
   'automation_list',
   'skill_list',
+  'appLink_list', 'appLink_presets', 'appLink_discover', 'appLink_inspectProtocol', 'appLink_preview', 'appLink_linkList',
   'ai_health',
   'ai_models',
   'ai_stats',
@@ -65,6 +66,7 @@ export const NOTIFY_UNDO_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 export const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
+  'appLink_installPreset', 'appLink_save', 'appLink_remove', 'appLink_linkAdd', 'appLink_linkUpdate', 'appLink_linkRemove', 'appLink_open',
   'automation_remove',
   'skill_install',
   'todo_delete',

@@ -24,14 +24,16 @@ import { TagManagementPane } from './TagManagementPane';
 import { DEFAULT_MODEL_TOKEN_LIMITS, normaliseModelTokenLimits, resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
 import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from '../../shared/shell-execution';
 import { IconFolder, IconTrash } from './icons';
+import { LinkSettingsPane } from './app-links/LinkSettingsPane';
 
-type Category = 'general' | 'model' | 'data' | 'tags' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'security' | 'health' | 'about';
+type Category = 'general' | 'model' | 'data' | 'tags' | 'links' | 'hotkeys' | 'reminder' | 'integration' | 'ai-access' | 'security' | 'health' | 'about';
 
 const CATEGORIES: { key: Category; label: string }[] = [
   { key: 'general', label: '通用' },
   { key: 'model', label: '模型' },
   { key: 'data', label: '数据' },
   { key: 'tags', label: '标签' },
+  { key: 'links', label: '链接' },
   { key: 'hotkeys', label: '快捷键' },
   { key: 'reminder', label: '提醒' },
   { key: 'integration', label: '外部访问' },
@@ -70,7 +72,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
   return (
     <div className="settings-modal" role="dialog" aria-modal="true" aria-label="设置">
       <div className="settings-modal__backdrop" onClick={onClose} />
-      <div className="settings-modal__dialog">
+      <div className={`settings-modal__dialog${cat === 'links' ? ' settings-modal__dialog--links' : ''}`}>
         <header className="settings-modal__header">
           <h2 className="settings-modal__title">设置</h2>
           <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
@@ -113,6 +115,8 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
               // for read / rename / merge / cleanup, and listens to
               // app:tags-changed via the data bus for live refresh.
               <TagManagementPane />
+            ) : cat === 'links' ? (
+              <LinkSettingsPane />
             ) : cat === 'hotkeys' ? (
               <HotkeysPane data={data} patch={patchWithToast} />
             ) : cat === 'reminder' ? (

@@ -1,19 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { IconClose, IconDoc, IconExternal, IconLink } from './icons';
 import './file-dialog.css';
+import { AppConnectionForm } from './app-links/AppConnectionForm';
+import { DirectAppLinkForm } from './app-links/DirectAppLinkForm';
+import type { AppLinkInput, DirectAppLinkInput } from '../../shared/app-links';
 
-type LinkDraft = { url: string; title: string; description: string };
+export type LinkDraft = { url: string; title: string; description: string; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput };
 export const AddLinkDialog: React.FC<{
   onCancel: () => void; onSave: (draft: LinkDraft) => Promise<void>;
 }> = ({ onCancel, onSave }) => {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [kind, setKind] = useState<'web' | 'local'>('web');
+  const [kind, setKind] = useState<'web' | 'local' | 'app'>('web');
+  const [appStep, setAppStep] = useState<'apps' | 'templates' | 'parameters'>('apps');
+  const [showManualResult, setShowManualResult] = useState(false);
   const [drafts, setDrafts] = useState({ web: { url: '', title: '', description: '' }, local: { url: '', title: '', description: '' } });
   const [busy, setBusy] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const draft = drafts[kind];
-  const update = (patch: Partial<LinkDraft>): void => setDrafts((old) => ({ ...old, [kind]: { ...old[kind], ...patch } }));
+  const draft = drafts[kind === 'app' ? 'web' : kind];
+  const update = (patch: Partial<LinkDraft>): void => setDrafts((old) => ({ ...old, [kind]: { ...draft, ...patch } }));
   useEffect(() => { dialog.current?.showModal(); }, []);
   const fetchMeta = async (): Promise<void> => {
     const url = draft.url.trim();
@@ -40,21 +45,29 @@ export const AddLinkDialog: React.FC<{
   const save = async (): Promise<void> => {
     if (busy) return;
     setBusy(true); setError(null);
-    try { await onSave({ url: draft.url.trim(), title: draft.title.trim(), description: draft.description.trim() }); }
+    try {
+      const url = draft.url.trim();
+      await onSave({ url, title: draft.title.trim(), description: draft.description.trim() });
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : '保存失败'); }
     finally { setBusy(false); }
   };
   const valid = kind === 'local' ? draft.url.startsWith('file:') : /^https?:\/\/[^\s/]+/i.test(draft.url.trim());
-  return <dialog ref={dialog} className="file-dialog link-choice-dialog" aria-labelledby="add-link-title"
+  return <dialog ref={dialog} className={`file-dialog link-choice-dialog${kind === 'app' ? ' link-choice-dialog--app' : ''}${kind === 'app' && appStep === 'parameters' ? ' link-choice-dialog--parameters' : ''}`} aria-labelledby="add-link-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}>
     <header className="file-dialog__header"><div><h2 id="add-link-title">添加链接</h2><p>保留资料入口，随时回到原处</p></div>
       <button type="button" className="file-dialog__close" aria-label="关闭" disabled={busy} onClick={onCancel}><IconClose size={17} /></button>
     </header>
-    <div className="link-choice-dialog__tabs" role="tablist" aria-label="链接类型">
+    {(kind !== 'app' || appStep === 'apps') && <div className="link-choice-dialog__tabs" role="tablist" aria-label="链接类型">
       <button type="button" role="tab" aria-selected={kind === 'web'} disabled={busy} onClick={() => { setKind('web'); setError(null); }}><IconLink size={15} />网页链接</button>
       <button type="button" role="tab" aria-selected={kind === 'local'} disabled={busy} onClick={() => { setKind('local'); setError(null); }}><IconDoc size={15} />本地文件</button>
+      <button type="button" role="tab" aria-selected={kind === 'app'} disabled={busy} onClick={() => { setKind('app'); setError(null); }}><IconLink size={15} />应用链接</button>
+    </div>}
+    <div hidden={kind !== 'app' || appStep !== 'apps'} className="link-choice-dialog__app-actions">
+      <DirectAppLinkForm onSave={onSave} busy={busy} setBusy={setBusy} setError={setError} showingResult={showManualResult} setShowingResult={setShowManualResult} />
     </div>
-    {kind === 'web' ? <label className="link-choice-dialog__field">网页地址
+    <div hidden={kind !== 'app' || showManualResult} className="app-connection-host"><AppConnectionForm onSave={onSave} busy={busy} setBusy={setBusy} setError={setError} onStepChange={setAppStep} onCancel={onCancel} /></div>
+    {kind !== 'app' && <>{kind === 'web' ? <label className="link-choice-dialog__field">网页地址
       <input autoFocus type="url" placeholder="https://example.com" value={draft.url} onChange={(event) => update({ url: event.target.value })} onBlur={() => void fetchMeta()} />
     </label> : <section className="link-choice-dialog__local">
       <span className="file-dialog__upload-mark"><IconExternal size={22} /></span>
@@ -69,9 +82,9 @@ export const AddLinkDialog: React.FC<{
     <label className="link-choice-dialog__field">备注 <span>可选</span>
       <textarea rows={2} value={draft.description} onChange={(event) => update({ description: event.target.value })} placeholder="这份资料有什么用？" />
     </label>
-    {error && <p className="file-dialog__error" role="alert">{error}</p>}
     <footer className="link-choice-dialog__footer"><span>{kind === 'local' ? '原文件移动或删除后，链接将失效' : '点击链接会在浏览器中打开'}</span>
       <button type="button" className="file-dialog__primary" disabled={busy || !valid} onClick={() => void save()}>{busy ? '处理中…' : '保存'}</button>
-    </footer>
+    </footer></>}
+    {error && <p className="file-dialog__error" role="alert">{error}</p>}
   </dialog>;
 };

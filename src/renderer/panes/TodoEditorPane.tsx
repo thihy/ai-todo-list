@@ -27,7 +27,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useTodo, useLinks, useAttachments } from '../hooks/useTodoListApi';
 import { useFocusSync } from '../hooks/useFocusSync';
-import { AddLinkDialog } from '../components/AddLinkDialog';
+import { AddLinkDialog, type LinkDraft } from '../components/AddLinkDialog';
+import { AppInstanceRow } from '../components/app-links/AppInstanceRow';
+import { AppLinkIcon } from '../components/app-links/AppLinkUI';
 import { DocumentsView } from '../components/DocumentsView';
 import { InlineTitle } from '../components/InlineTitle';
 import { PriorityPicker } from '../components/PriorityPicker';
@@ -38,7 +40,7 @@ import { ProgressInline, ProgressTimeline } from '../components/ProgressView';
 import { TaskMetadataEditor } from '../components/TaskMetadataEditor';
 import TodayGlyph from '../components/TodayGlyph';
 import { todayDateKey } from '../components/PlanGuideModal';
-import { IconAttach, IconExternal, IconFolder, IconLink, IconPencil, IconPlus, IconTrash } from '../components/icons';
+import { IconAttach, IconCopy, IconExternal, IconFolder, IconLink, IconMore, IconPencil, IconPlus, IconTrash } from '../components/icons';
 import type { InboxAttachment, Priority, TodoLink, TodoStatus } from '../../shared/todo-types';
 
 /** 链接 section — 任务收藏的链接，放在自己的区域里(和「文档」工作区分开，
@@ -51,13 +53,14 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
   const [adding, setAdding] = useState(false);
 
   const save = useCallback(
-    async (vals: { url: string; title: string; description: string }): Promise<void> => {
+    async (vals: LinkDraft): Promise<void> => {
       // Fall back to the hostname when no title was given/fetched so the row
       // always has something readable.
       let title = vals.title;
-      if (!title) {
+      if (!title && !vals.directAppLink) {
         try {
-          title = new URL(vals.url).hostname;
+          const parsed = new URL(vals.url);
+          title = /^https?:$/.test(parsed.protocol) ? parsed.hostname : vals.url;
         } catch {
           title = vals.url;
         }
@@ -67,6 +70,8 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
         title,
         url: vals.url,
         description: vals.description || null,
+        appLink: vals.appLink,
+        directAppLink: vals.directAppLink,
       });
       if (!res.ok) throw new Error(res.message ?? '添加链接失败');
       await refresh();
@@ -80,7 +85,7 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
       <ul className="links-view__list">
         {!links.length && <li className="links-view__empty">暂无链接</li>}
         {links.map((l) => (
-          <LinkRow key={l.id} link={l} onRemoved={refresh} />
+          l.appLink ? <AppInstanceRow key={l.id} link={l} onChanged={refresh} /> : <LinkRow key={l.id} link={l} onRemoved={refresh} />
         ))}
       </ul>
       <button
@@ -97,44 +102,68 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
   );
 };
 
-const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({ link, onRemoved }) => (
+const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({ link, onRemoved }) => {
+  const [menu, setMenu] = useState(false);
+  const isLocal = /^file:/i.test(link.url);
+  const isApplication = !isLocal && !/^https?:/i.test(link.url);
+  const run = async (action: () => Promise<unknown>) => {
+    setMenu(false);
+    try { await action(); }
+    catch (cause) { window.alert(cause instanceof Error ? cause.message : '链接操作失败'); }
+  };
+  const open = async (action: 'open' | 'reveal' = 'open') => {
+    const response = isLocal ? await window.todoList.link.openLocal(link.id, action) : await window.todoList.link.openApp(link.id);
+    if (!response.ok) throw Error(response.message ?? '打开失败');
+  };
+  return (
   <li
     className="links-view__item"
-    title={link.title && link.url ? `${link.title}\n${link.url}` : (link.title ?? link.url ?? '')}
+    title={[link.directAppLink?.name, link.title, link.url].filter(Boolean).join('\n')}
   >
     <div className="links-view__main">
-      <IconLink size={14} />
-      <span className={`links-view__kind${link.url.startsWith('file:') ? ' links-view__kind--local' : ''}`}>{link.url.startsWith('file:') ? '本地' : '网页'}</span>
-      <a className="links-view__url" href={link.url ?? '#'} target="_blank" rel="noreferrer" title={link.url ?? ''}
-        onClick={(event) => { if (link.url.startsWith('file:')) {
+      {link.directAppLink ? <AppLinkIcon value={link.directAppLink.icon} size={16} /> : <IconLink size={14} />}
+      {isApplication ? <button type="button" className="links-view__url links-view__app-action" onClick={() => void run(open)}>
+        {link.title || link.url}
+      </button> : <a className="links-view__url" href={link.url ?? '#'} target="_blank" rel="noreferrer" title={link.url ?? ''}
+        onClick={(event) => { if (isLocal) {
           event.preventDefault();
-          void window.todoList.link.openLocal(link.id, 'open').then((result) => { if (!result.ok) window.alert(result.message ?? '打开失败'); });
+          void run(open);
         } }}>
         {link.title || link.url}
-      </a>
-      {link.url.startsWith('file:') && <>
-        <button type="button" className="links-view__local-action" aria-label="默认应用打开" title="默认应用打开" onClick={() => { void window.todoList.link.openLocal(link.id, 'open').then((result) => {
-          if (!result.ok) window.alert(result.message ?? '打开失败');
-        }); }}><IconExternal size={14} /></button>
-        <button type="button" className="links-view__local-action" aria-label="在文件夹中显示" title="在文件夹中显示" onClick={() => { void window.todoList.link.openLocal(link.id, 'reveal').then((result) => {
-          if (!result.ok) window.alert(result.message ?? '打开目录失败');
-        }); }}><IconAttach size={14} /></button>
-      </>}
-      <button
-        type="button"
-        className="links-view__remove"
-        title="删除链接"
-        onClick={() => {
-          if (!window.confirm(`删除链接「${link.title ?? link.url}」？`)) return;
-          void window.todoList.link.remove(link.id).then(onRemoved);
-        }}
-      >
-        ×
-      </button>
+      </a>}
+      <div className="al-menu-anchor">
+        <button type="button" className="links-view__local-action" aria-label={`链接操作 ${link.title || link.url}`}
+          aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
+          <IconMore size={15} />
+        </button>
+        {menu && <>
+          <button type="button" className="al-menu-dismiss" aria-label="关闭链接菜单" onClick={() => setMenu(false)} />
+          <div className="al-dropdown al-dropdown--right" role="menu" onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              setMenu(false);
+            }
+          }}>
+            {isLocal && <button type="button" role="menuitem" onClick={() => void run(() => open('reveal'))}>
+              <IconFolder size={15} />在文件夹中显示
+            </button>}
+            <button type="button" role="menuitem" onClick={() => void run(() => navigator.clipboard.writeText(link.url))}>
+              <IconCopy size={15} />复制链接
+            </button>
+            <button type="button" role="menuitem" onClick={() => void run(async () => {
+              if (!window.confirm(`删除链接「${link.title ?? link.url}」？`)) return;
+              const response = await window.todoList.link.remove(link.id);
+              if (!response.ok) throw Error(response.message ?? '删除失败');
+              await onRemoved();
+            })}><IconTrash size={15} />删除链接</button>
+          </div>
+        </>}
+      </div>
     </div>
     {link.description && <p className="links-view__desc">{link.description}</p>}
   </li>
-);
+  );
+};
 
 /** 附件的展示名。磁盘路径是 `{ulid}-{原名}.{ext}` —— 去掉 ulid 前缀就是
  *  用户认识的那个文件名（和 InboxStore.read() 的还原规则一致）。

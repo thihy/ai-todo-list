@@ -33,6 +33,9 @@ export function parseToolArgs(raw: unknown): unknown {
 }
 
 export type ToolName =
+  | 'appLink_list' | 'appLink_presets' | 'appLink_discover' | 'appLink_inspectProtocol' | 'appLink_installPreset'
+  | 'appLink_save' | 'appLink_preview' | 'appLink_remove' | 'appLink_linkList'
+  | 'appLink_linkAdd' | 'appLink_linkUpdate' | 'appLink_linkRemove' | 'appLink_open'
   | 'todo_write'
   | 'todo_metadata'
   | 'skill'
@@ -98,6 +101,10 @@ export type ToolName =
   | 'glob';
 
 const kindByTool: Record<ToolName, ToolCallKind> = {
+  appLink_list: 'read', appLink_presets: 'read', appLink_discover: 'search', appLink_inspectProtocol: 'read',
+  appLink_installPreset: 'edit', appLink_save: 'edit', appLink_preview: 'read',
+  appLink_remove: 'delete', appLink_linkList: 'read', appLink_linkAdd: 'edit',
+  appLink_linkUpdate: 'edit', appLink_linkRemove: 'delete', appLink_open: 'other',
   'todo_write': 'edit',
   'todo_metadata': 'edit',
   'skill': 'read',
@@ -499,6 +506,19 @@ function titleFor(toolName: string): string {
     'ai_models': 'AI 模型',
     'ai_stats': 'AI 统计',
     'app_currentContext': '当前焦点',
+    'appLink_list': '查看应用配置',
+    'appLink_presets': '查看应用预置',
+    'appLink_discover': '发现本机应用协议',
+    'appLink_inspectProtocol': '检查应用协议入口',
+    'appLink_installPreset': '配置预置应用',
+    'appLink_save': '保存应用配置',
+    'appLink_preview': '预览应用链接',
+    'appLink_remove': '移除应用配置',
+    'appLink_linkList': '查看待办应用链接',
+    'appLink_linkAdd': '添加应用链接',
+    'appLink_linkUpdate': '编辑应用链接',
+    'appLink_linkRemove': '移除应用链接',
+    'appLink_open': '打开应用链接',
     'web_search': '搜索网页',
     'web_fetch': '读取网页',
 

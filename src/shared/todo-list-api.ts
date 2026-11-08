@@ -335,15 +335,29 @@ export interface TodoListApi {
      *  file, so they can't be derived from the task directory the way a
      *  document is. */
     list(todoId: string): Promise<IpcResponse<'link.list'>>;
-    add(req: { todoId: string; title?: string | null; url: string; description?: string | null }): Promise<
+    add(req: import('./ipc-schema').LinkAddReq): Promise<
       IpcResponse<'link.add'>
     >;
     remove(id: string): Promise<IpcResponse<'link.remove'>>;
+    update(req: IpcRequest<'link.update'>): Promise<IpcResponse<'link.update'>>;
+    openApp(id: string): Promise<IpcResponse<'link.openApp'>>;
     /** Fetch a URL's page metadata (<title> + meta/og:description) from the
      *  main process (the renderer can't due to CORS). Best-effort: on failure
      *  returns empty strings, never rejects — the caller falls back to blank
      *  editable fields. */
     fetchMeta(url: string): Promise<IpcResponse<'link.fetchMeta'>>;
+  };
+  appLink: {
+    list(): Promise<IpcResponse<'appLink.list'>>;
+    save(application: import('./app-links').LinkApplication): Promise<IpcResponse<'appLink.save'>>;
+    remove(id: string): Promise<IpcResponse<'appLink.remove'>>;
+    pin(id: string, pinned: boolean): Promise<IpcResponse<'appLink.pin'>>;
+    discover(): Promise<IpcResponse<'appLink.discover'>>;
+    extractIcon(req: IpcRequest<'appLink.extractIcon'>): Promise<IpcResponse<'appLink.extractIcon'>>;
+    listInstalledApplications(): Promise<IpcResponse<'appLink.listInstalledApplications'>>;
+    import(): Promise<IpcResponse<'appLink.import'>>;
+    export(id: string): Promise<IpcResponse<'appLink.export'>>;
+    test(req: IpcRequest<'appLink.test'>): Promise<IpcResponse<'appLink.test'>>;
   };
   inbox: {
     attach(args: InboxAttachArgs): Promise<IpcResponse<'inbox.attach'>>;

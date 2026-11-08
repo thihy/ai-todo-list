@@ -119,7 +119,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           const input = args as Record<string, unknown> | undefined;
           const path = input?.path ?? input?.file_path;
           const full = currentPreset(id) === 'danger-full-access';
-          if (currentPreset(id) === 'read-only' && ['write', 'edit'].includes(name)) throw new Error('当前会话为只读模式，请先切换权限预设。');
+          if (currentPreset(id) === 'read-only' && (['write', 'edit'].includes(name) || (name.startsWith('appLink_') && tierFor(name) === 'block'))) throw new Error('当前会话为只读模式，请先切换权限预设。');
           if (typeof path === 'string' && !isWithinWorkspace(workspace, path) && !full) {
             const readOnly = ['read', 'read_image', 'grep', 'find', 'glob', 'ls'].includes(name);
             if (!readOnly) throw new Error('PATH_OUTSIDE_WORKSPACE: 写入目标不在工作区内');

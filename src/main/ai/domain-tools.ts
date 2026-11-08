@@ -8,6 +8,7 @@ import { layoutDrawingGraph } from '../drawing/graph-layout';
 import { renderDrawingForModel, drawingRenderContent } from '../drawing/render';
 import { mimeExt, sanitizeName } from '../util/mime';
 import { assistantToolDefinitions } from '../automation/tools';
+import { appLinkToolDefinitions } from './app-link-tools';
 import { TODO_STATUSES, PRIORITIES } from '../../shared/todo-types';
 import type { TodoFilter, TodoStatus, TodoCreate, TodoPatch, Priority } from '../../shared/todo-types';
 import { presentToolCall, presentToolResult } from '../../shared/tool-presentation';
@@ -35,6 +36,10 @@ export function registerDomainTools(
     presentationMeta: (_args: unknown, value: unknown): unknown => value,
   };
   for (const definition of assistantToolDefinitions()) reg(defineTool({ ...definition, output: jsonOutput }));
+  for (const definition of appLinkToolDefinitions(deps)) reg(defineTool({ ...definition, output: jsonOutput,
+    presentCall: (args: unknown) => presentToolCall(definition.name, args),
+    presentResult: (args: unknown, result: { isError: boolean; meta?: unknown }) => presentToolResult(definition.name, args, result.meta, !result.isError),
+  }));
   reg(defineTool({ name: 'todo_metadata', description: 'Replace a real task custom string KV metadata map. Query todo_get first and preserve unrelated keys. metadataJson is a JSON object of string values; {} clears all custom fields. Only record user-supplied or verified custom data, never invent task IDs.',
     parameters: { id: { type: 'string', required: true }, metadataJson: { type: 'string', required: true } }, output: jsonOutput,
     execute: async (args: { id: string; metadataJson: string }) => repo.update(args.id, { metadata: JSON.parse(args.metadataJson) }) }));

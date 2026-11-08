@@ -1,6 +1,7 @@
 // Single source of truth for IPC channels. Imported by main (router), preload (expose), renderer (ipc-client).
 // Any channel not declared here is rejected by the router as "unknown_channel".
 import type { CaptureRect, ScreenshotState } from './screenshot';
+import type { AppLinkInput, DirectAppLinkInput, LinkAppEntry, LinkApplication, LinkDiscovery } from './app-links';
 import type { AICompactionNotice } from './ai-compaction';
 import type { ModelTokenLimits } from './model-token-limits';
 import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from './shell-execution';
@@ -125,7 +126,7 @@ export interface DocumentGitRestoreReq { todoId: ULID; fileName: string; sha: st
 // never an error, so the user can still type the fields manually.
 
 export interface LinkListReq { todoId: ULID }
-export interface LinkAddReq { todoId: ULID; title?: string | null; url: string; description?: string | null }
+export interface LinkAddReq { todoId: ULID; title?: string | null; url: string; description?: string | null; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput }
 export interface LinkRemoveReq { id: ULID }
 export interface LinkFetchMetaReq { url: string }
 export interface LinkFetchMetaRes {
@@ -604,6 +605,18 @@ export interface IpcRegistry {
   'document.gitRestore': IpcChannel<DocumentGitRestoreReq, IpcResult<void>>;
 
   'link.list': IpcChannel<LinkListReq, IpcResult<TodoLink[]>>;
+  'link.update': IpcChannel<{ id: string; title: string; description: string; parameters: Record<string, string>; appLink?: AppLinkInput }, IpcResult<TodoLink>>;
+  'link.openApp': IpcChannel<{ id: string }, IpcResult<void>>;
+  'appLink.list': IpcChannel<void, IpcResult<LinkAppEntry[]>>;
+  'appLink.save': IpcChannel<LinkApplication, IpcResult<LinkAppEntry>>;
+  'appLink.remove': IpcChannel<{ id: string }, IpcResult<void>>;
+  'appLink.pin': IpcChannel<{ id: string; pinned: boolean }, IpcResult<void>>;
+  'appLink.discover': IpcChannel<void, IpcResult<LinkDiscovery>>;
+  'appLink.extractIcon': IpcChannel<import('./app-links').AppIconRequest, IpcResult<import('./app-links').ExtractedAppIcon | null>>;
+  'appLink.listInstalledApplications': IpcChannel<void, IpcResult<Array<{ id: string; name: string }>>>;
+  'appLink.import': IpcChannel<void, IpcResult<LinkAppEntry[] | null>>;
+  'appLink.export': IpcChannel<{ id: string }, IpcResult<boolean>>;
+  'appLink.test': IpcChannel<{ application: LinkApplication; templateId: string; parameters: Record<string, string> }, IpcResult<void>>;
   'link.pickFile': IpcChannel<Record<string, never>, IpcResult<{ url: string; title: string } | null>>;
   'link.openLocal': IpcChannel<{ id: string; action: 'open' | 'reveal' }, IpcResult<void>>;
   'link.add': IpcChannel<LinkAddReq, IpcResult<TodoLink>>;

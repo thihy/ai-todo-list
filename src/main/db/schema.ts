@@ -913,6 +913,15 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
     }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_todo ON conversations(todo_id) WHERE todo_id IS NOT NULL');
   } },
+  { version: 29, sql: `
+    CREATE TABLE IF NOT EXISTS link_applications (
+      id TEXT PRIMARY KEY, config_json TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
+      last_used_at INTEGER, created_at INTEGER NOT NULL
+    );
+  `, run: db => {
+    const columns = db.prepare('PRAGMA table_info(todo_links)').all() as Array<{ name: string }>;
+    if (!columns.some(column => column.name === 'app_link_json')) db.exec('ALTER TABLE todo_links ADD COLUMN app_link_json TEXT');
+  } },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20

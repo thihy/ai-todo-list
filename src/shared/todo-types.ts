@@ -217,6 +217,8 @@ export interface TaskFileEntry {
 /** A task's saved link. Lives in its own table — a link has no file, so it
  *  can't be derived from the task directory the way a document is. */
 export interface TodoLink {
+  appLink?: import('./app-links').AppLinkSnapshot | null;
+  directAppLink?: import('./app-links').DirectAppLink;
   id: ULID;
   todoId: ULID;
   title: string | null;

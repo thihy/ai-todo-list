@@ -5,9 +5,11 @@ import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { newId } from '../db/schema';
 import type { TaskFileEntry, TodoLink, ULID } from '../../shared/todo-types';
+import type { AppLinkSnapshot, DirectAppLink } from '../../shared/app-links';
 import { allocateFileName, DEFAULT_NOTE_TITLE, noteFileName, PROGRESS_FILE_NAME } from './paths';
 import { TaskFileIndex } from './task-files';
 interface LinkRow {
+  app_link_json?: string | null;
   id: string;
   todo_id: string;
   title: string | null;
@@ -18,6 +20,10 @@ interface LinkRow {
 }
 
 function rowToLink(row: LinkRow): TodoLink {
+  const metadata = row.app_link_json
+    ? JSON.parse(row.app_link_json) as AppLinkSnapshot | { direct: DirectAppLink }
+    : null;
+  const direct = metadata && 'direct' in metadata ? metadata.direct : undefined;
   return {
     id: row.id,
     todoId: row.todo_id,
@@ -26,6 +32,8 @@ function rowToLink(row: LinkRow): TodoLink {
     description: row.description,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    appLink: metadata && 'app' in metadata ? metadata : null,
+    ...(direct ? { directAppLink: direct } : {}),
   };
 }
 
@@ -137,7 +145,7 @@ export class LinkStore {
   list(todoId: ULID): TodoLink[] {
     return this.db
       .prepare<[ULID], LinkRow>(
-        'SELECT id, todo_id, title, url, description, created_at, updated_at FROM todo_links WHERE todo_id = ? ORDER BY created_at ASC, id ASC',
+        'SELECT * FROM todo_links WHERE todo_id = ? ORDER BY created_at ASC, id ASC',
       )
       .all(todoId)
       .map(rowToLink);
@@ -146,7 +154,7 @@ export class LinkStore {
   get(id: ULID): TodoLink | null {
     const row = this.db
       .prepare<[ULID], LinkRow>(
-        'SELECT id, todo_id, title, url, description, created_at, updated_at FROM todo_links WHERE id = ?',
+        'SELECT * FROM todo_links WHERE id = ?',
       )
       .get(id);
     return row ? rowToLink(row) : null;
@@ -159,19 +167,28 @@ export class LinkStore {
     url: string,
     title?: string | null,
     description?: string | null,
+    appLink?: AppLinkSnapshot | null,
+    directAppLink?: DirectAppLink,
   ): TodoLink {
     const id = newId();
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO todo_links (id, todo_id, title, url, description, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO todo_links (id, todo_id, title, url, description, created_at, updated_at, app_link_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, todoId, title ?? null, url, description ?? null, now, now);
+      .run(id, todoId, title ?? null, url, description ?? null, now, now,
+        appLink ? JSON.stringify(appLink) : directAppLink ? JSON.stringify({ direct: directAppLink }) : null);
     return this.get(id)!;
   }
 
   remove(id: ULID): void {
     this.db.prepare('DELETE FROM todo_links WHERE id = ?').run(id);
+  }
+  update(id: string, title: string, description: string, url: string, snapshot: import('../../shared/app-links').AppLinkSnapshot): TodoLink {
+    if (!this.get(id)) throw Error('链接不存在');
+    this.db.prepare('UPDATE todo_links SET title = ?, description = ?, url = ?, app_link_json = ?, updated_at = ? WHERE id = ?')
+      .run(title || snapshot.template.name, description || null, url, JSON.stringify(snapshot), Date.now(), id);
+    return this.get(id)!;
   }
 }

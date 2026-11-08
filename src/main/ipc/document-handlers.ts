@@ -16,6 +16,8 @@ import * as gitHistory from '../git-history';
 import { labelForFileName } from '../files/task-files';
 import type { ULID } from '../../shared/todo-types';
 import { logger } from '../logger';
+import { LinkAppRepo } from '../db/link-app-repo';
+import { directAppLinkSchema, directAppLinkScheme, recognizeAppLink, renderAppLink } from '../../shared/app-links';
 import { dialog, BrowserWindow, shell } from 'electron';
 
 /** Resolver injected from src/main/index.ts so handlers don't reach back into
@@ -27,6 +29,7 @@ export function registerDocumentHandlers(
   links: LinkStore,
   resolveTaskDir: ResolveTaskDir,
   todosDir: string,
+  appLinks?: LinkAppRepo,
 ): void {
   // Best-effort: ensure the todos/ folder is a git repo with a local identity.
   // Failure is non-fatal — the renderer will see `available: false` and hide
@@ -232,7 +235,26 @@ export function registerDocumentHandlers(
 
   register('link.add', (_e, req) => {
     try {
-      const link = links.add(req.todoId, req.url, req.title ?? null, req.description ?? null);
+      let snapshot = req.appLink ? appLinks?.snapshot(req.appLink) : null;
+      if (req.appLink && !snapshot) throw Error('应用链接尚未初始化');
+      let direct;
+      let recognizedAppId;
+      if (req.directAppLink && !snapshot) {
+        const input = directAppLinkSchema.parse(req.directAppLink);
+        const { app, template, parameters } = recognizeAppLink(req.url, appLinks?.list() ?? []);
+        recognizedAppId = app?.id;
+        if (app && template && parameters) {
+          snapshot = { app: { id: app.id, name: app.name, icon: app.icon, scheme: app.scheme }, template, parameters };
+        } else {
+          directAppLinkScheme(req.url);
+          direct = { name: app?.name ?? '未知应用', icon: input.icon ?? app?.icon ?? 'application' };
+        }
+      }
+      const url = snapshot ? renderAppLink(snapshot.template, snapshot.app.scheme, snapshot.parameters) : req.url;
+      if (!snapshot && !/^(https?|file):/i.test(url)) directAppLinkScheme(url);
+      const link = links.add(req.todoId, url, req.title || snapshot?.template.name || (direct ? url : null), req.description ?? null, snapshot, direct);
+      const usedAppId = snapshot?.app.id ?? recognizedAppId;
+      if (usedAppId) appLinks?.used(usedAppId);
       broadcastDataChanged('content');
       return Promise.resolve(okResult(link));
     } catch (err) {
