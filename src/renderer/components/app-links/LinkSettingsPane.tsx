@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   APP_LINK_PRESETS,
-  LINK_ICONS,
   APPLICATION_ICON_CHOICES,
+  isLinkEmoji,
   renderAppLink,
   validateApplication,
   validateAppScheme,
@@ -10,7 +10,9 @@ import {
   type LinkAppEntry,
   type LinkDiscovery,
   type LinkTemplate,
+  type LinkParameter,
 } from '../../../shared/app-links';
+import { LinkParameterConstraints, LinkParameterInput } from './LinkParameterFields';
 import { AppLinkIcon, Mark, message, result, useLinkApps } from './AppLinkUI';
 import { InstalledApplicationPicker } from './InstalledApplicationPicker';
 import {
@@ -606,6 +608,7 @@ function IconPicker({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [source, setSource] = useState('');
+  const [emoji, setEmoji] = useState(() => (isLinkEmoji(value) ? value : ''));
   const extract = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
@@ -635,9 +638,19 @@ function IconPicker({
       <div>
         {(purpose === 'application'
           ? APPLICATION_ICON_CHOICES
-          : LINK_ICONS.filter(
-              (icon) => !APPLICATION_ICON_CHOICES.some((item) => item.id === icon),
-            ).map((id) => ({ id, label: id }))
+          : [
+              { id: 'doc', label: '文档' },
+              { id: 'presentation', label: '演示文稿' },
+              { id: 'spreadsheet', label: '表格' },
+              { id: 'folder', label: '文件夹' },
+              { id: 'computer', label: '电脑' },
+              { id: 'phone', label: '手机' },
+              { id: 'calendar-app', label: '日历' },
+              { id: 'mail', label: '邮件' },
+              { id: 'book', label: '笔记' },
+              { id: 'search', label: '搜索' },
+              { id: 'link', label: '链接' },
+            ]
         ).map(({ id: icon, label }) => (
           <button
             type="button"
@@ -650,7 +663,7 @@ function IconPicker({
             onClick={() => onChange(icon)}
           >
             <AppLinkIcon value={icon} />
-            {purpose === 'application' && <span className="al-icon-option__label">{label}</span>}
+            <span className="al-icon-option__label">{label}</span>
           </button>
         ))}
         <label className="al-button">
@@ -684,6 +697,26 @@ function IconPicker({
             }}
           />
         </label>
+      </div>
+      <div className="al-icon-picker__actions">
+        <label className="al-field">
+          Emoji
+          <input
+            value={emoji}
+            maxLength={32}
+            placeholder="例如 📊"
+            disabled={busy}
+            onChange={(event) => setEmoji(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="al-button"
+          disabled={busy || !isLinkEmoji(emoji.trim())}
+          onClick={() => onChange(emoji.trim())}
+        >
+          使用 Emoji
+        </button>
       </div>
       <div className="al-icon-picker__actions">
         {onChooseInstalled && (
@@ -741,6 +774,10 @@ function ApplicationEditor({
   const [sample, setSample] = useState<Record<string, string>>({});
   const lock = useRef(false);
   const template = app.templates.find((item) => item.id === templateId);
+  const templateOrigin = initial.templates
+    .find((item) => item.id === templateId)
+    ?.content.match(/^https:\/\/[^/?#]+/i)?.[0];
+  const templatePrefix = app.scheme + '://';
   useEffect(() => {
     if (!showIcons || showInstalled || extracting) return;
     const dismiss = (event: PointerEvent) => {
@@ -784,6 +821,11 @@ function ApplicationEditor({
         schemeInput.current?.focus();
         return;
       }
+    }
+    if (template && templateOrigin && template.content !== templateOrigin &&
+      !['/', '?', '#'].some((separator) => template.content.startsWith(templateOrigin + separator))) {
+      setError('请保留此模板的 HTTPS 入口 ' + templateOrigin);
+      return;
     }
     lock.current = true;
     setBusy(true);
@@ -982,7 +1024,18 @@ function ApplicationEditor({
         ) : (
           <>
             <div className="al-editor-title">
-              <Mark value={template.icon} />
+              <details className="al-template-icon-menu">
+                <summary aria-label="更换模板图标">
+                  <Mark value={template.icon} />
+                  <IconChevronDown size={12} />
+                </summary>
+                <IconPicker
+                  value={template.icon}
+                  purpose="template"
+                  onBusyChange={setExtracting}
+                  onChange={(icon) => patchTemplate({ icon })}
+                />
+              </details>
               <label className="al-field">
                 模板名称 *
                 <input
@@ -1000,12 +1053,6 @@ function ApplicationEditor({
                 启用
               </label>
             </div>
-            <IconPicker
-              value={template.icon}
-              purpose="template"
-              onBusyChange={setExtracting}
-              onChange={(icon) => patchTemplate({ icon })}
-            />
             <label className="al-field">
               用途说明
               <input
@@ -1014,16 +1061,29 @@ function ApplicationEditor({
               />
             </label>
             <label className="al-field">
-              模板内容 *
-              <input
-                className="al-monospace"
-                placeholder={app.scheme + '://open?id={documentId}'}
-                value={template.content}
-                onChange={(event) => patchTemplate({ content: event.target.value })}
-              />
+              {templateOrigin ? '模板地址 *' : '模板内容 *'}
+              <span className={`al-template-address${templateOrigin ? ' al-template-address--https' : ''}`}>
+                <code title={templatePrefix} aria-label={`应用协议 ${templatePrefix}`}>{templatePrefix}</code>
+                <input
+                  className="al-monospace"
+                  placeholder="open?id={documentId}"
+                  value={
+                    !templateOrigin && template.content.startsWith(templatePrefix)
+                      ? template.content.slice(templatePrefix.length)
+                      : template.content
+                  }
+                  onChange={(event) => {
+                    const suffix = event.target.value;
+                    patchTemplate({
+                      content: templateOrigin ? suffix : templatePrefix + suffix,
+                    });
+                  }}
+                />
+              </span>
             </label>
             <p className="app-link-muted">
-              使用 {'{参数键}'} 插入参数值，默认进行 URL 编码；不执行脚本。
+              使用 {'{参数键}'}{' '}
+              插入参数值。参数键以字母开头，只能包含字母、数字、下划线，且不能重复。
             </p>
             <div className="al-section-title">
               <h3>输入参数</h3>
@@ -1056,102 +1116,144 @@ function ApplicationEditor({
                 <span>类型</span>
                 <span>必填</span>
                 <span>默认值</span>
+                <span>约束</span>
                 <span />
               </div>
               {template.parameters.map((param, index) => (
-                <div className="al-parameter-table__row" key={index}>
-                  <input
-                    aria-label={`参数 ${index + 1} 显示名称`}
-                    value={param.label}
-                    onChange={(event) =>
-                      patchTemplate({
-                        parameters: template.parameters.map((item, i) =>
-                          i === index ? { ...item, label: event.target.value } : item,
-                        ),
-                      })
-                    }
-                  />
-                  <input
-                    aria-label={`参数 ${index + 1} 键`}
-                    value={param.key}
-                    onChange={(event) =>
-                      patchTemplate({
-                        parameters: template.parameters.map((item, i) =>
-                          i === index ? { ...item, key: event.target.value } : item,
-                        ),
-                      })
-                    }
-                  />
-                  <select
-                    aria-label={`参数 ${index + 1} 类型`}
-                    value={param.type}
-                    onChange={(event) =>
-                      patchTemplate({
-                        parameters: template.parameters.map((item, i) =>
-                          i === index
-                            ? { ...item, type: event.target.value as 'text' | 'number' | 'path' }
-                            : item,
-                        ),
-                      })
-                    }
-                  >
-                    <option value="text">文本</option>
-                    <option value="number">数字</option>
-                    <option value="path">路径</option>
-                  </select>
-                  <input
-                    type="checkbox"
-                    aria-label={`参数 ${index + 1} 必填`}
-                    checked={param.required}
-                    onChange={(event) =>
-                      patchTemplate({
-                        parameters: template.parameters.map((item, i) =>
-                          i === index ? { ...item, required: event.target.checked } : item,
-                        ),
-                      })
-                    }
-                  />
-                  <input
-                    aria-label={`参数 ${index + 1} 默认值`}
-                    value={param.defaultValue}
-                    onChange={(event) =>
-                      patchTemplate({
-                        parameters: template.parameters.map((item, i) =>
-                          i === index ? { ...item, defaultValue: event.target.value } : item,
-                        ),
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={`删除参数 ${index + 1}`}
-                    onClick={() =>
-                      patchTemplate({
-                        parameters: template.parameters.filter((_, i) => i !== index),
-                      })
-                    }
-                  >
-                    <IconTrash size={16} />
-                  </button>
-                </div>
+                <React.Fragment key={index}>
+                  <div className="al-parameter-table__row" key={index}>
+                    <input
+                      aria-label={`参数 ${index + 1} 显示名称`}
+                      value={param.label}
+                      onChange={(event) =>
+                        patchTemplate({
+                          parameters: template.parameters.map((item, i) =>
+                            i === index ? { ...item, label: event.target.value } : item,
+                          ),
+                        })
+                      }
+                    />
+                    <input
+                      aria-label={`参数 ${index + 1} 键`}
+                      aria-invalid={
+                        !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(param.key) ||
+                        template.parameters.some((item, i) => i !== index && item.key === param.key)
+                      }
+                      value={param.key}
+                      onChange={(event) =>
+                        patchTemplate({
+                          parameters: template.parameters.map((item, i) =>
+                            i === index ? { ...item, key: event.target.value } : item,
+                          ),
+                        })
+                      }
+                    />
+                    <select
+                      aria-label={`参数 ${index + 1} 类型`}
+                      value={param.type}
+                      onChange={(event) =>
+                        patchTemplate({
+                          parameters: template.parameters.map((item, i) =>
+                            i === index
+                              ? {
+                                  ...item,
+                                  type: event.target.value as LinkParameter['type'],
+                                  defaultValue: '',
+                                  pattern: undefined,
+                                  patternMessage: undefined,
+                                  minItems: undefined,
+                                  maxItems: undefined,
+                                  options: undefined,
+                                }
+                              : item,
+                          ),
+                        })
+                      }
+                    >
+                      <option value="text">文本</option>
+                      <option value="number">数字</option>
+                      <option value="path">路径</option>
+                      <option value="array">数组</option>
+                      <option value="enum">枚举</option>
+                    </select>
+                    <input
+                      type="checkbox"
+                      aria-label={`参数 ${index + 1} 必填`}
+                      checked={param.required}
+                      onChange={(event) =>
+                        patchTemplate({
+                          parameters: template.parameters.map((item, i) =>
+                            i === index ? { ...item, required: event.target.checked } : item,
+                          ),
+                        })
+                      }
+                    />
+                    <LinkParameterInput
+                      param={{ ...param, label: `参数 ${index + 1} 默认值` }}
+                      value={param.defaultValue}
+                      onChange={(value) =>
+                        patchTemplate({
+                          parameters: template.parameters.map((item, i) =>
+                            i === index ? { ...item, defaultValue: value } : item,
+                          ),
+                        })
+                      }
+                    />
+                    <LinkParameterConstraints
+                      param={param}
+                      onChange={(patch) =>
+                        patchTemplate({
+                          parameters: template.parameters.map((item, i) =>
+                            i === index ? { ...item, ...patch } : item,
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`删除参数 ${index + 1}`}
+                      onClick={() =>
+                        patchTemplate({
+                          parameters: template.parameters.filter((_, i) => i !== index),
+                        })
+                      }
+                    >
+                      <IconTrash size={16} />
+                    </button>
+                  </div>
+                </React.Fragment>
               ))}
             </div>
-            <h3>实时预览 · 示例输入</h3>
-            <div className="al-sample-fields">
-              {template.parameters.map((param, index) => (
-                <label className="al-field" key={index}>
-                  {param.label || param.key}
-                  <input
-                    value={sample[param.key] ?? param.defaultValue}
-                    onChange={(event) =>
-                      setSample((old) => ({ ...old, [param.key]: event.target.value }))
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-            <output className="al-preview-output">{preview || previewError}</output>
+            <details className="al-template-preview">
+              <summary>实时预览与测试</summary>
+              <div className="al-sample-fields">
+                {template.parameters.map((param, index) => (
+                  <div className="al-field" key={index}>
+                    {param.label || param.key}
+                    <LinkParameterInput
+                      param={param}
+                      value={sample[param.key] ?? param.defaultValue}
+                      onChange={(value) => setSample((old) => ({ ...old, [param.key]: value }))}
+                    />
+                  </div>
+                ))}
+              </div>
+              <output className="al-preview-output">{preview || previewError}</output>
+              {preview && (
+                <button
+                  type="button"
+                  className="al-button"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(preview)
+                      .catch((cause) => setError(message(cause)))
+                  }
+                >
+                  复制预览链接
+                </button>
+              )}
+            </details>
             {tested && (
               <div className="app-link-feedback is-success" role="status">
                 {tested}

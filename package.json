@@ -1,6 +1,6 @@
 {
   "name": "todo-list",
-  "version": "1.0.0-rc31",
+  "version": "1.0.0-rc32",
   "private": true,
   "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
   "appId": "com.todolist.app",
@@ -68,6 +68,7 @@
     "micromark-util-symbol": "^2.0.1",
     "nanoid": "^5.0.9",
     "pet-agent": "link:packages/pet-agent",
+    "re2js": "^2.9.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "shiki": "^4.4.3",

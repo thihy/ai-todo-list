@@ -13,6 +13,62 @@ import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 
 describe('application link definitions', () => {
+  it('validates text patterns, array bounds and enum values at link generation', () => {
+    const app = validateApplication({
+      ...APP_LINK_PRESETS[0],
+      icon: '🧑‍💻',
+      templates: [
+        {
+          ...APP_LINK_PRESETS[0]!.templates[0],
+          content: 'obsidian://open?code={code}&items={items}&mode={mode}',
+          parameters: [
+            {
+              key: 'code',
+              label: '编号',
+              type: 'text',
+              pattern: '^[A-Z]{2}-\\d{4}$',
+              patternMessage: '请输入正确编号',
+            },
+            { key: 'items', label: '条目', type: 'array', minItems: 1, maxItems: 2 },
+            {
+              key: 'mode',
+              label: '模式',
+              type: 'enum',
+              options: [{ label: '只读', value: 'read' }],
+            },
+          ],
+        },
+      ],
+    });
+    const template = app.templates[0]!;
+    const values = { code: 'AB-1234', items: '["甲","乙"]', mode: 'read' };
+    expect(new URL(renderAppLink(template, app.scheme, values)).searchParams.get('items')).toBe(
+      '["甲","乙"]',
+    );
+    expect(() => renderAppLink(template, app.scheme, { ...values, code: 'wrong' })).toThrow(
+      '请输入正确编号',
+    );
+    expect(() => renderAppLink(template, app.scheme, { ...values, items: '[]' })).toThrow('1 至 2');
+    expect(() =>
+      renderAppLink(template, app.scheme, { ...values, items: '["a","b","c"]' }),
+    ).toThrow('1 至 2');
+    expect(() => renderAppLink(template, app.scheme, { ...values, mode: 'write' })).toThrow(
+      '有效的模式',
+    );
+    expect(() =>
+      validateApplication({
+        ...app,
+        templates: [
+          {
+            ...template,
+            parameters: template.parameters.map((param) =>
+              param.key === 'code' ? { ...param, pattern: '(' } : param,
+            ),
+          },
+        ],
+      }),
+    ).toThrow('Pattern');
+  });
   it('accepts bounded embedded PNG icons and rejects invalid formats or oversized dimensions', () => {
     const png =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHFEAAAAASUVORK5CYII=';

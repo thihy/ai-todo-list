@@ -3,6 +3,7 @@ import type { TodoLink } from '../../../shared/todo-types';
 import { AppLinkIcon, message, result } from './AppLinkUI';
 import { IconClose, IconCopy, IconExternal, IconMore, IconPencil, IconTrash } from '../icons';
 import { AppConnectionForm } from './AppConnectionForm';
+import { LinkMenuPopup } from './LinkMenuPopup';
 
 export function AppInstanceRow({
   link,
@@ -12,6 +13,7 @@ export function AppInstanceRow({
   onChanged: () => Promise<void>;
 }): React.ReactElement {
   const [menu, setMenu] = useState(false);
+  const menuAnchor = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -31,7 +33,7 @@ export function AppInstanceRow({
   return (
     <li
       className="links-view__item app-instance"
-      title={`${snapshot.app.name} · ${snapshot.template.name} · v${snapshot.template.version}\n${link.url}`}
+      title={link.url}
     >
       <div className="links-view__main">
         <span className="app-instance__icon">
@@ -40,7 +42,7 @@ export function AppInstanceRow({
         <button type="button" className="links-view__url" onClick={open}>
           {link.title || snapshot.template.name}
         </button>
-        <div className="al-menu-anchor">
+        <div className="al-menu-anchor" ref={menuAnchor}>
           <button
             type="button"
             className="links-view__local-action"
@@ -52,23 +54,7 @@ export function AppInstanceRow({
             <IconMore size={15} />
           </button>
           {menu && (
-            <>
-              <button
-                type="button"
-                className="al-menu-dismiss"
-                aria-label="关闭连接菜单"
-                onClick={() => setMenu(false)}
-              />
-              <div
-                className="al-dropdown al-dropdown--right"
-                role="menu"
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.stopPropagation();
-                    setMenu(false);
-                  }
-                }}
-              >
+            <LinkMenuPopup anchor={menuAnchor} onClose={() => setMenu(false)}>
                 <button
                   type="button"
                   role="menuitem"
@@ -110,8 +96,7 @@ export function AppInstanceRow({
                   <IconTrash size={15} />
                   移除连接
                 </button>
-              </div>
-            </>
+            </LinkMenuPopup>
           )}
         </div>
       </div>

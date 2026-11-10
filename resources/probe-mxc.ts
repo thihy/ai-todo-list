@@ -27,8 +27,10 @@ if (!support.availableMethods.includes('processcontainer')) {
   await writeFile(join(readable, 'reference.txt'), 'reference');
   let allowWrite = true;
   let networkMode: SandboxNetworkMode = 'offline';
+  let selectedTier: string | undefined;
   const operations = createWindowsShellOperations({
     workspace, tempRoot: join(root, 'temp'),
+    onIsolationTier: tier => { selectedTier = tier; },
     policy: () => ({ allowWrite, readonlyPaths: [readable, join(root, 'missing-skill-root')], writableDirectories: [writable], networkMode }),
   });
   const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
@@ -92,11 +94,17 @@ if (!support.availableMethods.includes('processcontainer')) {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
     checks.push('network denial');
+    const offlineTier = selectedTier;
     networkMode = 'outbound';
-    const outbound = await execute("Write-Output 'OUTBOUND_POLICY_STARTED'");
-    assert.equal(outbound.exitCode, 0, outbound.output);
-    assert.match(outbound.output, /OUTBOUND_POLICY_STARTED/);
-    checks.push('outbound policy starts in native MXC');
+    if (offlineTier === 'base-container') {
+      const outbound = await execute("Write-Output 'OUTBOUND_POLICY_STARTED'");
+      assert.equal(outbound.exitCode, 0, outbound.output);
+      assert.match(outbound.output, /OUTBOUND_POLICY_STARTED/);
+      checks.push('outbound policy starts in native MXC');
+    } else {
+      await assert.rejects(execute("Write-Output 'OUTBOUND_POLICY_STARTED'"), /仅启用离线兼容模式/);
+      checks.push('outbound policy rejected on compatibility tier');
+    }
     networkMode = 'offline';
     allowWrite = true;
     const jobs = new BackgroundJobRegistry();
@@ -128,6 +136,6 @@ if (!support.availableMethods.includes('processcontainer')) {
     checks.push('background shell cancellation and descendant cleanup');
     assert.deepEqual(await readdir(join(root, 'temp')), []);
     checks.push('temporary directory cleanup');
-    console.log(JSON.stringify({ supported: true, tier: support.isolationTier, checks }));
+    console.log(JSON.stringify({ supported: true, tier: offlineTier, checks }));
   } finally { await rm(root, { recursive: true, force: true }); }
 }

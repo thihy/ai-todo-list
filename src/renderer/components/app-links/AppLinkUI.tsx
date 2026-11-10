@@ -20,8 +20,12 @@ import {
   IconPencil,
   IconSearch,
   IconPin,
+  IconPresentation,
+  IconSpreadsheet,
+  IconComputer,
+  IconPhone,
 } from '../icons';
-import { isPngIcon, isStaticSvg, type LinkAppEntry } from '../../../shared/app-links';
+import { isLinkEmoji, isPngIcon, isStaticSvg, type LinkAppEntry } from '../../../shared/app-links';
 import { useDataVersion } from '../../data-bus';
 import './app-links.css';
 
@@ -42,6 +46,10 @@ const ICONS = {
   code: IconCode,
   drawing: IconDrawing,
   book: IconBookPlaceholder,
+  presentation: IconPresentation,
+  spreadsheet: IconSpreadsheet,
+  computer: IconComputer,
+  phone: IconPhone,
 };
 export function AppLinkIcon({
   value,
@@ -50,6 +58,12 @@ export function AppLinkIcon({
   value: string;
   size?: number;
 }): React.ReactElement {
+  if (isLinkEmoji(value))
+    return (
+      <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1 }}>
+        {value}
+      </span>
+    );
   if (isPngIcon(value))
     return (
       <img

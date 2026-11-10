@@ -6,6 +6,7 @@ export interface SandboxDiagnostic {
   workspace: string;
   paths: { path: string; access: 'workspace' | 'read' | 'write'; issue?: string }[];
   launched: boolean;
+  isolationTier?: string;
   error?: string;
 }
 

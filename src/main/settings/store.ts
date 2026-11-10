@@ -210,7 +210,7 @@ export class SettingsStore {
       merged.aiEnterAction = raw.aiEnterAction === 'steer' ? 'steer' : 'queue';
       merged.compactWindow = normaliseCompactPreferences(raw.compactWindow);
       try {
-        Object.assign(merged, validateFileAccessPatch(raw));
+        Object.assign(merged, validateFileAccessPatch(raw, { allowLegacySandboxReadRoots: true }));
       } catch {
         merged.externalFileAccess = 'deny';
         merged.externalReadDirs = [];

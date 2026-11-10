@@ -7,11 +7,12 @@ import { globalSkillRoots } from './file-access';
 import { createWindowsShellOperations } from './windows-shell';
 import { inspectSandboxDirectory } from './sandbox-local-path';
 
-export function configuredShell(settings: SettingsStore, root: string, workspace: string, allowWrite: () => boolean, diagnostic = false) {
+export function configuredShell(settings: SettingsStore, root: string, workspace: string, allowWrite: () => boolean, diagnostic = false, onIsolationTier?: (tier: string) => void) {
   return createWindowsShellOperations({
     workspace, tempRoot: join(root, 'pi-sdk', 'shell-temp'),
     nativeBinaryDir: app.isPackaged ? join(process.resourcesPath, 'ai', 'mxc', process.arch) : undefined,
     executionMode: () => diagnostic ? 'sandbox' : settings.get().shellExecutionMode,
+    onIsolationTier,
     policy: () => {
       const current = settings.get();
       const builtin = app.isPackaged ? join(process.resourcesPath, 'ai', 'skills') : join(app.getAppPath(), 'resources', 'ai', 'skills');
@@ -47,13 +48,14 @@ export async function checkConfiguredSandbox(settings: SettingsStore, root: stri
       return { ...entry, issue: code === 'ENOENT' || code === 'ENOTDIR' ? '目录不存在' : error instanceof Error ? error.message : String(error) };
     }
   }));
+  let isolationTier: string | undefined;
   try {
     let output = '';
-    const result = await configuredShell(settings, root, workspace, () => true, true)
+    const result = await configuredShell(settings, root, workspace, () => true, true, tier => { isolationTier = tier; })
       .exec("Write-Output 'TODO_SANDBOX_OK'", workspace, { timeout: 8, onData: bytes => { output += bytes.toString('utf8'); } });
     if (result.exitCode !== 0 || !output.includes('TODO_SANDBOX_OK')) throw new Error(`MXC 测试命令未成功（退出码 ${result.exitCode}）`);
-    return { mode, workspace, paths, launched: true };
+    return { mode, workspace, paths, launched: true, isolationTier };
   } catch (error) {
-    return { mode, workspace, paths, launched: false, error: error instanceof Error ? error.message : String(error) };
+    return { mode, workspace, paths, launched: false, isolationTier, error: error instanceof Error ? error.message : String(error) };
   }
 }

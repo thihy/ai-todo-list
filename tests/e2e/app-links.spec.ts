@@ -53,6 +53,18 @@ test('application configuration, phone grid, parameter drafts and stable instanc
     await settings.screenshot({ path: join(visuals, '03-settings-links.png') });
     await settings.getByRole('button', { name: '编辑模板 打开笔记', exact: true }).click();
     const editor = win.getByRole('dialog', { name: '编辑链接模板', exact: true });
+    await editor.getByLabel('更换模板图标').click();
+    await editor.getByLabel('Emoji', { exact: true }).fill('📊');
+    await editor.getByRole('button', { name: '使用 Emoji' }).click();
+    await expect(editor.getByLabel('更换模板图标')).toContainText('📊');
+    await editor.getByLabel('更换模板图标').click();
+    await expect(editor.getByLabel('模板内容 *')).toHaveValue('open?vault={vault}&file={file}');
+    await editor.getByRole('button', { name: '约束 · 仓库名称', exact: true }).click();
+    const constraints = win.getByRole('dialog', { name: '参数约束 · 仓库名称', exact: true });
+    await constraints.getByRole('textbox', { name: 'Pattern', exact: true }).fill('^.{2,}$');
+    await constraints.screenshot({ path: join(visuals, '04b-parameter-constraints.png') });
+    await constraints.getByRole('button', { name: '完成', exact: true }).click();
+    await editor.getByText('实时预览与测试', { exact: true }).click();
     await editor.getByLabel('仓库名称', { exact: true }).fill('产品设计');
     await editor.getByLabel('笔记路径', { exact: true }).fill('规范/交互');
     await editor.screenshot({ path: join(visuals, '04-template-editor.png') });
@@ -121,14 +133,16 @@ test('application configuration, phone grid, parameter drafts and stable instanc
       return res.data[0]!;
     }, taskId);
     expect(saved.url).toContain('%26');
-    expect(saved.appLink?.template.version).toBe(1);
+    expect(saved.appLink?.template.version).toBe(2);
+    expect(saved.appLink?.template.icon).toBe('📊');
+    expect(saved.appLink?.template.parameters[0]?.pattern).toBe('^.{2,}$');
     await win.evaluate(async (id) => {
       const result = await window.todoList.appLink.remove(id);
       if (!result.ok) throw Error(result.message);
     }, applicationId);
     await instance.getByRole('button', { name: '连接操作 交互规范' }).click();
     await win.screenshot({ path: join(visuals, '08-instance-menu.png') });
-    await instance.getByRole('menuitem', { name: '编辑参数' }).click();
+    await win.getByRole('menuitem', { name: '编辑参数' }).click();
     const edit = win.getByRole('dialog', { name: '编辑应用链接' });
     await expect(edit.getByLabel('仓库名称 *')).toHaveValue('团队 & 设计');
     await edit.getByLabel('笔记路径 *').fill('规范/新版');
@@ -136,7 +150,7 @@ test('application configuration, phone grid, parameter drafts and stable instanc
     await edit.getByRole('button', { name: '保存修改' }).click();
     await expect(edit).not.toBeVisible();
     await instance.getByRole('button', { name: '连接操作 交互规范' }).click();
-    await instance.getByRole('menuitem', { name: '编辑参数' }).click();
+    await win.getByRole('menuitem', { name: '编辑参数' }).click();
     win.once('dialog', (dialog) => dialog.accept());
     await edit.getByRole('button', { name: '更换模板', exact: true }).click();
     await edit

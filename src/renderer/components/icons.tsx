@@ -19,6 +19,18 @@ export const IconCopy: React.FC<IconProps> = (p) => (
     <path d="M10.5 3.5v-.2a.8.8 0 0 0-.8-.8H3.3a.8.8 0 0 0-.8.8v6.4a.8.8 0 0 0 .8.8h.2" />
   </Svg>
 );
+export const IconPresentation: React.FC<IconProps> = (p) => (
+  <Svg {...p}><path d="M8 2v1m-5 0h10v7H3zm5 7v4m-3 0 3-2 3 2M6.5 5l3 1.5-3 1.5z" /></Svg>
+);
+export const IconSpreadsheet: React.FC<IconProps> = (p) => (
+  <Svg {...p}><rect x="2" y="2.5" width="12" height="11" rx="1" /><path d="M2 6h12M2 9.5h12M6 6v7.5M10 6v7.5" /></Svg>
+);
+export const IconComputer: React.FC<IconProps> = (p) => (
+  <Svg {...p}><rect x="2" y="2.5" width="12" height="8.5" rx="1" /><path d="M8 11v2.5m-3 0h6" /></Svg>
+);
+export const IconPhone: React.FC<IconProps> = (p) => (
+  <Svg {...p}><rect x="4.5" y="1.5" width="7" height="13" rx="1.5" /><path d="M7.5 12.5h1" /></Svg>
+);
 
 /** Settings — follows the shared 16px line-icon convention. */
 export const IconSettings: React.FC<IconProps> = (p) => (

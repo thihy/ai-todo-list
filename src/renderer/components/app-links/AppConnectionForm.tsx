@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LinkParameterInput } from './LinkParameterFields';
 import { AppGrid, Mark, message, result, useLinkApps } from './AppLinkUI';
 import {
   renderAppLink,
@@ -356,21 +357,24 @@ export function AppConnectionForm({
                   )}
                   <div className="app-parameter-fields">
                     {template.parameters.map((param) => (
-                      <label className="al-field" key={param.key}>
+                      <div className="al-field" key={param.key}>
                         {param.label}
                         {param.required ? ' *' : '（可选）'}
-                        <input
+                        <LinkParameterInput
+                          param={{
+                            ...param,
+                            label: param.label + (param.required ? ' *' : '（可选）'),
+                          }}
                           autoFocus={param === template.parameters[0]}
                           value={parameters[param.key] ?? ''}
-                          inputMode={param.type === 'number' ? 'decimal' : undefined}
-                          onChange={(event) =>
+                          onChange={(value) =>
                             setDrafts((old) => ({
                               ...old,
-                              [templateId]: { ...parameters, [param.key]: event.target.value },
+                              [templateId]: { ...parameters, [param.key]: value },
                             }))
                           }
                         />
-                      </label>
+                      </div>
                     ))}
                   </div>
                   <label className="al-field">

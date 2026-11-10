@@ -29,6 +29,7 @@ import { useTodo, useLinks, useAttachments } from '../hooks/useTodoListApi';
 import { useFocusSync } from '../hooks/useFocusSync';
 import { AddLinkDialog, type LinkDraft } from '../components/AddLinkDialog';
 import { AppInstanceRow } from '../components/app-links/AppInstanceRow';
+import { LinkMenuPopup } from '../components/app-links/LinkMenuPopup';
 import { AppLinkIcon } from '../components/app-links/AppLinkUI';
 import { DocumentsView } from '../components/DocumentsView';
 import { InlineTitle } from '../components/InlineTitle';
@@ -104,6 +105,7 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
 
 const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({ link, onRemoved }) => {
   const [menu, setMenu] = useState(false);
+  const menuAnchor = useRef<HTMLDivElement>(null);
   const isLocal = /^file:/i.test(link.url);
   const isApplication = !isLocal && !/^https?:/i.test(link.url);
   const run = async (action: () => Promise<unknown>) => {
@@ -118,7 +120,7 @@ const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({
   return (
   <li
     className="links-view__item"
-    title={[link.directAppLink?.name, link.title, link.url].filter(Boolean).join('\n')}
+    title={link.url}
   >
     <div className="links-view__main">
       {link.directAppLink ? <AppLinkIcon value={link.directAppLink.icon} size={16} /> : <IconLink size={14} />}
@@ -131,19 +133,12 @@ const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({
         } }}>
         {link.title || link.url}
       </a>}
-      <div className="al-menu-anchor">
+      <div className="al-menu-anchor" ref={menuAnchor}>
         <button type="button" className="links-view__local-action" aria-label={`链接操作 ${link.title || link.url}`}
           aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
           <IconMore size={15} />
         </button>
-        {menu && <>
-          <button type="button" className="al-menu-dismiss" aria-label="关闭链接菜单" onClick={() => setMenu(false)} />
-          <div className="al-dropdown al-dropdown--right" role="menu" onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation();
-              setMenu(false);
-            }
-          }}>
+        {menu && <LinkMenuPopup anchor={menuAnchor} onClose={() => setMenu(false)}>
             {isLocal && <button type="button" role="menuitem" onClick={() => void run(() => open('reveal'))}>
               <IconFolder size={15} />在文件夹中显示
             </button>}
@@ -156,8 +151,7 @@ const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({
               if (!response.ok) throw Error(response.message ?? '删除失败');
               await onRemoved();
             })}><IconTrash size={15} />删除链接</button>
-          </div>
-        </>}
+        </LinkMenuPopup>}
       </div>
     </div>
     {link.description && <p className="links-view__desc">{link.description}</p>}

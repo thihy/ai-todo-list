@@ -7,6 +7,7 @@ import type { ContainerRequest } from '@microsoft/mxc-sdk/v1';
 import type { SandboxNetworkMode, ShellExecutionMode } from '../../shared/shell-execution';
 import { isContained } from './path-guard';
 import { inspectSandboxDirectory } from './sandbox-local-path';
+import { assertSandboxReadDirectory } from './file-access';
 
 export interface WindowsShellPolicy {
   allowWrite: boolean;
@@ -25,6 +26,7 @@ export interface WindowsShellOptions {
   executionMode?: () => ShellExecutionMode;
   /** Read on every command, so changing the conversation preset takes effect. */
   policy: () => WindowsShellPolicy;
+  onIsolationTier?: (tier: string) => void;
 }
 
 function isMissingPath(error: unknown): boolean {
@@ -50,7 +52,7 @@ async function existingReadPaths(paths: string[]): Promise<string[]> {
 function sandboxAclError(cause: unknown): Error | undefined {
   const detail = cause instanceof Error ? cause.message : String(cause);
   if (!/WRITE_DAC/i.test(detail)) return undefined;
-  return new Error(`PowerShell 沙箱无法准备路径权限，命令尚未启动。请在“设置 → 安全”检查沙箱目录。MXC：${detail}`, { cause });
+  return new Error(`PowerShell 沙箱无法准备路径权限，命令尚未启动。Windows 拒绝修改该路径的访问权限（WRITE_DAC）。请在“设置 → 安全”检查沙箱目录，使用具体子目录。MXC：${detail}`, { cause });
 }
 
 async function writableDirectories(paths: string[], protectedPaths: string[]): Promise<string[]> {
@@ -165,6 +167,7 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
     try {
       const shell = powerShellPath();
       const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+      for (const path of policy.readonlyDirectories ?? []) assertSandboxReadDirectory(resolve(path));
       const optionalReadPaths = [
         ...await existingReadPaths(policy.readonlyPaths ?? []),
         ...await existingLocalDirectories(policy.readonlyDirectories ?? []),
@@ -203,13 +206,36 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
         },
         timeoutMs: options.timeout ? options.timeout * 1000 : undefined,
       };
-      try {
-        const capabilities = mxc.probe(request);
-        if (capabilities.tier !== 'base-container') throw new Error(`MXC native ProcessContainer cannot serve this request: ${capabilities.error || `当前 Windows 的隔离级别 ${capabilities.tier || 'unknown'} 不满足本应用沙箱要求`}。可在“设置 → 安全”选择直接执行。`);
+      const start = async (policyRequest: ContainerRequest) => {
+        const capabilities = mxc.probe(policyRequest);
+        const { tier, error } = capabilities;
+        if (tier) config.onIsolationTier?.(tier);
+        if (error) throw new Error(`MXC 无法应用沙箱策略：${error}`);
+        const compatible = tier === 'appcontainer-bfs' || tier === 'appcontainer-dacl';
+        if (compatible && policy.networkMode === 'outbound')
+          throw new Error(`当前隔离级别 ${tier} 仅启用离线兼容模式。请在“设置 → 安全”将网络策略设为“离线隔离”并保存。`);
+        if (tier !== 'base-container' && !compatible)
+          throw new Error(`当前 Windows 的隔离级别 ${tier || 'unknown'} 不满足本应用沙箱要求。`);
         options.signal?.throwIfAborted();
-        child = await mxc.spawn(request, { telemetry: { enabled: false } });
+        return mxc.spawn(policyRequest, { telemetry: { enabled: false } });
+      };
+      try {
+        child = await start(request);
       } catch (error) {
-        throw sandboxAclError(error) ?? error;
+        const acl = sandboxAclError(error);
+        const root = acl?.message.match(/on path\s+([a-z]:\\)(?=[,:;\s]|$)/i)?.[1]?.toLowerCase();
+        const optionalRoots = [parse(workspace).root, parse(shell).root];
+        if (!root || !supportsEnumeration || !optionalRoots.some((path) => path.toLowerCase() === root)
+          || [...readonlyPaths, workspace, ...extraWritePaths].some((path) => resolve(path).toLowerCase() === root)) {
+          throw acl ?? error;
+        }
+        // Some hosts support enumeration in principle but deny changing a drive root ACL.
+        // Retry without the optional enumeration grants, keeping all sandbox restrictions.
+        try {
+          child = await start({ ...request, containment: { type: 'processcontainer' } });
+        } catch (retryError) {
+          throw sandboxAclError(retryError) ?? retryError;
+        }
       }
       options.signal?.addEventListener('abort', abort, { once: true });
       if (options.signal?.aborted) abort();

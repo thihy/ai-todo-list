@@ -266,6 +266,7 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
     </details>
     {report && <section aria-label="沙箱检查结果">
       <strong role="status">{report.launched ? 'MXC 沙箱测试命令已成功运行' : 'MXC 沙箱启动失败'}</strong>
+      {report.isolationTier && <p>隔离级别 {report.isolationTier}</p>}
       {report.error && <p role="alert">{report.error}</p>}
       <ul>{report.paths.map(({ path, access, issue }) => (
         <li key={`${access}:${path}`}><code>{path}</code> · {access === 'workspace' ? '工作区' : access === 'read' ? '只读' : '可读写'} · {issue ?? '目录存在'}</li>

@@ -2,12 +2,13 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
-import { resolve } from 'node:path';
+import { parse, resolve } from 'node:path';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createWindowsShellOperations } from '../../src/main/ai/windows-shell';
 import { inspectSandboxDirectory } from '../../src/main/ai/sandbox-local-path';
+import { validateFileAccessPatch } from '../../src/main/ai/file-access';
 import type { ContainerRequest } from '@microsoft/mxc-sdk/v1';
 import type { SandboxNetworkMode } from '../../src/shared/shell-execution';
 
@@ -27,6 +28,20 @@ describe.skipIf(process.platform !== 'win32')('MXC Windows shell', () => {
   });
   it('rejects UNC grants before probing the directory', async () => {
     await expect(inspectSandboxDirectory('\\\\example.invalid\\share\\folder')).rejects.toThrow('沙箱目录必须位于本地磁盘');
+  });
+  it('rejects an explicitly configured read-only drive root instead of ignoring it', async () => {
+    const workspace = await mkdtemp(join(tmpdir(), 'mxc-explicit-root-'));
+    try {
+      const root = parse(workspace).root;
+      expect(() => validateFileAccessPatch({ sandboxReadDirs: [root] })).toThrow('沙箱只读目录不能使用磁盘根目录');
+      expect(validateFileAccessPatch({ sandboxReadDirs: [root, workspace] }, { allowLegacySandboxReadRoots: true }).sandboxReadDirs).toEqual([root, workspace]);
+      expect(validateFileAccessPatch({ sandboxReadDirs: [workspace] }).sandboxReadDirs).toEqual([workspace]);
+      mocks.support.mockReturnValue({ availableMethods: ['processcontainer'], reason: '' });
+      mocks.probe.mockReturnValue({ tier: 'base-container', probes: { baseContainerSupportsEnumeratePaths: true } });
+      const operations = createWindowsShellOperations({ workspace, tempRoot: join(workspace, 'temp'), policy: () => ({ allowWrite: false, readonlyDirectories: [root] }) });
+      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).rejects.toThrow('沙箱只读目录不能使用磁盘根目录');
+      expect(mocks.spawn).not.toHaveBeenCalled();
+    } finally { await rm(workspace, { recursive: true, force: true }); }
   });
   it.each([true, false])('uses optional enumeration only when the host supports it (%s)', async supportsEnumeration => {
     const workspace = await mkdtemp(join(tmpdir(), 'mxc-enumeration-'));
@@ -73,6 +88,46 @@ describe.skipIf(process.platform !== 'win32')('MXC Windows shell', () => {
       expect(mocks.spawn).toHaveBeenCalledOnce();
     } finally { await rm(workspace, { recursive: true, force: true }); }
   });
+  it.each(['appcontainer-dacl', 'appcontainer-bfs'])('keeps offline isolation on %s and rejects outbound mode', async tier => {
+    const workspace = await mkdtemp(join(tmpdir(), 'mxc-compat-'));
+    try {
+      mocks.support.mockReturnValue({ availableMethods: ['processcontainer'], reason: '' });
+      mocks.probe.mockReturnValue({ tier, probes: { baseContainerSupportsEnumeratePaths: false } });
+      mocks.spawn.mockResolvedValue({ wait: async () => ({ exitCode: 0 }), dispose: vi.fn() });
+      const reportedTier = vi.fn();
+      let networkMode: SandboxNetworkMode = 'offline';
+      const operations = createWindowsShellOperations({
+        workspace, tempRoot: join(workspace, 'temp'), onIsolationTier: reportedTier,
+        policy: () => ({ allowWrite: false, networkMode }),
+      });
+      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).resolves.toMatchObject({ exitCode: 0 });
+      expect(reportedTier).toHaveBeenCalledWith(tier);
+      expect(mocks.spawn.mock.calls[0][0]).toMatchObject({
+        filesystem: { readonlyPaths: expect.arrayContaining([workspace]) },
+        network: { egress: { default: 'deny' }, ingress: { default: 'deny' } },
+      });
+      expect(mocks.spawn.mock.calls[0][0].filesystem.readwritePaths).not.toContain(workspace);
+      networkMode = 'outbound';
+      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).rejects.toThrow('仅启用离线兼容模式');
+      networkMode = 'offline';
+      mocks.probe.mockReturnValue({ tier, error: '策略无法落实', probes: { baseContainerSupportsEnumeratePaths: false } });
+      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).rejects.toThrow('策略无法落实');
+      expect(mocks.spawn).toHaveBeenCalledOnce();
+    } finally { await rm(workspace, { recursive: true, force: true }); }
+  });
+  it('drops only optional drive enumeration after a root WRITE_DAC denial', async () => {
+    const workspace = await mkdtemp(join(tmpdir(), 'mxc-root-acl-'));
+    try {
+      mocks.support.mockReturnValue({ availableMethods: ['processcontainer'], reason: '' });
+      mocks.probe.mockReturnValue({ tier: 'base-container', probes: { baseContainerSupportsEnumeratePaths: true } });
+      mocks.spawn.mockRejectedValueOnce(new Error(`WRITE_DAC unavailable on path ${parse(workspace).root}, Error_access_denied`));
+      mocks.spawn.mockResolvedValueOnce({ wait: async () => ({ exitCode: 0 }), dispose: vi.fn() });
+      const operations = createWindowsShellOperations({ workspace, tempRoot: join(workspace, 'temp'), policy: () => ({ allowWrite: true }) });
+      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).resolves.toMatchObject({ exitCode: 0 });
+      const [first, retry] = mocks.spawn.mock.calls.map(([request]) => request);
+      expect(retry).toEqual({ ...first, containment: { type: 'processcontainer' } });
+    } finally { await rm(workspace, { recursive: true, force: true }); }
+  });
   it('rejects an extra write grant containing a protected directory', async () => {
     const workspace = await mkdtemp(join(tmpdir(), 'mxc-protected-'));
     try {
@@ -113,8 +168,10 @@ describe.skipIf(process.platform !== 'win32')('MXC Windows shell', () => {
     });
     const report = JSON.parse(stdout.trim().split(/\r?\n/).at(-1)!);
     if (!report.supported) { console.warn(`MXC host unavailable: ${report.reason}`); skip(); return; }
-    expect(report.tier).toBe('base-container');
+    expect(['base-container', 'appcontainer-bfs', 'appcontainer-dacl']).toContain(report.tier);
     expect(report.checks).toHaveLength(10);
-    expect(report.checks).toContain('outbound policy starts in native MXC');
+    expect(report.checks).toContain(report.tier === 'base-container'
+      ? 'outbound policy starts in native MXC'
+      : 'outbound policy rejected on compatibility tier');
   }, 65000);
 });

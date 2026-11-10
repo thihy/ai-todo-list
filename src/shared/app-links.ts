@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RE2JS } from 're2js';
 import { COMMON_APP_LINK_PRESETS } from './common-app-link-presets';
 
 export const LINK_ICONS = [
@@ -18,7 +19,19 @@ export const LINK_ICONS = [
   'code',
   'drawing',
   'book',
+  'presentation',
+  'spreadsheet',
+  'computer',
+  'phone',
 ] as const;
+export function isLinkEmoji(value: string): boolean {
+  return (
+    value.length <= 32 &&
+    /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u.test(
+      value,
+    )
+  );
+}
 export const APPLICATION_ICON_CHOICES = [
   { id: 'application', label: '通用应用' },
   { id: 'assistant', label: 'AI 助手' },
@@ -36,7 +49,8 @@ const iconSchema = z
     (value) =>
       LINK_ICONS.includes(value as (typeof LINK_ICONS)[number]) ||
       (value.length <= 24000 && isStaticSvg(value)) ||
-      isPngIcon(value),
+      isPngIcon(value) ||
+      isLinkEmoji(value),
     '请选择系统图标、程序图标或静态 SVG',
   );
 export type AppIconRequest =
@@ -89,9 +103,24 @@ export const linkParameterSchema = z
   .object({
     key,
     label: z.string().trim().min(1, '请填写参数名称').max(80),
-    type: z.enum(['text', 'number', 'path']).default('text'),
+    type: z.enum(['text', 'number', 'path', 'array', 'enum']).default('text'),
     required: z.boolean().default(true),
     defaultValue: z.string().max(4096).default(''),
+    pattern: z.string().max(256).optional(),
+    patternMessage: z.string().max(160).optional(),
+    minItems: z.number().int().min(0).max(100).optional(),
+    maxItems: z.number().int().min(0).max(100).optional(),
+    options: z
+      .array(
+        z
+          .object({
+            label: z.string().trim().min(1).max(80),
+            value: z.string().trim().min(1).max(256),
+          })
+          .strict(),
+      )
+      .max(100)
+      .optional(),
   })
   .strict();
 export type LinkParameter = z.infer<typeof linkParameterSchema>;
@@ -215,6 +244,7 @@ export function validateTemplate(template: LinkTemplate, scheme: string): void {
   for (const param of template.parameters) {
     if (keys.has(param.key)) throw Error('参数键重复：' + param.key);
     keys.add(param.key);
+    validateLinkParameterDefinition(param);
   }
   const placeholders = [...template.content.matchAll(/\{([^{}]+)\}/g)].map((match) => match[1]!);
   if (/[{}]/.test(template.content.replace(/\{[^{}]+\}/g, ''))) throw Error('模板占位符格式不完整');
@@ -229,6 +259,65 @@ export function validateTemplate(template: LinkTemplate, scheme: string): void {
       throw Error('HTTPS 入口必须是固定主机且不能含凭据或自定义端口');
   }
 }
+export function validateLinkParameterDefinition(param: LinkParameter): void {
+  if (param.type === 'text' && param.pattern) compileLinkPattern(param);
+  if (param.type === 'array' && (param.minItems ?? 0) > (param.maxItems ?? 100))
+    throw Error(param.label + '的最少项数不能大于最多项数');
+  if (param.type === 'array' && param.required && param.maxItems === 0)
+    throw Error(param.label + '为必填，最多项数至少为 1');
+  if (param.type === 'enum') {
+    if (!param.options?.length) throw Error('请为' + param.label + '添加枚举项');
+    if (param.options.some((option) => !option.label.trim() || !option.value.trim()))
+      throw Error('请填写枚举项的显示名称和实际值');
+    if (new Set(param.options.map((option) => option.value.trim())).size !== param.options.length)
+      throw Error(param.label + '的枚举值不能重复');
+  }
+  if (param.defaultValue) validateLinkParameterValue(param, param.defaultValue);
+}
+function compileLinkPattern(param: LinkParameter): RE2JS {
+  try {
+    return RE2JS.compile(param.pattern!);
+  } catch {
+    throw Error(param.label + '的 Pattern 无效或使用了不支持的语法');
+  }
+}
+
+export function validateLinkParameterValue(param: LinkParameter, input: string): string {
+  const value = input.trim();
+  if (value.length > 4096 || /[\u0000-\u001f\u007f]/.test(value))
+    throw Error(param.label + '包含无效内容');
+  if (param.type === 'array') {
+    let items: unknown;
+    try {
+      items = value ? JSON.parse(value) : [];
+    } catch {
+      throw Error(param.label + '必须是字符串数组');
+    }
+    if (
+      !Array.isArray(items) ||
+      items.some(
+        (item) => typeof item !== 'string' || !item.trim() || /[\u0000-\u001f\u007f]/.test(item),
+      )
+    )
+      throw Error(param.label + '必须是非空字符串组成的数组');
+    const min = Math.max(param.required ? 1 : 0, param.minItems ?? 0);
+    const max = param.maxItems ?? 100;
+    if (items.length < min || items.length > max)
+      throw Error(param.label + '需要 ' + min + ' 至 ' + max + ' 项');
+    return value ? JSON.stringify(items) : '';
+  }
+  if (!value) {
+    if (param.required) throw Error('请填写' + param.label);
+    return '';
+  }
+  if (param.type === 'number' && !/^-?\d+(\.\d+)?$/.test(value))
+    throw Error(param.label + '必须是数字');
+  if (param.type === 'enum' && !param.options?.some((option) => option.value === value))
+    throw Error('请选择有效的' + param.label);
+  if (param.type === 'text' && param.pattern && !compileLinkPattern(param).matcher(value).find())
+    throw Error(param.patternMessage || param.label + '格式不符合要求');
+  return value;
+}
 export function renderAppLink(
   template: LinkTemplate,
   scheme: string,
@@ -237,12 +326,7 @@ export function renderAppLink(
   validateTemplate(template, scheme);
   const encoded: Record<string, string> = Object.create(null);
   for (const param of template.parameters) {
-    const value = String(values[param.key] ?? param.defaultValue ?? '').trim();
-    if (value.length > 4096 || /[\u0000-\u001f\u007f]/.test(value))
-      throw Error(param.label + '包含无效内容');
-    if (param.required && !value) throw Error('请填写' + param.label);
-    if (param.type === 'number' && value && !/^-?\d+(\.\d+)?$/.test(value))
-      throw Error(param.label + '必须是数字');
+    const value = validateLinkParameterValue(param, values[param.key] ?? param.defaultValue ?? '');
     encoded[param.key] =
       param.type === 'path'
         ? value.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/')
