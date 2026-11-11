@@ -7,9 +7,10 @@
 import type { TodoRepo } from '../db/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
+import * as gitHistory from '../git-history';
 import type {
-  ContentVersionEntry,
   DrawingMeta,
+  GitHistoryEntry,
   DrawingScene,
   SearchHit,
   Todo,
@@ -34,8 +35,10 @@ export interface TodoListSdk {
   content: {
     readBody(id: string): { markdown: string; version: number };
     writeBody(id: string, markdown: string, expectVersion?: number): { version: number; updatedAt: number };
-    history(id: string): ContentVersionEntry[];
-    restoreVersion(id: string, versionId: number): void;
+    /** Git-backed save history — Git 是正文历史的唯一来源。 */
+    history(id: string): Promise<GitHistoryEntry[]>;
+    /** Restore the progress document to a commit SHA from that history. */
+    restoreVersion(id: string, sha: string): Promise<boolean>;
   };
   drawing: {
     list(todoId: string): DrawingMeta[];
@@ -69,8 +72,8 @@ export function createSdk(deps: {
     content: {
       readBody: (id) => deps.md.readBody(id),
       writeBody: (id, markdown, expectVersion) => deps.md.writeBody(id, markdown, expectVersion),
-      history: (id) => deps.md.history(id),
-      restoreVersion: (id, versionId) => deps.md.restoreVersion(id, versionId),
+      history: async (id) => (await gitHistory.getFileLog(deps.md.todosDirPath, deps.md.relPathFor(id))) ?? [],
+      restoreVersion: (id, sha) => gitHistory.restoreFileAtSha(deps.md.todosDirPath, deps.md.relPathFor(id), sha),
     },
     drawing: {
       list: (todoId) => deps.drawings.list(todoId),

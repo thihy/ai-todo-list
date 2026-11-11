@@ -124,11 +124,10 @@ async function ensureLocalIdentity(todosDir: string): Promise<void> {
  *  `relPath` is the path of the file relative to `todosDir` (the repo root),
  *  e.g. `{slug}/progress.md` after the per-task refactor. `todoTitle` +
  *  `version` only shape the commit message — they don't locate the file. */
-export async function commitOnSave(
+export async function commitFile(
   todosDir: string,
   relPath: string,
-  todoTitle: string,
-  version: number,
+  message: string,
 ): Promise<string | null> {
   if (!(await gitAvailable())) return null;
   const filePath = join(todosDir, relPath);
@@ -157,7 +156,6 @@ export async function commitOnSave(
     return null;
   }
   try {
-    const message = `${todoTitle}: save ${version}`;
     // `-c` is unnecessary since we set local identity; using --only is more
     // explicit but only works with a path; with `git commit -- file` we
     // stage ONLY that path's diff into the commit even if other files were
@@ -168,6 +166,49 @@ export async function commitOnSave(
   } catch {
     return null;
   }
+}
+
+/** 文件内容与 HEAD 是否不同（true = 有未提交改动）。 */
+export async function hasUncommittedChange(todosDir: string, relPath: string): Promise<boolean> {
+  if (!(await gitAvailable())) return false;
+  try {
+    await gitExec(['diff', '--quiet', 'HEAD', '--', relPath], { cwd: todosDir, timeout: 5_000 });
+    return false;
+  } catch (err) {
+    // exit 1 = 有差异；其它错误按「无差异」处理，不在这里抛。
+    return (err as unknown as { code?: unknown }).code === 1;
+  }
+}
+
+/** 提交单个文件，直到它的内容真的进了历史。
+ *
+ *  保存时的提交是 fire-and-forget，可能正占着 index.lock。这里提交失败但内容
+ *  仍有差异时重试几次 —— 「创建版本」要拿这一刻的内容当锚点，必须落稳。 */
+export async function commitFileUntilCommitted(
+  todosDir: string,
+  relPath: string,
+  message: string,
+  attempts = 3,
+): Promise<string | null> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const sha = await commitFile(todosDir, relPath, message);
+    if (sha) return sha;
+    // 没差异 = 内容已经在历史里（例如这次保存没有改动），不用再试。
+    if (!(await hasUncommittedChange(todosDir, relPath))) return null;
+    await new Promise(resolve => setTimeout(resolve, 120));
+  }
+  return null;
+}
+
+/** Commit a single file after a save. `todoTitle` + `version` only shape the
+ *  commit message — they don't locate the file. */
+export async function commitOnSave(
+  todosDir: string,
+  relPath: string,
+  todoTitle: string,
+  version: number,
+): Promise<string | null> {
+  return commitFile(todosDir, relPath, `${todoTitle}: save ${version}`);
 }
 
 /** Stage + commit **everything** under `todosDir` in one commit.
@@ -244,6 +285,37 @@ export async function getFileLog(
           message: rest.join('\t'),
         };
       });
+  } catch {
+    return null;
+  }
+}
+
+/** Find the commit that was current for this file at a given moment.
+ *
+ *  版本记录住在文档里（不再存正文副本），所以某个版本的正文 = 那一刻的提交。
+ *  取「时间不晚于该时刻的最新一次提交」即可。返回 null 表示 git 不可用、
+ *  文件没有历史，或那一刻之前没有提交。 */
+export async function findFileCommitAt(
+  todosDir: string,
+  relPath: string,
+  atMs: number,
+): Promise<string | null> {
+  if (!(await gitAvailable())) return null;
+  if (!existsSync(join(todosDir, '.git'))) return null;
+  try {
+    const fmt = '%H%x09%at';
+    const { stdout } = await gitExec(
+      ['log', '--follow', `--pretty=${fmt}`, '--', relPath],
+      { cwd: todosDir, timeout: 10_000 },
+    );
+    // git log 是新到旧，第一个不晚于该时刻的提交就是答案。
+    for (const line of stdout.split('\n')) {
+      if (!line.trim()) continue;
+      const [sha, at] = line.split('\t');
+      const ts = Number(at) * 1000;
+      if (Number.isFinite(ts) && ts <= atMs) return sha ?? null;
+    }
+    return null;
   } catch {
     return null;
   }

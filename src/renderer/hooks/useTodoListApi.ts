@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assertDrawingScene } from '../../shared/drawing-scene';
 import type { TodoListApi, AppEvent, AppEventMap, SettingsPatchArgs } from '../../shared/todo-list-api';
 import type { Todo, TodoFilter, SearchHit, TodoStats } from '../../shared/todo-types';
-import type { ContentVersionEntry, GitHistoryEntry, ProgressLogEntry } from '../../shared/todo-types';
+import type { GitHistoryEntry, ProgressLogEntry } from '../../shared/todo-types';
 import type { TaskFileEntry, TodoLink } from '../../shared/todo-types';
 import type { DrawingMeta, DrawingScene, InboxAttachment } from '../../shared/todo-types';
 import type { AIModel, AIStreamEvent } from '../../shared/ai-types';
@@ -168,15 +168,6 @@ export function useBody(id: string | null): {
   );
 
   return { body, version, save, saving, error };
-}
-
-export function useHistory(id: string | null): { versions: ContentVersionEntry[] } {
-  const [versions, setVersions] = useState<ContentVersionEntry[]>([]);
-  useEffect(() => {
-    if (!id) return;
-    window.todoList.content.history(id).then((res) => setVersions(unwrap(res, [])));
-  }, [id]);
-  return { versions };
 }
 
 export function useProgress(todoId: string | null): {

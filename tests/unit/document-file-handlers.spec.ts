@@ -32,7 +32,7 @@ describe('local document and link IPC', () => {
     const dirs = new TaskDirectoryStore(db.db, join(root, 'todos'));
     taskDir = dirs.resolve(taskId);
     links = new LinkStore(db.db);
-    registerDocumentHandlers(new DocumentStore(db.db), links, (id) => dirs.resolve(id), join(root, 'todos'));
+    registerDocumentHandlers(new DocumentStore(), links, (id) => dirs.resolve(id), join(root, 'todos'));
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
   it('refresh invalidates lists and open content after external edits without DB documents', async () => {

@@ -76,7 +76,7 @@ describe('document schema repair', () => {
       expect(readFileSync(join(migratedDir, '原笔记.md'), 'utf8')).toBe('保留笔记内容');
       expect(existsSync(join(dir, 'migration-backups', 'file-documents-v24.json'))).toBe(true);
       expect(handle.db.prepare('SELECT id, url FROM todo_links').all()).toEqual([{ id: 'link-id', url: 'https://example.com' }]);
-      const docs = new DocumentStore(handle.db);
+      const docs = new DocumentStore();
       const taskDir = join(dir, 'todos', `${todo.id.slice(0, 6)}-旧任务`);
       docs.ensureDefaultDocs(todo.id, taskDir);
       const note = docs.createNoteFile(taskDir, '文档');

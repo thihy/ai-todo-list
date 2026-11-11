@@ -332,6 +332,14 @@ export class TodoRepo {
     return this.get(id)!;
   }
 
+  /** 正文镜像：进展文档落盘后同步到 todos.body，供 FTS5 生成搜索片段。
+   *  文件层不碰 SQLite —— 索引是数据库的事。 */
+  mirrorBody(id: ULID, body: string): void {
+    this.db
+      .prepare('UPDATE todos SET body = ?, updated_at = ? WHERE id = ?')
+      .run(body, Date.now(), id);
+  }
+
   /** Persist the task's currently-selected document tab (the renderer's
    *  composite `d:<docId>` / `g:<drawingId>` id). Deliberately a bare UPDATE
    *  — does NOT touch updated_at, does NOT log progress, does NOT broadcast.

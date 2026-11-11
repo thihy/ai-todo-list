@@ -1,13 +1,23 @@
 ## ADDED Requirements
 
-### Requirement: 创建用户版本
+### Requirement: 版本记录写在原文档里
 
-进展、Markdown 和绘图 SHALL 支持创建带名称、说明、创建时间和完整内容的不可变版本。
+进展、Markdown 和绘图 SHALL 把版本记录直接写进文档本身 —— Markdown 是文件尾部的注释块，绘图是 JSON 顶层字段 —— 不另存 JSON 信封，也不另存正文副本。
 
-#### Scenario: 保存当前编辑内容
+#### Scenario: 创建版本
 
 - WHEN 用户创建版本
-- THEN 系统保存当前编辑内容后创建快照，失败时保留用户输入并显示错误
+- THEN 系统在文档里追加一条记录（版本号、时间、描述），失败时保留用户输入并显示错误
+
+#### Scenario: 版本号自动累加
+
+- WHEN 用户在同一文档里连续创建版本
+- THEN 版本号依次为 1、2、3……，由系统决定，用户不填写版本号
+
+#### Scenario: 记录不干扰正文
+
+- WHEN 编辑器或 AI 改写正文
+- THEN 版本记录原样保留，上层只看到正文
 
 ### Requirement: 历史回顾和双栏对比
 
@@ -34,5 +44,5 @@
 
 #### Scenario: Git 不可用
 
-- WHEN 用户在 Git 不可用时创建或回顾版本
-- THEN 命名版本功能正常工作
+- WHEN Git 不可用时创建版本
+- THEN 版本记录照常写入文档，只有历史正文无法回顾

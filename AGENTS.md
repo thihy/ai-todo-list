@@ -66,6 +66,15 @@ Important implementation points:
 - Attachment projection: `src/main/files/inbox.ts`
 - Schema and migrations: `src/main/db/schema.ts`
 
+A document file carries its own version records: Markdown keeps them in a
+trailing comment block, drawings in a top-level `versions` field. A record
+is version number (auto-incrementing per document), time, and description —
+never a body copy. Bodies for past versions come from Git history
+(`src/main/git-history.ts`). Main-process reads strip the records and
+writes splice them back, so editors and the AI only ever see the body.
+Never introduce a sidecar store (JSON envelope, DB table, or snapshot
+directory) for document versions.
+
 A drawing's label is its filename without `.excalidraw`. New drawings default
 to `绘图.excalidraw`, with collision suffixes. Drawing IDs are opaque file
 references derived from task ID and exact filename; query the list again after
@@ -165,6 +174,7 @@ When changing a contract, update all relevant layers:
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
 | Storage path | `TaskDirectoryStore` and every file store; never add a separate title resolver |
+| Document versions | `src/main/files/document-versions.ts`, `src/shared/document-versions.ts`, `src/main/ipc/document-handlers.ts`, `src/renderer/components/DocumentVersions.tsx`, `tests/unit/document-versions.spec.ts` |
 
 ## Code exploration workflow
 

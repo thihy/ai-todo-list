@@ -8,7 +8,7 @@ import type { TaskFileEntry, TodoLink, ULID } from '../../shared/todo-types';
 import type { AppLinkSnapshot, DirectAppLink } from '../../shared/app-links';
 import { allocateFileName, DEFAULT_NOTE_TITLE, noteFileName, PROGRESS_FILE_NAME } from './paths';
 import { TaskFileIndex } from './task-files';
-import { renameVersionHistory } from './document-versions';
+import { joinVersions, splitVersions } from './document-versions';
 interface LinkRow {
   app_link_json?: string | null;
   id: string;
@@ -47,8 +47,10 @@ export function assertDocumentName(name: string): void {
   }
 }
 export class DocumentStore {
-  constructor(private db: Database.Database, private files = new TaskFileIndex(),
-    private resolveTaskDir?: (id: ULID) => string) {}
+  constructor(private files = new TaskFileIndex(),
+    private resolveTaskDir?: (id: ULID) => string,
+    /** 正文落盘后同步 FTS 镜像（搜索片段用）。镜像归数据库层，文件层不碰 SQLite。 */
+    private mirrorBody?: (id: ULID, body: string) => void) {}
   takenNames(dir: string): Set<string> { return this.files.takenNames(dir); }
   listFiles(dir: string): TaskFileEntry[] { return this.files.list(dir); }
   refreshFiles(dir: string): TaskFileEntry[] {
@@ -97,11 +99,7 @@ export class DocumentStore {
     const target = allocateFileName(dir, noteFileName(title), taken, name);
     if (target === name) return name;
     try { renameSync(join(dir, name), join(dir, target)); } catch { return name; }
-    try { renameVersionHistory(dir, name, target); }
-    catch (error) {
-      renameSync(join(dir, target), join(dir, name));
-      throw error;
-    }
+    // 版本记录块在文件内部，改名 = 搬文件，记录自己跟着走，不用另搬。
     this.files.invalidate(dir);
     return target;
   }
@@ -122,19 +120,25 @@ export class DocumentStore {
     assertDocumentName(name);
     const directory = dir ?? this.resolveTaskDir?.(id);
     if (!directory) throw new Error('task_directory_required');
-    const content = readFileSync(join(directory, name), 'utf8');
-    return { content, version: fileVersion(content) };
+    const raw = readFileSync(join(directory, name), 'utf8');
+    // 版本记录块是文件自己的一部分，对上层只暴露正文。
+    const { body } = splitVersions(name, raw);
+    return { content: body, version: fileVersion(body) };
   }
   saveContent(dir: string, id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
     assertDocumentName(name);
+    const raw = existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
+    const { body: currentBody, versions } = splitVersions(name, raw);
     if (expected !== undefined) {
-      const current = existsSync(join(dir, name)) ? this.read(id, name, dir).version : 0;
+      const current = fileVersion(currentBody);
       if (expected !== current) throw new Error(`version_conflict: expected ${expected}, current ${current}`);
     }
-    this.writeToFile(dir, name, content);
+    // 调用方只给正文；版本记录块由文件自己带，写回时原样拼回去。
+    const { body } = splitVersions(name, content);
+    this.writeToFile(dir, name, joinVersions(name, body, versions));
     const updatedAt = Date.now();
-    if (name === PROGRESS_FILE_NAME) this.db.prepare('UPDATE todos SET body = ?, updated_at = ? WHERE id = ?').run(content, updatedAt, id);
-    return { version: fileVersion(content), updatedAt };
+    if (name === PROGRESS_FILE_NAME) this.mirrorBody?.(id, body);
+    return { version: fileVersion(body), updatedAt };
   }
 }
 

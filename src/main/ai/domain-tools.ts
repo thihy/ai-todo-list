@@ -2,6 +2,7 @@ import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../logger';
+import * as gitHistory from '../git-history';
 import { resolveEndpoint, healthCheck } from './endpoints';
 import { getFocus } from '../app-context';
 import { layoutDrawingGraph } from '../drawing/graph-layout';
@@ -316,7 +317,7 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'content_writeBody',
     ...wire('content_writeBody'),
-    description: 'Write/replace the markdown body of a TODO. Creates a new version (old version preserved for content_history). For long drafts, write the full body each time — partial updates are not supported.',
+    description: 'Write/replace the markdown body of a TODO. The previous body stays in the git history (see content_history). For long drafts, write the full body each time — partial updates are not supported.',
     parameters: {
       description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
       id: { type: 'string', required: true, description: 'TODO id' },
@@ -342,23 +343,29 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'content_history',
     ...wire('content_history'),
-    description: 'List saved markdown versions for a TODO, oldest to newest. Each entry has an id (version number), savedAt, and the body. Use content_restoreVersion to roll back.',
+    description: 'List the git-backed save history of a TODO markdown body, newest first. Each entry has a sha (commit), savedAt, and message. Use content_restoreVersion with that sha to roll back.',
     parameters: { description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' }, id: { type: 'string', required: true, description: 'TODO id' } },
     output: jsonOutput,
-    async execute(args: { id: string }) { return md.history(args.id as never); },
+    async execute(args: { id: string }) {
+      return (await gitHistory.getFileLog(md.todosDirPath, md.relPathFor(args.id as never))) ?? [];
+    },
   }));
 
   reg(defineTool({
     name: 'content_restoreVersion',
     ...wire('content_restoreVersion'),
-    description: 'Restore a previous markdown version. The current version is preserved as a new version before the restore (so undo via content_history + restoreVersion is always possible). Destructive in the sense that it overwrites current body — confirm with the user first.',
+    description: 'Restore a previous markdown body from the git history. The current body is committed first, so rolling back is always reversible via content_history. Destructive in the sense that it overwrites current body — confirm with the user first.',
     parameters: {
       description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
       id: { type: 'string', required: true, description: 'TODO id' },
-      versionId: { type: 'number', required: true, description: 'Version number to restore (from content_history)' },
+      sha: { type: 'string', required: true, description: 'Commit SHA to restore (from content_history)' },
     },
     output: jsonOutput,
-    async execute(args: { id: string; versionId: number }) { md.restoreVersion(args.id as never, args.versionId); return { ok: true }; },
+    async execute(args: { id: string; sha: string }) {
+      const restored = await gitHistory.restoreFileAtSha(md.todosDirPath, md.relPathFor(args.id as never), args.sha);
+      if (!restored) throw new Error(`git restore failed for ${args.sha}`);
+      return { ok: true };
+    },
   }));
 
   // ---------------------------------------------------------------------------

@@ -49,7 +49,7 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
     // MarkdownStore 只在「桥接旧正文」那条用例里出现：它模拟 v21 之前遗留的
     // content_versions 写法。resolver 不建目录，writeBody 自己会 mkdir。
 
-    docs = new DocumentStore(handle.db);
+    docs = new DocumentStore();
   });
   afterEach(() => {
     handle.close();
@@ -329,7 +329,7 @@ describe('DocumentStore 扫描缓存', () => {
   it('listFiles 在 TTL 内不重扫（可能读到旧结果），refreshFiles 才重读目录', () => {
     // 冻结时钟 + 长 TTL，让「缓存有没有生效」变成确定性断言，而不是靠跑得快。
     const clock = { t: 1_700_000_000_000 };
-    const docs = new DocumentStore(handle.db, new TaskFileIndex(60_000, () => clock.t));
+    const docs = new DocumentStore(new TaskFileIndex(60_000, () => clock.t));
     const t = repo.create({ title: 'T' }, 'x');
     const taskDir = paths.uniqueTodoDir(todosDir, paths.slugify(t.title), t.id);
     docs.ensureDefaultDocs(t.id, taskDir);
@@ -396,7 +396,7 @@ describe('LinkStore CRUD（schema v21）', () => {
   it('链接不是文档：不占任务目录、不进文档清单', () => {
     const t = repo.create({ title: 'T' }, 'x');
     const taskDir = paths.uniqueTodoDir(join(dir, 'todos'), paths.slugify(t.title), t.id);
-    const docs = new DocumentStore(handle.db);
+    const docs = new DocumentStore();
     docs.ensureDefaultDocs(t.id, taskDir);
     links.add(t.id, 'https://google.com', 'Google');
 

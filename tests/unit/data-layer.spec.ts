@@ -27,10 +27,10 @@ describe('TodoRepo + MarkdownStore', () => {
     repo = new TodoRepo(handle.db);
     todosDir = join(dir, 'todos');
     // Mirror production wiring: per-task dir = paths.todoDir(todosDir, repo.get(id).title, id).
-    md = new MarkdownStore(handle.db, todosDir, (id) => {
+    md = new MarkdownStore(todosDir, (id) => {
       const t = repo.get(id);
       return paths.todoDir(todosDir, (t?.title as string | undefined) ?? paths.UNTITLED_SLUG, id);
-    });
+    }, (id, body) => repo.mirrorBody(id, body));
   });
   afterEach(() => {
     handle.close();
@@ -106,29 +106,25 @@ describe('TodoRepo + MarkdownStore', () => {
     expect(repo.search('客户编号')).toEqual([]);
   });
 
-  it('writes markdown body and trims versions to MAX', async () => {
+  it('writes the markdown body to the file and versions it by content hash', async () => {
     const t = repo.create({ title: 'MD test' }, 'x');
     let last = 0;
     for (let i = 0; i < 25; i++) {
       last = md.writeBody(t.id, `# v${i}`).version;
     }
-    const { markdown } = md.readBody(t.id);
+    const { markdown, version } = md.readBody(t.id);
     expect(markdown).toContain('v24');
-    expect(last).toBeGreaterThanOrEqual(25);
-    const hist = md.history(t.id);
-    expect(hist.length).toBeLessThanOrEqual(20);
+    // 版本号是正文哈希，不再是数据库里的自增列。
+    expect(version).toBe(last);
+    expect(() => md.writeBody(t.id, '# 冲突', 1)).toThrow('version_conflict');
   });
 
-  it('restores a previous version', () => {
-    const t = repo.create({ title: 'restore' }, 'x');
-    md.writeBody(t.id, 'first');
-    md.writeBody(t.id, 'second');
-    const hist = md.history(t.id);
-    // history orders by saved_at DESC; pick the smallest id (= oldest row)
-    // because Date.now() can collide within the same millisecond.
-    const oldest = hist.reduce((acc, v) => (v.id < acc.id ? v : acc));
-    md.restoreVersion(t.id, oldest.id);
-    expect(md.readBody(t.id).markdown.trimEnd()).toBe('first');
+  it('mirrors the body for FTS snippets but keeps the file authoritative', () => {
+    const t = repo.create({ title: 'mirror' }, 'x');
+    md.writeBody(t.id, '正文里的关键词');
+    expect(repo.get(t.id)?.bodyPath).toBe('x');
+    // todos.body 是搜索索引用的镜像，由数据库层同步。
+    expect(handle.db.prepare('SELECT body FROM todos WHERE id = ?').get(t.id)).toEqual({ body: '正文里的关键词' });
   });
 
   it('auto-archives stale done tasks and excludes them from the default list', () => {

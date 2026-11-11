@@ -938,6 +938,10 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
     UPDATE todos SET done_at = updated_at
     WHERE kind = 'task' AND status = 'done' AND done_at IS NULL;
   ` },
+  // v32: 正文历史归 Git。content_versions 只是正文快照的副本 —— 每次保存都会
+  // 提交进 todos/ 的 git 仓库，历史比这张表更全。这张表已经没有任何代码读写，
+  // 直接退休。表内数据全是空正文的壳，丢掉不损失用户内容。
+  { version: 32, sql: 'DROP TABLE IF EXISTS content_versions;' },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20

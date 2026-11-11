@@ -221,7 +221,7 @@ export class JsonRpcBridge {
       case 'content.readBody': return this.sdk.content.readBody(args.id as string);
       case 'content.writeBody': return this.sdk.content.writeBody(args.id as string, args.markdown as string, args.expectVersion as number | undefined);
       case 'content.history': return this.sdk.content.history(args.id as string);
-      case 'content.restoreVersion': this.sdk.content.restoreVersion(args.id as string, Number(args.versionId)); return { ok: true };
+      case 'content.restoreVersion': return { ok: await this.sdk.content.restoreVersion(args.id as string, args.sha as string) };
       case 'drawing.list': return this.sdk.drawing.list(args.todoId as string);
       case 'drawing.read': return this.sdk.drawing.read(args.id as string);
       case 'drawing.save': return this.sdk.drawing.save(args.todoId as string, args.scene as never, args.id as string | undefined, args.title as string | undefined);

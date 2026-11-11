@@ -1,5 +1,4 @@
 // Drawings are files, with opaque references derived from task id + exact filename.
-import type Database from 'better-sqlite3';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -9,7 +8,7 @@ import type { TaskFileIndex } from './task-files';
 import { assertDrawingScene } from '../../shared/drawing-scene';
 import { assertDocumentName } from './documents';
 import { drawingFileId } from '../../shared/drawing-file-ref';
-import { renameVersionHistory } from './document-versions';
+import { joinVersions, splitVersions } from './document-versions';
 export { drawingFileId } from '../../shared/drawing-file-ref';
 
 function decodeId(id: string): { todoId: string; fileName: string } {
@@ -22,7 +21,7 @@ function decodeId(id: string): { todoId: string; fileName: string } {
   return { todoId, fileName };
 }
 export class DrawingStore {
-  constructor(_db: Database.Database, private drawingsDir: string,
+  constructor(private drawingsDir: string,
     private resolveTaskDir: (id: ULID) => string, private files?: TaskFileIndex) {}
   get baseDir(): string { return this.drawingsDir; }
   list(todoId: ULID): DrawingMeta[] {
@@ -52,7 +51,9 @@ export class DrawingStore {
   }
   read(id: ULID): unknown {
     const { todoId, fileName } = decodeId(id);
-    return JSON.parse(readFileSync(join(this.resolveTaskDir(todoId), fileName), 'utf8'));
+    const raw = readFileSync(join(this.resolveTaskDir(todoId), fileName), 'utf8');
+    // 顶层字段里的版本记录是文件的账本，画布本身不认它。
+    return JSON.parse(splitVersions(fileName, raw).body);
   }
   save(todoId: ULID, scene: unknown, id?: ULID, title?: string): DrawingMeta {
     assertDrawingScene(scene);
@@ -70,7 +71,11 @@ export class DrawingStore {
     } else {
       fileName = allocateFileName(dir, drawingFileName(title), new Set(this.list(todoId).map((f) => f.fileName!)));
     }
-    writeFileSync(join(dir, fileName), JSON.stringify(scene), { encoding: 'utf8', flag: id ? 'w' : 'wx' });
+    // 画布每次保存都会整份重写文件，顶层字段里的版本记录要跟着搬过去，
+    // 否则用户建的版本号会被画布覆盖掉。
+    const previous = id ? splitVersions(fileName, readFileSync(join(dir, fileName), 'utf8')).versions : [];
+    const body = splitVersions(fileName, JSON.stringify(scene)).body;
+    writeFileSync(join(dir, fileName), joinVersions(fileName, body, previous), { encoding: 'utf8', flag: id ? 'w' : 'wx' });
     this.files?.invalidate(dir);
     return this.meta(todoId, fileName);
   }
@@ -94,11 +99,7 @@ export class DrawingStore {
     if (target !== fileName) {
       try { renameSync(join(dir, fileName), join(dir, target)); }
       catch { return this.meta(todoId, fileName); }
-      try { renameVersionHistory(dir, fileName, target); }
-      catch (error) {
-        renameSync(join(dir, target), join(dir, fileName));
-        throw error;
-      }
+      // 版本记录在文件内部，改名 = 搬文件，记录自己跟着走。
       const newId = drawingFileId(todoId, target);
       for (const suffix of ['.thumb.png', '.render.png']) {
         const old = join(dir, 'thumbs', this.thumbName(id) + suffix);

@@ -158,17 +158,9 @@ export interface TodoStats {
   avgDoneLatencyMs: number;
 }
 
-export interface ContentVersionEntry {
-  id: number;
-  todoId: ULID;
-  body: string;
-  savedAt: number;
-}
-
-/** One entry in a task's git-backed save history (separate from the DB
- *  content_versions used for AI session restore). Returned by
- *  content.gitHistory. `available: false` means git isn't on PATH — the
- *  editor's History button then quietly hides itself. */
+/** One entry in a task's git-backed save history — Git 是正文历史的唯一来源。
+ *  Returned by content.gitHistory / content.history. `available: false` means
+ *  git isn't on PATH — the editor's History button then quietly hides itself. */
 export interface GitHistoryEntry {
   sha: string;
   message: string;

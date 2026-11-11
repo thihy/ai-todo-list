@@ -100,21 +100,25 @@ export function registerContentHandlers(
     }
   });
 
-  register('content.history', (_e, req) => {
+  // 正文历史归 Git，不再在数据库里存一份 content_versions。
+  register('content.history', async (_e, req) => {
     try {
-      return Promise.resolve(okResult(md.history(req.id)));
+      if (!(await gitHistory.gitAvailable())) return okResult([]);
+      const entries = (await gitHistory.getFileLog(todosDir, progressRelPath(req.id))) ?? [];
+      return okResult(entries);
     } catch (err) {
-      return Promise.resolve(failResult('history_failed', (err as Error).message));
+      return failResult('history_failed', (err as Error).message);
     }
   });
 
-  register('content.restoreVersion', (_e, req) => {
+  register('content.restoreVersion', async (_e, req) => {
     try {
-      md.restoreVersion(req.id, req.versionId);
+      const restored = await gitHistory.restoreFileAtSha(todosDir, progressRelPath(req.id), req.sha);
+      if (!restored) return failResult('restore_failed', `git restore failed for ${req.sha}`);
       broadcastDataChanged('content');
-      return Promise.resolve(okResult(undefined as never));
+      return okResult(undefined as never);
     } catch (err) {
-      return Promise.resolve(failResult('restore_failed', (err as Error).message));
+      return failResult('restore_failed', (err as Error).message);
     }
   });
 

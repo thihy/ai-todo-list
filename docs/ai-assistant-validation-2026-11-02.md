@@ -49,3 +49,7 @@
 - 变更尚未重新发布；已经发布的 rc21 不包含本轮修正。
 
 测试输出位于本地 artifacts/ai-audit-*.log；截图与 trace 位于 artifacts/ai-real-results、ai-ui-results、ai-fixed-results。
+## 后续
+
+本记录中的真实模型与界面审计用例（ai-real-audit、ai-ui-audit，以及 ai-suite 的 IPC 级用例）依赖真实模型凭证，在没有凭证的环境里会因 `no_api_key` 直接失败，已在 rc35 中删除；本文件作为当次验证的历史记录保留。
+

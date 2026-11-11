@@ -8,7 +8,6 @@ import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from '
 import type { AutomationRun } from './automation-types';
 
 import type {
-  ContentVersionEntry,
   DrawingMeta,
   GitHistoryEntry,
   InboxAttachment,
@@ -143,11 +142,12 @@ export interface ContentReadBodyRes { markdown: string; version: number }
 export interface ContentWriteBodyReq { id: ULID; markdown: string; expectVersion?: number }
 export interface ContentWriteBodyRes { version: number; updatedAt: number }
 export interface ContentHistoryReq { id: ULID }
-export interface ContentRestoreVersionReq { id: ULID; versionId: number }
+/** 正文历史归 Git：按提交 SHA 恢复，不再用数据库里的自增版本号。 */
+export interface ContentRestoreVersionReq { id: ULID; sha: string }
 
-/** Git-backed save history (separate from the DB content_versions used for
- *  AI session restore). `available: false` means git isn't on PATH — the
- *  editor's History button then quietly hides itself. */
+/** Git-backed save history — Git 是正文历史的唯一来源。
+ *  `available: false` means git isn't on PATH — the editor's History button
+ *  then quietly hides itself. */
 export interface ContentGitHistoryReq { id: ULID }
 export interface ContentGitHistoryRes {
   available: boolean;
@@ -602,8 +602,8 @@ export interface IpcRegistry {
   'document.gitHistory': IpcChannel<DocumentGitHistoryReq, IpcResult<DocumentGitHistoryRes>>;
   'document.gitRestore': IpcChannel<DocumentGitRestoreReq, IpcResult<void>>;
   'document.versionList': IpcChannel<import('./document-versions').DocumentVersionTarget, IpcResult<import('./document-versions').DocumentVersion[]>>;
-  'document.versionRead': IpcChannel<import('./document-versions').DocumentVersionTarget & { id: string }, IpcResult<import('./document-versions').DocumentVersionContent>>;
-  'document.versionCreate': IpcChannel<import('./document-versions').DocumentVersionTarget & { name: string; description: string; expectedContent?: string }, IpcResult<import('./document-versions').DocumentVersion>>;
+  'document.versionRead': IpcChannel<import('./document-versions').DocumentVersionTarget & { version: number }, IpcResult<import('./document-versions').DocumentVersionContent>>;
+  'document.versionCreate': IpcChannel<import('./document-versions').DocumentVersionTarget & { description: string; expectedContent?: string }, IpcResult<import('./document-versions').DocumentVersion>>;
 
   'link.list': IpcChannel<LinkListReq, IpcResult<TodoLink[]>>;
   'link.update': IpcChannel<{ id: string; title: string; description: string } & (
@@ -628,7 +628,7 @@ export interface IpcRegistry {
 
   'content.readBody': IpcChannel<ContentReadBodyReq, IpcResult<ContentReadBodyRes>>;
   'content.writeBody': IpcChannel<ContentWriteBodyReq, IpcResult<ContentWriteBodyRes>>;
-  'content.history': IpcChannel<ContentHistoryReq, IpcResult<ContentVersionEntry[]>>;
+  'content.history': IpcChannel<ContentHistoryReq, IpcResult<GitHistoryEntry[]>>;
   'content.restoreVersion': IpcChannel<ContentRestoreVersionReq, IpcResult<void>>;
   'content.gitHistory': IpcChannel<ContentGitHistoryReq, IpcResult<ContentGitHistoryRes>>;
   'content.gitRestore': IpcChannel<ContentGitRestoreReq, IpcResult<void>>;

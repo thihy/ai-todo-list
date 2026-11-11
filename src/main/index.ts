@@ -338,14 +338,17 @@ function bootstrap(): void {
     // all document stores therefore agree on one directory even after a
     // title change or a failed filesystem rename.
     const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
-    const md = new MarkdownStore(handle.db, todosDir, resolveTaskDir);
+    // 正文镜像（搜索片段用）由数据库层写：文件层不碰 SQLite，正文和历史都在
+    // 文件与 Git 里。
+    const mirrorBody = (id: ULID, body: string): void => { repo.mirrorBody(id, body); };
+    const md = new MarkdownStore(todosDir, resolveTaskDir, mirrorBody);
     // 任务目录的文件扫描索引：整个进程**只建一个**。DocumentStore 用它派生
     // 文档列表 + 分配不撞名的文件名，DrawingStore 写完文件后靠它清缓存 ——
     // 多个实例会让「分配名字」和「扫描目录」看到两份不同的状态，
     // 于是刚分配出来的名字可能被自己撞掉。
     const taskFiles = new TaskFileIndex();
-    const drawings = new DrawingStore(handle.db, drawingsDir, resolveTaskDir, taskFiles);
-    const docs = new DocumentStore(handle.db, taskFiles, resolveTaskDir);
+    const drawings = new DrawingStore(drawingsDir, resolveTaskDir, taskFiles);
+    const docs = new DocumentStore(taskFiles, resolveTaskDir, mirrorBody);
     const links = new LinkStore(handle.db);
     const inbox = new InboxStore(handle.db, attachmentsDir, todosDir, resolveTaskDir);
     mark('file-stores-constructed');

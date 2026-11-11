@@ -1,46 +1,74 @@
+// 文档版本记录：住在原文档里（Markdown 尾部注释块 / 绘图顶层字段），
+// 不再另存 JSON 信封，也不再存正文副本 —— 正文由 Git 历史承载。
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DocumentVersionStore, renameVersionHistory } from '../../src/main/files/document-versions';
+import {
+  joinVersions,
+  nextVersionNumber,
+  readDocumentVersions,
+  sameBody,
+  splitVersions,
+  writeDocumentVersions,
+} from '../../src/main/files/document-versions';
 
-describe('named document versions', () => {
+const V1 = { version: 1, createdAt: Date.parse('2026-01-01T00:00:00.000Z'), description: '第一阶段' };
+
+describe('document version records live inside the document', () => {
   let dir: string;
-  let versions: DocumentVersionStore;
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'named-versions-'));
-    versions = new DocumentVersionStore(() => dir);
-  });
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'doc-versions-')); });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it.each(['progress.md', '说明.md', '绘图.excalidraw'])('keeps immutable snapshots of %s without Git', fileName => {
-    const first = fileName.endsWith('.md') ? '# 初稿' : '{"elements":[]}';
-    writeFileSync(join(dir, fileName), first);
-    const version = versions.create('task', fileName, '初稿', '完成第一阶段');
-    writeFileSync(join(dir, fileName), 'later edits');
-    expect(versions.read('task', fileName, version.id).content).toBe(first);
-    expect(versions.list('task', fileName)).toEqual([version]);
-    expect(versions.list('task', '其他.md')).toEqual([]);
+  it('round-trips markdown records through the file tail block', () => {
+    const body = '# 初稿\n';
+    const file = joinVersions('progress.md', body, [V1]);
+    expect(file).toContain('<!-- todo-list-versions');
+    expect(file).toContain('1 | 2026-01-01T00:00:00.000Z | 第一阶段');
+    const split = splitVersions('progress.md', file);
+    expect(split.body).toBe(body);
+    expect(split.versions).toEqual([V1]);
   });
 
-  it('moves history with the document name', () => {
-    writeFileSync(join(dir, '旧名.md'), 'saved');
-    const version = versions.create('task', '旧名.md', '阶段成果', '');
-    renameVersionHistory(dir, '旧名.md', '新名.md');
-    expect(versions.list('task', '旧名.md')).toEqual([]);
-    expect(versions.read('task', '新名.md', version.id)).toMatchObject({ content: 'saved', fileName: '新名.md' });
+  it('round-trips drawing records through the top-level field', () => {
+    const scene = '{"elements":[],"appState":{}}';
+    const file = joinVersions('绘图.excalidraw', scene, [V1]);
+    expect(JSON.parse(file).versions).toHaveLength(1);
+    const split = splitVersions('绘图.excalidraw', file);
+    expect(JSON.parse(split.body)).toEqual(JSON.parse(scene));
+    expect(split.versions).toEqual([V1]);
   });
 
-  it('rejects a concurrently changed document instead of snapshotting unexpected content', () => {
-    writeFileSync(join(dir, 'progress.md'), 'external update');
-    expect(() => versions.create('task', 'progress.md', '当前版本', '', 'my draft')).toThrow('已发生变化');
-    expect(versions.list('task', 'progress.md')).toEqual([]);
+  it('leaves a body that merely mentions the marker alone', () => {
+    const body = '正文里提到 <!-- todo-list-versions 但不是版本块\n';
+    const split = splitVersions('progress.md', body);
+    expect(split.body).toBe(body);
+    expect(split.versions).toEqual([]);
   });
 
-  it('rejects unsafe references and leaves no version after a missing document error', () => {
-    expect(() => versions.create('task', '../outside.md', '名称', '')).toThrow();
-    expect(() => versions.create('task', 'missing.md', '名称', '')).toThrow();
-    expect(versions.list('task', 'missing.md')).toEqual([]);
-    expect(() => versions.read('task', 'progress.md', '../x')).toThrow();
+  it('escapes separators and newlines in descriptions', () => {
+    const versions = [{ version: 1, createdAt: 0, description: 'a | b\nc --> d' }];
+    const file = joinVersions('progress.md', 'body', versions);
+    expect(splitVersions('progress.md', file).versions[0]!.description).toBe('a | b\nc --> d');
+  });
+
+  it('numbers versions automatically', () => {
+    expect(nextVersionNumber([])).toBe(1);
+    expect(nextVersionNumber([V1, { ...V1, version: 3 }])).toBe(4);
+  });
+
+  it('stores and reads records from the task directory file', () => {
+    writeFileSync(join(dir, 'progress.md'), '# 正文\n', 'utf8');
+    expect(readDocumentVersions(dir, 'progress.md').versions).toEqual([]);
+    writeDocumentVersions(dir, 'progress.md', '# 正文', [V1]);
+    const file = readFileSync(join(dir, 'progress.md'), 'utf8');
+    expect(file).toContain('第一阶段');
+    expect(readDocumentVersions(dir, 'progress.md')).toEqual({ body: '# 正文', versions: [V1] });
+  });
+
+  it('compares bodies structurally for drawings', () => {
+    expect(sameBody('绘图.excalidraw', '{"elements":[]}', '{"elements":[]}')).toBe(true);
+    expect(sameBody('progress.md', 'a', 'b')).toBe(false);
   });
 });

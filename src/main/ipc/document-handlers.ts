@@ -19,7 +19,15 @@ import { logger } from '../logger';
 import { LinkAppRepo } from '../db/link-app-repo';
 import { directAppLinkSchema, directAppLinkScheme, recognizeAppLink, renderAppLink } from '../../shared/app-links';
 import { dialog, BrowserWindow, shell } from 'electron';
-import { DocumentVersionStore } from '../files/document-versions';
+import {
+  nextVersionNumber,
+  purgeLegacySnapshots,
+  readDocumentVersions,
+  sameBody,
+  splitVersions,
+  writeDocumentVersions,
+} from '../files/document-versions';
+import type { DocumentVersion } from '../../shared/document-versions';
 
 /** Resolver injected from src/main/index.ts so handlers don't reach back into
  *  the wiring layer. Mirrors the same closure given to MarkdownStore. */
@@ -32,13 +40,51 @@ export function registerDocumentHandlers(
   todosDir: string,
   appLinks?: LinkAppRepo,
 ): void {
-  const versions = new DocumentVersionStore(resolveTaskDir);
-  register('document.versionList', (_event, req) => okResult(versions.list(req.todoId, req.fileName)));
-  register('document.versionRead', (_event, req) => okResult(versions.read(req.todoId, req.fileName, req.id)));
-  register('document.versionCreate', (_event, req) => {
-    const version = versions.create(req.todoId, req.fileName, req.name, req.description, req.expectedContent);
+  // 版本记录住在文档里：Markdown 是文件尾部的注释块，绘图是顶层字段。
+  // 这里只读写这份账本；某个版本的正文去 Git 历史里取。
+  register('document.versionList', (_event, req) => {
+    const taskDir = resolveTaskDir(req.todoId);
+    // rc35 短暂存在的旧快照目录，新版本不再写它，顺手清掉。
+    purgeLegacySnapshots(taskDir);
+    return okResult(readDocumentVersions(taskDir, req.fileName).versions);
+  });
+  register('document.versionRead', async (_event, req) => {
+    const taskDir = resolveTaskDir(req.todoId);
+    const { versions } = readDocumentVersions(taskDir, req.fileName);
+    const record = versions.find(version => version.version === req.version);
+    if (!record) return failResult('version_not_found', `找不到版本 ${req.version}`);
+    const relPath = docRelPath(req.todoId, req.fileName);
+    const sha = await gitHistory.findFileCommitAt(todosDir, relPath, record.createdAt);
+    const raw = sha ? await gitHistory.getFileAtSha(todosDir, relPath, sha) : null;
+    return okResult({
+      ...record,
+      content: raw ? splitVersions(req.fileName, raw).body : '',
+      available: raw != null,
+    });
+  });
+  register('document.versionCreate', async (_event, req) => {
+    // 版本内容锚在 Git 上 —— 仓库得先在（启动时的初始化是 fire-and-forget）。
+    await gitHistory.ensureGitRepo(todosDir);
+    const taskDir = resolveTaskDir(req.todoId);
+    const { body, versions } = readDocumentVersions(taskDir, req.fileName);
+    // 版本号说的是「这一刻的内容」；正文被别的路径改过就别记了。
+    if (req.expectedContent !== undefined && !sameBody(req.fileName, body, req.expectedContent)) {
+      throw new Error('文档内容已发生变化，请刷新后重新创建版本');
+    }
+    const version = nextVersionNumber(versions);
+    const description = (req.description ?? '').trim();
+    // 先把这一刻的内容提交进 Git，版本才有落点；时间戳取在提交之后，
+    // 按时间反查一定能命中这次提交。
+    await gitHistory.commitFileUntilCommitted(
+      todosDir,
+      docRelPath(req.todoId, req.fileName),
+      `版本 ${version}${description ? '：' + description : ''}`,
+    );
+    const record: DocumentVersion = { version, createdAt: Date.now(), description };
+    writeDocumentVersions(taskDir, req.fileName, body, [...versions, record]);
+    commitAllToGit(`创建版本 ${version} ${labelForFileName(req.fileName)}`);
     broadcastDataChanged('content');
-    return okResult(version);
+    return okResult(record);
   });
   // Best-effort: ensure the todos/ folder is a git repo with a local identity.
   // Failure is non-fatal — the renderer will see `available: false` and hide

@@ -53,7 +53,7 @@ describe('application link IPC boundaries', () => {
     links = new LinkStore(handle.db);
     todoId = new TodoRepo(handle.db).create({ title: '协议连接' }).id;
     registerAppLinkHandlers(repo, links);
-    registerDocumentHandlers(new DocumentStore(handle.db), links, () => dir, dir, repo);
+    registerDocumentHandlers(new DocumentStore(), links, () => dir, dir, repo);
   });
   afterEach(() => {
     handle.close();

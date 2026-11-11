@@ -39,5 +39,8 @@
 .document-versions-diff .is-added { background:#d8f2df; color:#164425; }
 .document-versions-diff .is-removed { background:#fce0e0; color:#742525; }
 .document-versions-diff .is-absent { background:var(--bg-soft); }
+.document-versions-note { color:var(--fg-secondary); font-size:12px; overflow-wrap:anywhere; }
+.document-versions-hint { margin:0 0 4px; color:var(--fg-muted); font-size:12px; }
+.document-versions-unavailable { margin:0 0 8px; color:var(--fg-muted); font-size:12px; }
 .document-versions-error { padding:10px 18px; color:var(--accent-danger); }
 .document-versions-error button { margin-left:10px; }

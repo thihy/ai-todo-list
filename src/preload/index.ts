@@ -127,8 +127,8 @@ const api: TodoListApi = {
     writeBody: (id, markdown, expectVersion) =>
       invoke('content.writeBody', { id, markdown, expectVersion }),
     history: (id) => invoke('content.history', { id }),
-    restoreVersion: (id, versionId) =>
-      invoke('content.restoreVersion', { id, versionId: Number(versionId) }),
+    restoreVersion: (id, sha) =>
+      invoke('content.restoreVersion', { id, sha }),
     gitHistory: (id) => invoke('content.gitHistory', { id }),
     gitRestore: (id, sha) => invoke('content.gitRestore', { id, sha }),
   },

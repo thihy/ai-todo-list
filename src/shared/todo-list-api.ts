@@ -28,7 +28,6 @@ import type {
   UserApprovalAnswer,
 } from './ai-types';
 import type { Todo, TodoCreate, TodoPatch, TodoFilter, SearchHit, TodoStats } from './todo-types';
-import type { ContentVersionEntry } from './todo-types';
 import type { ProgressLogEntry } from './todo-types';
 import type { TaskFileEntry, TodoLink } from './todo-types';
 import type { DrawingMeta, DrawingScene } from './todo-types';
@@ -250,11 +249,11 @@ export interface TodoListApi {
       expectVersion?: number,
     ): Promise<IpcResponse<'content.writeBody'>>;
     history(id: string): Promise<IpcResponse<'content.history'>>;
-    restoreVersion(id: string, versionId: string): Promise<IpcResponse<'content.restoreVersion'>>;
-    /** Git-backed save history (separate from the DB content_versions above,
-     *  which is used for AI session restore). `available: false` on the
-     *  response means git isn't on PATH — the editor then hides the
-     *  History button. */
+    /** Restore the progress document to a commit SHA from the git history. */
+    restoreVersion(id: string, sha: string): Promise<IpcResponse<'content.restoreVersion'>>;
+    /** Git-backed save history — Git 是正文历史的唯一来源。
+     *  `available: false` on the response means git isn't on PATH — the
+     *  editor then hides the History button. */
     gitHistory(id: string): Promise<IpcResponse<'content.gitHistory'>>;
     /** Restore the working-tree markdown file to a given git commit SHA. */
     gitRestore(id: string, sha: string): Promise<IpcResponse<'content.gitRestore'>>;
@@ -611,7 +610,6 @@ export interface AppFocus {
 
 // Re-exports for renderer convenience.
 export type { Todo, TodoCreate, TodoPatch, TodoFilter, SearchHit, TodoStats };
-export type { ContentVersionEntry };
 export type { ProgressLogEntry };
 export type { TaskFileEntry, TodoLink };
 export type { DrawingMeta, DrawingScene };

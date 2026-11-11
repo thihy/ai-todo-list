@@ -6,6 +6,11 @@ import { MarkdownText } from './ai-ui';
 import { VersionDrawingPreview, type DrawingViewport } from './VersionDrawingPreview';
 import './document-versions.css';
 
+/** 版本面板。
+ *
+ *  版本记录住在文档里（Markdown 文件尾部的注释块 / 绘图顶层字段），这里读的是
+ *  那份账本；某个版本的正文来自 Git 历史 —— 文档不存正文副本。
+ */
 export function DocumentVersions({ todoId, fileName, beforeCreate, labelled = false, style }: {
   todoId: string;
   fileName: string;
@@ -23,15 +28,17 @@ export function DocumentVersions({ todoId, fileName, beforeCreate, labelled = fa
 }
 
 function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
-  todoId: string; fileName: string; beforeCreate: () => Promise<string>; onClose: () => void;
+  todoId: string;
+  fileName: string;
+  beforeCreate: () => Promise<string>;
+  onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [previewId, setPreviewId] = useState('');
+  const [selected, setSelected] = useState<number[]>([]);
+  const [previewVersion, setPreviewVersion] = useState<number | null>(null);
   const [contents, setContents] = useState<DocumentVersionContent[]>([]);
   const [mode, setMode] = useState<'list' | 'create' | 'compare'>('list');
-  const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -42,6 +49,9 @@ function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
   const [source, setSource] = useState(false);
   const drawing = fileName.toLowerCase().endsWith('.excalidraw');
   const title = fileName === 'progress.md' ? '进展' : fileName.replace(/\.(md|excalidraw)$/i, '');
+  // 版本号在文档内自动累加，不让用户手填。
+  const nextVersion = versions.reduce((max, version) => Math.max(max, version.version), 0) + 1;
+
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     let active = true;
@@ -50,19 +60,19 @@ function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
       if (!active) return;
       if (!result.ok) throw Error(result.message);
       setVersions(result.data);
-      setPreviewId(current => current || result.data[0]?.id || '');
+      setPreviewVersion(current => current ?? result.data[0]?.version ?? null);
     }).catch(cause => { if (active) setError(String(cause.message ?? cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [todoId, fileName, revision]);
-  const ids = mode === 'compare' ? selected.join(',') : previewId;
+  const ids = mode === 'compare' ? selected.join(',') : previewVersion == null ? '' : String(previewVersion);
   useEffect(() => {
     let active = true;
     setContents([]);
     setError('');
     if (!ids) return;
-    void Promise.all(ids.split(',').map(async id => {
-      const result = await window.todoList.document.versionRead({ todoId, fileName, id });
+    void Promise.all(ids.split(',').map(async raw => {
+      const result = await window.todoList.document.versionRead({ todoId, fileName, version: Number(raw) });
       if (!result.ok) throw Error(result.message);
       return result.data;
     })).then(value => { if (active) setContents(value); })
@@ -70,16 +80,15 @@ function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
     return () => { active = false; };
   }, [todoId, fileName, ids, revision]);
   const create = async () => {
-    if (busy || !name.trim()) return;
+    if (busy || !description.trim()) return;
     setBusy(true);
     setError('');
     try {
       const expectedContent = await beforeCreate();
-      const result = await window.todoList.document.versionCreate({ todoId, fileName, name, description, expectedContent });
+      const result = await window.todoList.document.versionCreate({ todoId, fileName, description, expectedContent });
       if (!result.ok) throw Error(result.message);
-      setPreviewId(result.data.id);
+      setPreviewVersion(result.data.version);
       setRevision(value => value + 1);
-      setName('');
       setDescription('');
       setMode('list');
     } catch (cause) {
@@ -100,44 +109,46 @@ function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
     </header>
     {error && <div role="alert" className="document-versions-error">{error}<button type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>重试读取</button></div>}
     {mode === 'create' ? <form onSubmit={event => { event.preventDefault(); void create(); }}>
-      <label>版本名称<input autoFocus required value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>
-      <label>版本说明<textarea rows={4} value={description} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>
+      <label>版本描述<textarea autoFocus required rows={4} value={description} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>
+      <p className="document-versions-hint">将记录为 v{nextVersion}，时间由系统写入。</p>
       <footer><button type="button" disabled={busy} onClick={() => setMode('list')}>取消</button>
-        <button type="submit" className="primary" disabled={busy || !name.trim()}>{busy ? '正在创建…' : '创建版本'}</button></footer>
+        <button type="submit" className="primary" disabled={busy || !description.trim()}>{busy ? '正在创建…' : '创建版本'}</button></footer>
     </form> : <div className={'document-versions-body' + (mode === 'compare' ? ' is-compare' : '')}>
       {mode === 'list' && <aside>
         <div className="document-versions-list">
           {loading && <p role="status">正在读取版本…</p>}
-          {!loading && !versions.length && <p>尚无版本。点击「创建版本」保存当前成果。</p>}
-          {versions.map(version => <div key={version.id} className={previewId === version.id ? 'is-selected' : ''}>
-            <input type="checkbox" aria-label={'选择版本 ' + version.name} checked={selected.includes(version.id)}
-              disabled={selected.length === 2 && !selected.includes(version.id)}
-              onChange={event => setSelected(current => event.target.checked ? [...current, version.id] : current.filter(id => id !== version.id))} />
-            <button type="button" onClick={() => setPreviewId(version.id)}>
-              <strong>{version.name}</strong><time>{new Date(version.createdAt).toLocaleString()}</time>
+          {!loading && !versions.length && <p>尚无版本。点击「创建版本」记录当前成果。</p>}
+          {versions.map(version => <div key={version.version} className={previewVersion === version.version ? 'is-selected' : ''}>
+            <input type="checkbox" aria-label={'选择版本 v' + version.version} checked={selected.includes(version.version)}
+              disabled={selected.length === 2 && !selected.includes(version.version)}
+              onChange={event => setSelected(current => event.target.checked ? [...current, version.version] : current.filter(value => value !== version.version))} />
+            <button type="button" onClick={() => setPreviewVersion(version.version)}>
+              <strong>v{version.version}</strong><time>{new Date(version.createdAt).toLocaleString()}</time>
+              {version.description && <span className="document-versions-note">{version.description}</span>}
             </button>
           </div>)}
         </div>
         <footer><button type="button" disabled={selected.length !== 2} onClick={() => {
-          setSelected(current => [...current].sort((a, b) => versions.find(v => v.id === a)!.createdAt - versions.find(v => v.id === b)!.createdAt));
+          setSelected(current => [...current].sort((a, b) => versions.find(v => v.version === a)!.createdAt - versions.find(v => v.version === b)!.createdAt));
           setViewport(null);
           setMode('compare');
         }}>对比所选版本</button></footer>
       </aside>}
       <section className="document-versions-content">
-        {mode === 'compare' && <div className="document-versions-selectors">{selected.map((id, index) =>
-          <select key={index} aria-label={index === 0 ? '左侧版本' : '右侧版本'} value={id} onChange={event => {
-            setSelected(current => current.map((value, position) => position === index ? event.target.value : value));
+        {mode === 'compare' && <div className="document-versions-selectors">{selected.map((value, index) =>
+          <select key={index} aria-label={index === 0 ? '左侧版本' : '右侧版本'} value={value} onChange={event => {
+            setSelected(current => current.map((entry, position) => position === index ? Number(event.target.value) : entry));
             setViewport(null);
-          }}>{versions.map(version => <option key={version.id} value={version.id} disabled={selected[1 - index] === version.id}>{version.name}</option>)}</select>
+          }}>{versions.map(version => <option key={version.version} value={version.version} disabled={selected[1 - index] === version.version}>v{version.version}</option>)}</select>
         )}</div>}
         {contents.length > 0 && (mode !== 'compare' || contents.length === 2) ? <>
-          {mode === 'list' && <div className="document-versions-description"><strong>{contents[0]!.name}</strong><span>只读</span>
+          {mode === 'list' && <div className="document-versions-description"><strong>v{contents[0]!.version}</strong><span>只读</span>
             <p>{contents[0]!.description}</p>
             {!drawing && <button type="button" onClick={() => setSource(value => !value)}>{source ? '查看内容' : '查看源码'}</button>}
           </div>}
+          {contents.some(item => !item.available) && <p className="document-versions-unavailable">部分版本的内容保存在 Git 历史里，当前取不到（git 不可用或没有对应提交）。</p>}
           {drawing ? <div className="document-versions-drawings">{contents.map((version, index) =>
-            <VersionDrawingPreview key={version.id} content={version.content} sourceId={String(index)}
+            <VersionDrawingPreview key={version.version} content={version.content} sourceId={String(index)}
               viewport={sync ? viewport : null} onViewport={sync ? setViewport : undefined} />
           )}</div> : mode === 'compare' ? <TextComparison left={contents[0]!.content} right={contents[1]!.content} sync={sync} />
             : <div className="document-versions-preview">{source ? <pre>{contents[0]!.content}</pre> : <MarkdownText text={contents[0]!.content} />}</div>}
