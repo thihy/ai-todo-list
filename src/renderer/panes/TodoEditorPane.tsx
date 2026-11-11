@@ -86,7 +86,7 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
       <ul className="links-view__list">
         {!links.length && <li className="links-view__empty">暂无链接</li>}
         {links.map((l) => (
-          l.appLink ? <AppInstanceRow key={l.id} link={l} onChanged={refresh} /> : <LinkRow key={l.id} link={l} onRemoved={refresh} />
+          l.appLink ? <AppInstanceRow key={l.id} link={l} onChanged={refresh} /> : <LinkRow key={l.id} link={l} onChanged={refresh} />
         ))}
       </ul>
       <button
@@ -103,10 +103,12 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
   );
 };
 
-const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({ link, onRemoved }) => {
+const LinkRow: React.FC<{ link: TodoLink; onChanged: () => Promise<void> }> = ({ link, onChanged }) => {
   const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
   const menuAnchor = useRef<HTMLDivElement>(null);
   const isLocal = /^file:/i.test(link.url);
+  const isWeb = /^https?:/i.test(link.url) && !link.directAppLink;
   const isApplication = !isLocal && !/^https?:/i.test(link.url);
   const run = async (action: () => Promise<unknown>) => {
     setMenu(false);
@@ -139,6 +141,10 @@ const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({
           <IconMore size={15} />
         </button>
         {menu && <LinkMenuPopup anchor={menuAnchor} onClose={() => setMenu(false)}>
+            {isWeb && <button type="button" role="menuitem" onClick={() => {
+              setMenu(false);
+              setEditing(true);
+            }}><IconPencil size={15} />编辑链接</button>}
             {isLocal && <button type="button" role="menuitem" onClick={() => void run(() => open('reveal'))}>
               <IconFolder size={15} />在文件夹中显示
             </button>}
@@ -149,12 +155,21 @@ const LinkRow: React.FC<{ link: TodoLink; onRemoved: () => Promise<void> }> = ({
               if (!window.confirm(`删除链接「${link.title ?? link.url}」？`)) return;
               const response = await window.todoList.link.remove(link.id);
               if (!response.ok) throw Error(response.message ?? '删除失败');
-              await onRemoved();
+              await onChanged();
             })}><IconTrash size={15} />删除链接</button>
         </LinkMenuPopup>}
       </div>
     </div>
-    {link.description && <p className="links-view__desc">{link.description}</p>}
+    {editing && <AddLinkDialog
+      initialWebLink={{ url: link.url, title: link.title ?? '', description: link.description ?? '' }}
+      onCancel={() => setEditing(false)}
+      onSave={async ({ url, title, description }) => {
+        const response = await window.todoList.link.update({ id: link.id, url, title, description });
+        if (!response.ok) throw Error(response.message ?? '保存失败');
+        await onChanged();
+        setEditing(false);
+      }}
+    />}
   </li>
   );
 };

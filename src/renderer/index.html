@@ -8,24 +8,15 @@
     <style>
       /* Non-React splash — paints BEFORE main.tsx downloads + executes.
          Inline CSS only so the first paint doesn't wait for stylesheets.
-         Respects prefers-color-scheme to avoid the white-flash / dark-flash
-         that a default-white browser background produces on dark Windows. */
+         The app is light-only, so the splash stays light too — a dark splash
+         would flash dark before the light UI mounts. */
       :root {
-        color-scheme: light dark;
+        color-scheme: light;
         --splash-bg: #F6F7F9;
         --splash-fg: #1F2329;
         --splash-fg-dim: #6B7280;
         --splash-accent: #2563EB;
         --splash-border: rgba(0,0,0,0.08);
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --splash-bg: #15171B;
-          --splash-fg: #E5E7EB;
-          --splash-fg-dim: #9CA3AF;
-          --splash-accent: #60A5FA;
-          --splash-border: rgba(255,255,255,0.10);
-        }
       }
       html, body {
         margin: 0;
@@ -89,9 +80,6 @@
         border-radius: 8px;
         background: rgba(0,0,0,0.04);
       }
-      @media (prefers-color-scheme: dark) {
-        .splash-error { background: rgba(255,255,255,0.05); }
-      }
       .splash-error.is-shown { display: block; }
       .splash-actions {
         display: none;
@@ -109,9 +97,6 @@
         cursor: pointer;
       }
       .splash-btn:hover { background: rgba(0,0,0,0.05); }
-      @media (prefers-color-scheme: dark) {
-        .splash-btn:hover { background: rgba(255,255,255,0.08); }
-      }
       .splash-btn--primary {
         background: var(--splash-accent);
         color: white;

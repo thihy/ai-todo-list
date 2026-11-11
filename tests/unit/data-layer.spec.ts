@@ -167,6 +167,61 @@ describe('TodoRepo + MarkdownStore', () => {
     expect(repo.list({ archivedOnly: true })).toHaveLength(0);
   });
 
+  it('archives cancelled tasks by cancellation time and keeps fresh and deleted tasks out of the sweep', () => {
+    const stale = repo.create({ title: '取消已超过一天' });
+    repo.update(stale.id, { status: 'cancelled' });
+    const cutoff = Date.now() - 86_400_000;
+    const backdate = handle.db.prepare('UPDATE todos SET cancelled_at = ? WHERE id = ?');
+    backdate.run(cutoff - 1, stale.id);
+    repo.update(stale.id, { title: '取消后改过标题', status: 'cancelled' });
+    const fresh = repo.create({ title: '刚取消', status: 'cancelled' });
+    const deleted = repo.create({ title: '回收站任务', status: 'cancelled' });
+    repo.delete(deleted.id);
+    backdate.run(cutoff - 1, deleted.id);
+
+    expect(repo.archiveStale(cutoff)).toBe(1);
+    expect(repo.list({ archivedOnly: true }).map(task => task.id)).toEqual([stale.id]);
+    expect(repo.get(stale.id)?.cancelledAt).toBe(cutoff - 1);
+    expect(repo.get(fresh.id)?.archivedAt).toBeNull();
+    expect(repo.get(deleted.id)?.archivedAt).toBeNull();
+    repo.update(stale.id, { archivedAt: null, status: 'next' });
+    repo.update(stale.id, { status: 'cancelled' });
+    expect(repo.archiveStale(cutoff)).toBe(0);
+  });
+
+  it('backfills missing terminal status timestamps from the last modification', () => {
+    const task = repo.create({ title: '旧版取消任务', status: 'cancelled' });
+    const done = repo.create({ title: '旧版完成任务', status: 'done' });
+    const cutoff = Date.now() - 86_400_000;
+    handle.db.prepare('UPDATE todos SET updated_at = ? WHERE id = ?').run(cutoff - 1, task.id);
+    handle.db.prepare('UPDATE todos SET done_at = NULL, updated_at = ? WHERE id = ?').run(cutoff - 1, done.id);
+    handle.db.exec('ALTER TABLE todos DROP COLUMN cancelled_at; DELETE FROM schema_meta WHERE version >= 30');
+    handle.close();
+    handle = openDb(join(dir, 'db.sqlite'));
+    repo = new TodoRepo(handle.db);
+
+    expect(repo.archiveStale(cutoff)).toBe(2);
+    expect(repo.get(task.id)?.archivedAt).not.toBeNull();
+    expect(repo.get(done.id)?.doneAt).toBe(cutoff - 1);
+  });
+
+  it('includes active tasks and only archives at or after the selected cutoff', () => {
+    const active = repo.create({ title: '未归档' });
+    const older = repo.create({ title: '早于范围', status: 'done' });
+    const recent = repo.create({ title: '范围边界', status: 'cancelled' });
+    const deleted = repo.create({ title: '已删除', status: 'cancelled' });
+    const cutoff = Date.now() - 7 * 86_400_000;
+    repo.update(older.id, { archivedAt: cutoff - 1 });
+    repo.update(recent.id, { archivedAt: cutoff });
+    repo.update(deleted.id, { archivedAt: cutoff });
+    repo.delete(deleted.id);
+
+    expect(new Set(repo.list({ includeArchived: true, archivedSince: cutoff }).map(task => task.id)))
+      .toEqual(new Set([active.id, recent.id]));
+    expect(new Set(repo.list({ includeArchived: true }).map(task => task.id)))
+      .toEqual(new Set([active.id, recent.id, older.id]));
+  });
+
   it('soft-deletes a task (and its subtree) and restores it', () => {
     // A parent with two subtasks; the second subtask has its own child to
     // verify the cascade goes >1 level deep.

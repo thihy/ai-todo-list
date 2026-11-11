@@ -175,7 +175,6 @@ export interface SettingsPatchArgs {
   model?: AIModel;
   streaming?: boolean;
   captureHotkey?: string;
-  theme?: 'system' | 'light' | 'dark';
   dataDir?: string;
   customProviders?: CustomProviderInput[];
   customProviderId?: string | null;
@@ -271,6 +270,9 @@ export interface TodoListApi {
     updateNote(entryId: string, note: string | null): Promise<IpcResponse<'progress.updateNote'>>;
   };
   document: {
+    versionList(req: IpcRequest<'document.versionList'>): Promise<IpcResponse<'document.versionList'>>;
+    versionRead(req: IpcRequest<'document.versionRead'>): Promise<IpcResponse<'document.versionRead'>>;
+    versionCreate(req: IpcRequest<'document.versionCreate'>): Promise<IpcResponse<'document.versionCreate'>>;
     import(todoId: string, paths?: string[]): Promise<IpcResponse<'document.import'>>;
     pathsForFiles(files: File[]): string[];
     /** A task's documents, derived from its directory on disk (progress /

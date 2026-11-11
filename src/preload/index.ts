@@ -138,6 +138,9 @@ const api: TodoListApi = {
     updateNote: (entryId, note) => invoke('progress.updateNote', { entryId, note }),
   },
   document: {
+    versionList: req => invoke('document.versionList', req),
+    versionRead: req => invoke('document.versionRead', req),
+    versionCreate: req => invoke('document.versionCreate', req),
     import: (todoId, paths) => invoke('document.import', { todoId, paths }),
     pathsForFiles: (files) => files.map((file) => webUtils.getPathForFile(file)),
     list: (todoId) => invoke('document.list', { todoId }),

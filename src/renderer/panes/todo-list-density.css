@@ -31,6 +31,66 @@
 .task-list__view-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 12px 10px; }
 .task-list__view-label { color: var(--fg-primary); font-weight: 600; }
 .task-list__view-count { color: var(--fg-secondary); font-size: 12px; }
+.task-list__history {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-inline-start: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+.task-list__history:hover { background: var(--bg-hover); }
+.task-list__history.is-active { background: var(--bg-active); color: var(--accent-primary); }
+.task-list__history-popup {
+  position: fixed;
+  z-index: var(--z-popover);
+  min-width: 162px;
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  padding: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+.task-list__history-label {
+  padding: 6px 8px;
+  color: var(--fg-secondary);
+  font-size: var(--font-sm);
+}
+.task-list__history-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: var(--font-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.task-list__history-popup button:hover { background: var(--bg-hover); }
+.task-list__history-popup button[aria-pressed="true"] { background: var(--bg-active); color: var(--accent-primary); }
+.task-row__status-time {
+  flex: 0 1 auto;
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--fg-secondary);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .task-list__view-toolbar .task-list__density { margin-left: auto; padding: 2px; border: 1px solid var(--border-default); border-radius: 5px; }
 .task-list--compact .task-row__icon { display: none; }
 .task-list--compact .task-row__title-line > .status-select { order: -1; margin-left: 0; flex-shrink: 0; }

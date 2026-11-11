@@ -9,6 +9,7 @@ import type { TaskFileIndex } from './task-files';
 import { assertDrawingScene } from '../../shared/drawing-scene';
 import { assertDocumentName } from './documents';
 import { drawingFileId } from '../../shared/drawing-file-ref';
+import { renameVersionHistory } from './document-versions';
 export { drawingFileId } from '../../shared/drawing-file-ref';
 
 function decodeId(id: string): { todoId: string; fileName: string } {
@@ -93,6 +94,11 @@ export class DrawingStore {
     if (target !== fileName) {
       try { renameSync(join(dir, fileName), join(dir, target)); }
       catch { return this.meta(todoId, fileName); }
+      try { renameVersionHistory(dir, fileName, target); }
+      catch (error) {
+        renameSync(join(dir, target), join(dir, fileName));
+        throw error;
+      }
       const newId = drawingFileId(todoId, target);
       for (const suffix of ['.thumb.png', '.render.png']) {
         const old = join(dir, 'thumbs', this.thumbName(id) + suffix);

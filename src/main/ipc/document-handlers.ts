@@ -19,6 +19,7 @@ import { logger } from '../logger';
 import { LinkAppRepo } from '../db/link-app-repo';
 import { directAppLinkSchema, directAppLinkScheme, recognizeAppLink, renderAppLink } from '../../shared/app-links';
 import { dialog, BrowserWindow, shell } from 'electron';
+import { DocumentVersionStore } from '../files/document-versions';
 
 /** Resolver injected from src/main/index.ts so handlers don't reach back into
  *  the wiring layer. Mirrors the same closure given to MarkdownStore. */
@@ -31,6 +32,14 @@ export function registerDocumentHandlers(
   todosDir: string,
   appLinks?: LinkAppRepo,
 ): void {
+  const versions = new DocumentVersionStore(resolveTaskDir);
+  register('document.versionList', (_event, req) => okResult(versions.list(req.todoId, req.fileName)));
+  register('document.versionRead', (_event, req) => okResult(versions.read(req.todoId, req.fileName, req.id)));
+  register('document.versionCreate', (_event, req) => {
+    const version = versions.create(req.todoId, req.fileName, req.name, req.description, req.expectedContent);
+    broadcastDataChanged('content');
+    return okResult(version);
+  });
   // Best-effort: ensure the todos/ folder is a git repo with a local identity.
   // Failure is non-fatal — the renderer will see `available: false` and hide
   // the History button. Fire-and-forget: don't block the IPC router boot.

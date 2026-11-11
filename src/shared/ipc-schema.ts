@@ -406,7 +406,6 @@ export interface SettingsSetReq {
   model?: AIModel;
   streaming?: boolean;
   captureHotkey?: string;
-  theme?: 'system' | 'light' | 'dark';
   apiKey?: string; // write-only; reading returns redacted form
   dataDir?: string; // absolute path to data directory; relocates on next launch
   // Replace the whole custom-providers list (apiKey-preserved merge server-side).
@@ -450,7 +449,6 @@ export interface SettingsGetRes extends AISettings {
   skillDirs: string[];
   standardSkillDir: string;
   captureHotkey: string;
-  theme: 'system' | 'light' | 'dark';
   dataDir: string;
   archiveAfterDays: number;
   // Tag registry — DEPRECATED. The v17 migration hoisted the
@@ -603,9 +601,14 @@ export interface IpcRegistry {
   'document.import': IpcChannel<DocumentImportReq, IpcResult<DocumentListRes>>;
   'document.gitHistory': IpcChannel<DocumentGitHistoryReq, IpcResult<DocumentGitHistoryRes>>;
   'document.gitRestore': IpcChannel<DocumentGitRestoreReq, IpcResult<void>>;
+  'document.versionList': IpcChannel<import('./document-versions').DocumentVersionTarget, IpcResult<import('./document-versions').DocumentVersion[]>>;
+  'document.versionRead': IpcChannel<import('./document-versions').DocumentVersionTarget & { id: string }, IpcResult<import('./document-versions').DocumentVersionContent>>;
+  'document.versionCreate': IpcChannel<import('./document-versions').DocumentVersionTarget & { name: string; description: string; expectedContent?: string }, IpcResult<import('./document-versions').DocumentVersion>>;
 
   'link.list': IpcChannel<LinkListReq, IpcResult<TodoLink[]>>;
-  'link.update': IpcChannel<{ id: string; title: string; description: string; parameters: Record<string, string>; appLink?: AppLinkInput }, IpcResult<TodoLink>>;
+  'link.update': IpcChannel<{ id: string; title: string; description: string } & (
+    { url: string } | { parameters: Record<string, string>; appLink?: AppLinkInput }
+  ), IpcResult<TodoLink>>;
   'link.openApp': IpcChannel<{ id: string }, IpcResult<void>>;
   'appLink.list': IpcChannel<void, IpcResult<LinkAppEntry[]>>;
   'appLink.save': IpcChannel<LinkApplication, IpcResult<LinkAppEntry>>;

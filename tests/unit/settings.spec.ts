@@ -33,6 +33,15 @@ describe('SettingsStore', () => {
     const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
     expect(saved.aiWorkspaceDir).toBe(workspace); expect(saved).not.toHaveProperty('dshWorkspaceDir');
   });
+  it('drops the retired theme setting instead of keeping the legacy key', () => {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ theme: 'dark' }));
+    const migrated = new SettingsStore(dir);
+    expect(migrated.get()).not.toHaveProperty('theme');
+    expect(migrated.publicView()).not.toHaveProperty('theme');
+    migrated.patch({ streaming: false });
+    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    expect(saved).not.toHaveProperty('theme');
+  });
   it('keeps existing workspace files in place while new installations use the application directory', () => {
     const dataDir = join(dir, 'data');
     store.patch({ dataDir });

@@ -33,6 +33,7 @@ import {
 } from './icons';
 import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './ai-ui';
 import { HistoryPopover } from './HistoryPopover';
+import { DocumentVersions } from './DocumentVersions';
 import { blobToDataUrl } from '../utils/blob-to-data-url';
 
 /** A textarea + value transform, returning the new value and selection. */
@@ -220,7 +221,8 @@ export const MarkdownEditor: React.FC<{
     }
   }, []);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
-  const dirty = md !== value && md !== '';
+  const dirty = md !== value;
+  const previousValue = useRef(value);
   // Wrap onSave so we can stamp lastSavedAt when the round-trip resolves —
   // the status bar reads it to show "已保存 HH:MM:SS" after a save.
   const onSaveWrapped = useCallback(
@@ -260,17 +262,16 @@ export const MarkdownEditor: React.FC<{
 
   // Re-sync from the backend when not dirty.
   useEffect(() => {
-    if (dirty) return;
-    if (md === value) return;
-    setMd(value);
-  }, [value, version, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (mdRef.current === previousValue.current) setMd(value);
+    previousValue.current = value;
+  }, [value, version]);
 
   // Cmd/Ctrl-S saves immediately.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (dirty) void onSaveWrapped(md);
+        if (dirty) void onSaveWrapped(md).catch(() => undefined);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -532,7 +533,7 @@ export const MarkdownEditor: React.FC<{
         <button
           type="button"
           className={`md-editor__save md-editor__save--icon${dirty ? ' is-dirty' : ''}${saving ? ' is-saving' : ''}`}
-          onClick={() => void onSaveWrapped(md)}
+          onClick={() => void onSaveWrapped(md).catch(() => undefined)}
           disabled={!dirty || saving}
           title={dirty ? '保存 (Ctrl/Cmd+S)' : '已保存'}
           aria-label={dirty ? '保存' : '已保存'}
@@ -540,6 +541,11 @@ export const MarkdownEditor: React.FC<{
           <IconSave size={14} />
         </button>
         <HistoryPopover todoId={todoId} fileName={docId} onRestored={() => undefined} />
+        {todoId && <DocumentVersions todoId={todoId} fileName={docId} beforeCreate={async () => {
+          const content = mdRef.current;
+          await onSaveWrapped(content);
+          return content;
+        }} />}
         {view !== 'preview' && (
           <div className="md-editor__toolbar" role="toolbar" aria-label="格式">
               <ToolbarBtn label="H1" title="一级标题 (Ctrl+Alt+1)" onClick={() => doLine('# ')}>

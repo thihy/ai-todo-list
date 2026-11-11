@@ -7,13 +7,13 @@ import type { AppLinkInput, DirectAppLinkInput } from '../../shared/app-links';
 
 export type LinkDraft = { url: string; title: string; description: string; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput };
 export const AddLinkDialog: React.FC<{
-  onCancel: () => void; onSave: (draft: LinkDraft) => Promise<void>;
-}> = ({ onCancel, onSave }) => {
+  onCancel: () => void; onSave: (draft: LinkDraft) => Promise<void>; initialWebLink?: LinkDraft;
+}> = ({ onCancel, onSave, initialWebLink }) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<'web' | 'local' | 'app'>('web');
   const [appStep, setAppStep] = useState<'apps' | 'templates' | 'parameters'>('apps');
   const [showManualResult, setShowManualResult] = useState(false);
-  const [drafts, setDrafts] = useState({ web: { url: '', title: '', description: '' }, local: { url: '', title: '', description: '' } });
+  const [drafts, setDrafts] = useState({ web: initialWebLink ?? { url: '', title: '', description: '' }, local: { url: '', title: '', description: '' } });
   const [busy, setBusy] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export const AddLinkDialog: React.FC<{
   useEffect(() => { dialog.current?.showModal(); }, []);
   const fetchMeta = async (): Promise<void> => {
     const url = draft.url.trim();
-    if (kind !== 'web' || !/^https?:\/\//i.test(url)) return;
+    if (initialWebLink || kind !== 'web' || !/^https?:\/\//i.test(url)) return;
     setFetching(true);
     try {
       const result = await window.todoList.link.fetchMeta(url);
@@ -55,18 +55,18 @@ export const AddLinkDialog: React.FC<{
   const valid = kind === 'local' ? draft.url.startsWith('file:') : /^https?:\/\/[^\s/]+/i.test(draft.url.trim());
   return <dialog ref={dialog} className={`file-dialog link-choice-dialog${kind === 'app' ? ' link-choice-dialog--app' : ''}${kind === 'app' && appStep === 'parameters' ? ' link-choice-dialog--parameters' : ''}`} aria-labelledby="add-link-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}>
-    <header className="file-dialog__header"><div><h2 id="add-link-title">添加链接</h2><p>保留资料入口，随时回到原处</p></div>
+    <header className="file-dialog__header"><div><h2 id="add-link-title">{initialWebLink ? '编辑网页链接' : '添加链接'}</h2>{!initialWebLink && <p>保留资料入口，随时回到原处</p>}</div>
       <button type="button" className="file-dialog__close" aria-label="关闭" disabled={busy} onClick={onCancel}><IconClose size={17} /></button>
     </header>
-    {(kind !== 'app' || appStep === 'apps') && <div className="link-choice-dialog__tabs" role="tablist" aria-label="链接类型">
+    {!initialWebLink && (kind !== 'app' || appStep === 'apps') && <div className="link-choice-dialog__tabs" role="tablist" aria-label="链接类型">
       <button type="button" role="tab" aria-selected={kind === 'web'} disabled={busy} onClick={() => { setKind('web'); setError(null); }}><IconLink size={15} />网页链接</button>
       <button type="button" role="tab" aria-selected={kind === 'local'} disabled={busy} onClick={() => { setKind('local'); setError(null); }}><IconDoc size={15} />本地文件</button>
       <button type="button" role="tab" aria-selected={kind === 'app'} disabled={busy} onClick={() => { setKind('app'); setError(null); }}><IconLink size={15} />应用链接</button>
     </div>}
-    <div hidden={kind !== 'app' || appStep !== 'apps'} className="link-choice-dialog__app-actions">
+    {!initialWebLink && <><div hidden={kind !== 'app' || appStep !== 'apps'} className="link-choice-dialog__app-actions">
       <DirectAppLinkForm onSave={onSave} busy={busy} setBusy={setBusy} setError={setError} showingResult={showManualResult} setShowingResult={setShowManualResult} />
     </div>
-    <div hidden={kind !== 'app' || showManualResult} className="app-connection-host"><AppConnectionForm onSave={onSave} busy={busy} setBusy={setBusy} setError={setError} onStepChange={setAppStep} onCancel={onCancel} /></div>
+    <div hidden={kind !== 'app' || showManualResult} className="app-connection-host"><AppConnectionForm onSave={onSave} busy={busy} setBusy={setBusy} setError={setError} onStepChange={setAppStep} onCancel={onCancel} /></div></>}
     {kind !== 'app' && <>{kind === 'web' ? <label className="link-choice-dialog__field">网页地址
       <input autoFocus type="url" placeholder="https://example.com" value={draft.url} onChange={(event) => update({ url: event.target.value })} onBlur={() => void fetchMeta()} />
     </label> : <section className="link-choice-dialog__local">

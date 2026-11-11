@@ -1,6 +1,6 @@
 {
   "name": "todo-list",
-  "version": "1.0.0-rc34",
+  "version": "1.0.0-rc35",
   "private": true,
   "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
   "appId": "com.todolist.app",
@@ -48,6 +48,7 @@
     "better-sqlite3": "^13.0.3",
     "clsx": "2.1.1",
     "cron-parser": "5.4.0",
+    "diff": "8.0.4",
     "dompurify": "^3.4.15",
     "elkjs": "^0.12.1",
     "gray-matter": "^4.0.3",

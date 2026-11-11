@@ -4958,17 +4958,6 @@ a:hover {
   text-decoration: none;
 }
 .links-view__app-action { text-align: left; cursor: pointer; }
-.links-view__desc {
-  margin: 0;
-  padding-left: 20px; /* align under the title, past the icon */
-  color: var(--fg-muted);
-  font-size: var(--font-sm);
-  line-height: 1.4;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
 .links-view__remove {
   flex: 0 0 auto;
   border: 0;
@@ -7545,7 +7534,6 @@ a:hover {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.editor-pane__section--resources .links-view__desc { display: block; overflow: visible; overflow-wrap: anywhere; }
 .editor-pane__section--resources .links-view__main { min-width: 0; }
 .editor-pane__section--resources .links-view__url { flex: 0 1 auto; min-width: 0; padding-inline: 0; }
 .editor-pane__section--resources .links-view__main > :is(svg, .links-view__local-action) { flex-shrink: 0; }

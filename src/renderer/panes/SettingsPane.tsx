@@ -1,8 +1,8 @@
-// Settings — API key, model, streaming, hotkey, theme, data directory.
+// Settings — API key, model, streaming, hotkey, data directory.
 //
 // Save-failure contract:
 //   - Per-keystroke writes (model select, streaming toggle, hotkey input,
-//     theme select, archiveAfterDays) use `patchWithToast`. They don't need
+//     archiveAfterDays) use `patchWithToast`. They don't need
 //     to branch on success/failure — a failed write just stays at the
 //     previous persisted value (because the hook didn't update `data`) and
 //     the toast tells the user it didn't stick.
@@ -148,21 +148,10 @@ export const SettingsPane: React.FC = () => {
         </div>
       </Field>
 
-      <Field label="主题">
-        <select
-          className="input"
-          value={data.theme}
-          onChange={(e) => { void patchWithToast({ theme: e.target.value as 'system' | 'light' | 'dark' }); }}
-        >
-          <option value="system">跟随系统</option>
-          <option value="dark">深色</option>
-          <option value="light">浅色</option>
-        </select>
-      </Field>
 
       <Field
         label="自动归档"
-        hint="已完成的任务超过此处设定的天数后，自动进入「归档」以保持列表清爽。设为 0 则关闭自动归档。归档任务可在 过滤→归档 中查看与恢复。"
+        hint="任务在完成或取消后超过设定天数，将自动移入「归档」。设为 0 可关闭自动归档。可在「过滤 → 归档」中查看与恢复。"
       >
         <div className="row">
           <input

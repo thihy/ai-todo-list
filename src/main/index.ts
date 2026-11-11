@@ -644,7 +644,7 @@ function bootstrap(): void {
 
     // Auto-update
 
-    // Auto-archive: sweep done tasks older than the configured threshold
+    // Auto-archive: sweep completed and cancelled tasks older than the configured threshold
     // (archiveAfterDays) into the archived bin so the active list stays
     // decluttered. Runs once at boot and every hour; reads the threshold
     // fresh each run so a settings change takes effect without a restart.
@@ -655,7 +655,10 @@ function bootstrap(): void {
       if (!days || days <= 0) return;
       const cutoff = Date.now() - days * 86_400_000;
       const n = repo.archiveStale(cutoff);
-      if (n > 0) logger.info(`startup[maintenance]: auto-archived ${n} done task(s) older than ${days} day(s)`);
+      if (n > 0) {
+        logger.info(`startup[maintenance]: auto-archived ${n} completed or cancelled task(s) older than ${days} day(s)`);
+        broadcastDataChanged('todos');
+      }
     };
     runArchiveSweep();
     const archiveTimer = setInterval(runArchiveSweep, 3_600_000);
@@ -729,10 +732,10 @@ function createMainWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     // Initial window background. Must match the renderer's bg-canvas
-    // (#0F172A) so the first paint doesn't flash white before the React
-    // tree mounts. Previously #FFFFFF — fine for light-mode topbars but
-    // clashes with the project's dark theme.
-    backgroundColor: '#0F172A',
+    // (#FFFFFF) so the first paint doesn't flash a dark navy before the React
+    // tree mounts. The app is light-only — the old #0F172A was a leftover
+    // from the dropped dark theme and showed up as a dark flash.
+    backgroundColor: '#FFFFFF',
     title: 'AI待办',
     // Frameless with themed native caption buttons (Window Controls Overlay):
     // removes the Windows title bar so the top bar blends with the app chrome.
@@ -867,9 +870,8 @@ function registerInboxHandlers(
   logger.info('inbox.* handlers registered');
 }
 
-/** Broadcast a content-scope data-changed so attachment list/views refetch
- *  after a remove (mirrors the document/progress broadcast pattern). */
-function broadcastDataChanged(scope: 'content'): void {
+/** Refresh subscribed views after a main-process data change. */
+function broadcastDataChanged(scope: 'content' | 'todos'): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send('app:data-changed', { scope });
   }
@@ -971,8 +973,7 @@ function registerSettingsHandlers(
         ...(req.modelLimits !== undefined ? { modelLimits: req.modelLimits } : {}),
         ...(req.streaming != null ? { streaming: req.streaming } : {}),
         ...(req.captureHotkey ? { captureHotkey: req.captureHotkey } : {}),
-        ...(req.theme ? { theme: req.theme } : {}),
-        ...(typeof req.apiKey === 'string' ? { apiKey: req.apiKey } : {}),
+          ...(typeof req.apiKey === 'string' ? { apiKey: req.apiKey } : {}),
         ...(typeof req.dataDir === 'string' ? { dataDir: req.dataDir } : {}),
         ...(req.customProviderId !== undefined ? { customProviderId: req.customProviderId } : {}),
         ...(typeof req.userAgent === 'string' ? { userAgent: req.userAgent } : {}),

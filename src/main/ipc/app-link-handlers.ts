@@ -102,6 +102,15 @@ export function registerAppLinkHandlers(repo: LinkAppRepo, links: LinkStore): vo
   });
   register('link.update', (_event, req) => {
     const link = links.get(req.id);
+    if ('url' in req) {
+      if (!link || link.appLink || link.directAppLink || !/^https?:/i.test(link.url)) throw Error('网页链接不存在');
+      const url = req.url.trim();
+      const parsed = URL.parse(url);
+      if (!/^https?:\/\//i.test(url) || !parsed?.hostname) throw Error('请输入有效的网页地址');
+      const result = links.update(req.id, req.title.trim() || parsed.hostname, req.description.trim(), url);
+      broadcastDataChanged('content');
+      return okResult(result);
+    }
     if (!link?.appLink) throw Error('应用链接不存在');
     if (
       !req.parameters ||

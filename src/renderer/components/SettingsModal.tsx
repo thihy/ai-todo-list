@@ -292,17 +292,6 @@ const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => (
         <option value="steer">Enter 引导 · Ctrl+Enter 排队</option>
       </select>
     </Field>
-    <Field label="主题" hint="当前应用使用浅色主题。">
-      <select
-        className="input"
-        value={data.theme}
-        onChange={(e) => void patch({ theme: e.target.value as 'system' | 'light' | 'dark' })}
-      >
-        <option value="system">跟随系统</option>
-        <option value="light">浅色</option>
-        <option value="dark">深色</option>
-      </select>
-    </Field>
     {/* 日志级别：默认 info。需要抓 stop-stuck / LLM 交互现场时切到 debug，
         所有 [LLM ...] chunk / TTFB / abort 都会立刻写入 todo-list.log。
         切换后立即生效，无需重启。 */}

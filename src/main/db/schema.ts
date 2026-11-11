@@ -922,6 +922,22 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
     const columns = db.prepare('PRAGMA table_info(todo_links)').all() as Array<{ name: string }>;
     if (!columns.some(column => column.name === 'app_link_json')) db.exec('ALTER TABLE todo_links ADD COLUMN app_link_json TEXT');
   } },
+  // v30 must stay replayable: the repair path rewinds schema_meta to an
+  // older version while keeping the physical tables, so the column may
+  // already exist. An unconditional ALTER aborts the whole migration chain
+  // with "duplicate column name" — same guard as v26/v27.
+  { version: 30, sql: '', run: db => {
+    const columns = db.prepare('PRAGMA table_info(todos)').all() as Array<{ name: string }>;
+    if (!columns.some(column => column.name === 'cancelled_at')) {
+      db.exec('ALTER TABLE todos ADD COLUMN cancelled_at INTEGER');
+    }
+    db.exec(`UPDATE todos SET cancelled_at = updated_at
+      WHERE kind = 'task' AND status = 'cancelled' AND cancelled_at IS NULL`);
+  } },
+  { version: 31, sql: `
+    UPDATE todos SET done_at = updated_at
+    WHERE kind = 'task' AND status = 'done' AND done_at IS NULL;
+  ` },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20
@@ -961,15 +977,23 @@ export function openDb(filePath: string): DbHandle {
     currentVersion = 0;
   }
 
-  for (const m of MIGRATIONS) {
-    if (m.version > currentVersion) {
-      const tx = db.transaction(() => {
-        db.exec(m.sql);
-        m.run?.(db);
-        db.prepare('INSERT OR REPLACE INTO schema_meta(version) VALUES (?)').run(m.version);
-      });
-      tx();
+  try {
+    for (const m of MIGRATIONS) {
+      if (m.version > currentVersion) {
+        const tx = db.transaction(() => {
+          db.exec(m.sql);
+          m.run?.(db);
+          db.prepare('INSERT OR REPLACE INTO schema_meta(version) VALUES (?)').run(m.version);
+        });
+        tx();
+      }
     }
+  } catch (error) {
+    // A failed migration leaves the connection open, and the caller cannot
+    // close a handle it never received. Close here so the original error
+    // surfaces instead of a later "resource busy" while deleting the file.
+    db.close();
+    throw error;
   }
   // Re-enable FK enforcement for normal runtime now that migrations are done.
   db.pragma('foreign_keys = ON');

@@ -100,7 +100,6 @@ export function AppInstanceRow({
           )}
         </div>
       </div>
-      {link.description && <p className="links-view__desc">{link.description}</p>}
       {error && (
         <span className="al-error" role="alert">
           {error}

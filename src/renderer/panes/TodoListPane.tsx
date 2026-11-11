@@ -30,6 +30,7 @@ import { StatusSelect } from '../components/StatusSelect';
 import { IconCalendar, IconCheck, IconCollapseBar, IconDrawing, IconFolder, IconInboxEmpty, IconTrash } from '../components/icons';
 import { todayDateKey } from '../components/PlanGuideModal';
 import TodayGlyph from '../components/TodayGlyph';
+import { ArchiveVisibility, archiveCutoff, TaskStatusTime, type ArchiveRange } from './ArchiveVisibility';
 import './todo-list-density.css';
 
 export const TodoListPane: React.FC<{
@@ -47,7 +48,11 @@ export const TodoListPane: React.FC<{
   onCollapse?: () => void;
   toastBus: ToastBus;
 }> = ({ filter, sort, selectedId, onSelect, onSubtaskCreated, onAiCreated, onCompose, onArrangeToday, onCollapse, toastBus }) => {
-  const repoFilter = filterToRepoFilter(filter);
+  const [archiveRange, setArchiveRange] = useState<ArchiveRange>('hidden');
+  const archivedSince = useMemo(() => archiveCutoff(archiveRange), [archiveRange]);
+  const repoFilter = filter.kind === 'all' && archiveRange !== 'hidden'
+    ? { includeArchived: true, archivedSince }
+    : filterToRepoFilter(filter);
   const { data, loading, error, refresh } = useTodos(repoFilter);
   const [density, setDensity] = useState<'card' | 'compact'>(() => {
     try { return localStorage.getItem('todo-list-density') === 'compact' ? 'compact' : 'card'; }
@@ -363,6 +368,7 @@ export const TodoListPane: React.FC<{
         <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : filter.kind === 'all' ? '全部待办' : '当前筛选'}</span>
         <span className="task-list__view-count">{data.filter(t => t.kind !== 'group' &&
           (!todayView || plannedSet.has(t.id)) && (!nonTodayView || !plannedSet.has(t.id))).length}</span>
+        {allView && <ArchiveVisibility value={archiveRange} onChange={setArchiveRange} />}
       <div className="task-list__density" role="group" aria-label="任务列表显示方式">
         <button type="button" aria-pressed={density === 'card'} onClick={() => changeDensity('card')}>卡片</button>
         <button type="button" aria-pressed={density === 'compact'} onClick={() => changeDensity('compact')}>紧凑</button>
@@ -1004,6 +1010,10 @@ const TaskRow: React.FC<{
   const statusCls = st === 'done' ? ' is-done' : st === 'cancelled' ? ' is-cancelled' : st === 'blocked' ? ' is-blocked' : '';
   const creatingCls = creating ? ' is-creating-subtask' : '';
   const isSelfPlanned = todo.plannedFor === todayKey;
+  const statusTime = isGroup ? null
+    : todo.status === 'done' ? todo.doneAt ?? todo.updatedAt
+    : todo.status === 'cancelled' ? todo.cancelledAt ?? todo.updatedAt
+    : null;
   // is-planned class is kept off the row (no longer drives a row tint,
   // see CSS — visual grouping is done by the planned-section / other-
   // section headings). The class still lives here in case future styling
@@ -1071,6 +1081,7 @@ const TaskRow: React.FC<{
           {(!hasSubtasks || hideExpandToggle) && <span className="task-row__toggle-spacer" aria-hidden="true" />}
           {/* 状态选择器推到行尾，margin-left:auto 让标题左侧不被挤。 */}
           {!isGroup && <StatusSelect status={todo.status} onChange={onCycle} variant="icon" />}
+          {statusTime !== null && <TaskStatusTime timestamp={statusTime} />}
         </div>
         {/* 第二行：合并旧的 subtitle（优先级/进度/截止/绘图/子任务）+ 行尾
             动作按钮。同一行 flex 布局，左侧元信息（pill 区）、右侧操作。
@@ -1081,7 +1092,7 @@ const TaskRow: React.FC<{
           <div className="task-row__meta-pills">
             <Subtitle todo={todo} subtaskCount={subtaskCount} subtaskDoneCount={subtaskDoneCount} />
           </div>
-          <div className="task-row__actions">
+          {(!recede || archivedView) && <div className="task-row__actions">
             {/* 今日 toggle 按钮 —— 上下半区都显示（onTogglePlan 存在时）。
                 实心 = 当前已加入今日；空心 = 未加入。
                 点击根据当前状态切换：
@@ -1102,7 +1113,7 @@ const TaskRow: React.FC<{
                 <TodayGlyph planned={isSelfPlanned} />
               </button>
             )}
-            {onAddSubtask && (
+            {!recede && onAddSubtask && (
               <button
                 type="button"
                 className={`task-row__action task-row__add-subtask${creating === 'task' ? ' is-current' : ''}`}
@@ -1158,7 +1169,7 @@ const TaskRow: React.FC<{
                 <TrashGlyph />
               </button>
             )}
-          </div>
+          </div>}
         </div>
       </div>
     </li>

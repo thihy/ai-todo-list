@@ -44,6 +44,7 @@ interface TodoRow {
   created_at: number;
   updated_at: number;
   done_at: number | null;
+  cancelled_at: number | null;
   parent_id: string | null;
   archived_at: number | null;
   deleted_at: number | null;
@@ -65,6 +66,7 @@ function rowToTodo(row: TodoRow, tags: string[], drawingIds: string[], attachmen
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     doneAt: row.done_at,
+    cancelledAt: row.cancelled_at,
     tags,
     attachmentIds,
     drawingIds,
@@ -142,6 +144,9 @@ export class TodoRepo {
       where.push('archived_at IS NOT NULL');
     } else if (!filter.includeArchived) {
       where.push('archived_at IS NULL');
+    } else if (filter.archivedSince !== undefined) {
+      where.push('(archived_at IS NULL OR archived_at >= ?)');
+      params.push(filter.archivedSince);
     }
 
     // Delete scoping. deletedOnly surfaces the 已删除 recovery bin;
@@ -199,10 +204,11 @@ export class TodoRepo {
       }
       this.db
         .prepare(
-          `INSERT INTO todos (id, title, status, priority, due_at, body_path, created_at, updated_at, parent_id, planned_for, metadata_json, kind)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO todos (id, title, status, priority, due_at, body_path, created_at, updated_at, parent_id, planned_for, metadata_json, kind, done_at, cancelled_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, input.title, status, priority, dueAt, bodyPath, now, now, parentId, plannedFor, JSON.stringify(metadata), kind);
+        .run(id, input.title, status, priority, dueAt, bodyPath, now, now, parentId, plannedFor, JSON.stringify(metadata), kind,
+          status === 'done' ? now : null, status === 'cancelled' ? now : null);
       if (input.tags?.length) {
         const stmt = this.db.prepare('INSERT OR IGNORE INTO tags(todo_id, tag) VALUES (?, ?)');
         for (const t of input.tags) stmt.run(id, t);
@@ -255,8 +261,21 @@ export class TodoRepo {
     // self-UPDATE trigger was removed in the v8 migration (it corrupts the
     // FTS5 shadow tables after a content-table rebuild), so the repo owns
     // the timestamp now.
+    const now = Date.now();
     fields.push('updated_at = ?');
-    params.push(Date.now());
+    params.push(now);
+    if (patch.status === 'cancelled') {
+      fields.push('cancelled_at = COALESCE(cancelled_at, ?)');
+      params.push(now);
+    } else if (patch.status !== undefined) {
+      fields.push('cancelled_at = NULL');
+    }
+    if (patch.status === 'done') {
+      fields.push('done_at = COALESCE(done_at, ?)');
+      params.push(now);
+    } else if (patch.status !== undefined) {
+      fields.push('done_at = NULL');
+    }
 
     // Cycle prevention: when re-parenting, refuse to set parent_id to a
     // descendant of the current todo (would create a cycle). Walking
@@ -294,14 +313,6 @@ export class TodoRepo {
         this.db.prepare('DELETE FROM tags WHERE todo_id = ?').run(id);
         const stmt = this.db.prepare('INSERT OR IGNORE INTO tags(todo_id, tag) VALUES (?, ?)');
         for (const t of patch.tags) stmt.run(id, t);
-      }
-      if (patch.status === 'done') {
-        this.db
-          .prepare('UPDATE todos SET done_at = ? WHERE id = ?')
-          .run(Date.now(), id);
-      } else if (patch.status !== undefined) {
-        // Anything other than 'done' clears done_at.
-        this.db.prepare('UPDATE todos SET done_at = NULL WHERE id = ?').run(id);
       }
       if (
         patch.progress !== undefined &&
@@ -534,23 +545,18 @@ export class TodoRepo {
       .run(id, now);
   }
 
-  /** Auto-archive sweep: mark every `done` task whose done_at is older than
-   *  `thresholdMs` (and not already archived) as archived. Returns the count
-   *  of newly archived tasks. Called at boot (and periodically) from
-   *  src/main/index.ts using the configured archiveAfterDays setting.
-   *  Idempotent — re-running only touches newly-eligible tasks. */
+  /** Archive completed or cancelled tasks whose terminal status predates the cutoff. */
   archiveStale(thresholdMs: number): number {
     const now = Date.now();
     const res = this.db
       .prepare(
         `UPDATE todos
          SET archived_at = ?
-         WHERE kind = 'task' AND status = 'done'
-           AND done_at IS NOT NULL
-           AND done_at < ?
-           AND archived_at IS NULL`,
+         WHERE kind = 'task' AND archived_at IS NULL AND deleted_at IS NULL
+           AND ((status = 'done' AND done_at < ?)
+             OR (status = 'cancelled' AND cancelled_at < ?))`,
       )
-      .run(now, thresholdMs);
+      .run(now, thresholdMs, thresholdMs);
     return res.changes;
   }
 

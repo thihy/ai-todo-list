@@ -29,7 +29,6 @@ export interface PersistedSettings {
   modelLimits: Record<string, ModelTokenLimits>;
   streaming: boolean;
   captureHotkey: string;
-  theme: 'system' | 'light' | 'dark';
   lastHeartbeatAt: number | null;
   monthlyCostUsd: number;
   /** Absolute path to the data directory, or null for the default location. */
@@ -40,7 +39,7 @@ export interface PersistedSettings {
   customProviderId: string | null;
 
   userAgent: string;
-  /** Auto-archive: a `done` task is archived once its done_at is older than
+  /** Auto-archive: a completed or cancelled task is archived once its status is older than
    *  this many days. 0 = never auto-archive (manual archive only). The boot
    *  sweep + hourly interval in index.ts read this. */
   archiveAfterDays: number;
@@ -115,7 +114,6 @@ const DEFAULTS: PersistedSettings = {
   modelLimits: {},
   streaming: true,
   captureHotkey: DEFAULT_CAPTURE_HOTKEY,
-  theme: 'system',
   lastHeartbeatAt: null,
   monthlyCostUsd: 0,
   dataDir: null,
@@ -205,6 +203,10 @@ export class SettingsStore {
       // 并在下次 persist 时又写回磁盘。删掉后由下一次保存自然清理干净。
       delete (merged as Record<string, unknown>).taskAppearance;
       delete (merged as Record<string, unknown>).taskAppearanceCustomPresets;
+    // 深色主题从未真正落地：设置项只存不生效，主界面始终是浅色。这个开关现在
+    // 已经删掉，旧配置里残留的 theme 必须显式删掉 —— `{ ...DEFAULTS, ...raw }`
+    // 会把它原样 spread 回来，并在下次 persist 时又写回磁盘。
+    delete (merged as Record<string, unknown>).theme;
       // logLevel：损坏字面量 / 缺失字段都回退到 'info'，不让 logger 阈值被脏值卡住。
       merged.logLevel = normaliseLogLevel(raw.logLevel);
       merged.aiEnterAction = raw.aiEnterAction === 'steer' ? 'steer' : 'queue';
@@ -278,7 +280,6 @@ export class SettingsStore {
       lastHeartbeatAt: v.lastHeartbeatAt,
       monthlyCostUsd: v.monthlyCostUsd,
       captureHotkey: v.captureHotkey,
-      theme: v.theme,
       dataDir: this.getDataDir(),
       customProviders: v.customProviders.map((c) => ({
         id: c.id,

@@ -407,18 +407,23 @@ export function useDocument(
       if (!todoId || !fileName) return;
       setSaving(true);
       setError(null);
-      const res = await window.todoList.document.write(
-        todoId,
-        fileName,
-        next,
-        expectVersion ?? version ?? undefined,
-      );
-      if (!res.ok) {
-        setError(res.message ?? 'save_failed');
-      } else {
+      try {
+        const res = await window.todoList.document.write(
+          todoId,
+          fileName,
+          next,
+          expectVersion ?? version ?? undefined,
+        );
+        if (!res.ok) {
+          throw new Error(res.message ?? '文档保存失败');
+        }
         setVersion(res.data.version);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : '文档保存失败');
+        throw cause;
+      } finally {
+        setSaving(false);
       }
-      setSaving(false);
     },
     [todoId, fileName, version],
   );

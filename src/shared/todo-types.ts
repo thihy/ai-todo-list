@@ -43,6 +43,8 @@ export interface Todo {
   createdAt: number;
   updatedAt: number;
   doneAt: number | null;
+  /** Unix ms of the transition to cancelled, while the task remains cancelled. */
+  cancelledAt?: number | null;
   tags: string[];
   attachmentIds: ULID[];
   drawingIds: ULID[];
@@ -51,7 +53,7 @@ export interface Todo {
    *  subtree (the repo cascades deleted_at), so children are never orphaned. */
   parentId: ULID | null;
   /** Soft-archive timestamp. null = active (shown in the default list).
-   *  Set by the auto-archive sweep (done tasks older than the configured
+   *  Set by the auto-archive sweep (done or cancelled tasks older than the configured
    *  threshold) or manually. Archived tasks are excluded from the default
    *  list/search-of-active and surfaced via the 归档 view. */
   archivedAt: number | null;
@@ -139,6 +141,8 @@ export interface TodoFilter {
   /** Include already-archived tasks in the result. Default (false/omitted)
    *  excludes them so the active list stays decluttered. */
   includeArchived?: boolean;
+  /** With includeArchived, include only archives at or after this Unix ms. */
+  archivedSince?: number;
   /** Only archived tasks (archived_at IS NOT NULL). For the 归档 view. */
   archivedOnly?: boolean;
   /** Only soft-deleted tasks (deleted_at IS NOT NULL). For the 已删除

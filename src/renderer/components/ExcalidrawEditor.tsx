@@ -19,6 +19,7 @@ import { CaptureUpdateAction } from '@excalidraw/excalidraw';
 import { drawingDocumentState } from '../drawing/scene-state';
 import { exportDrawingPng } from '../drawing/export';
 import { DrawingAnnotations } from './DrawingAnnotations';
+import { DocumentVersions } from './DocumentVersions';
 
 // Excalidraw's vendor CSS. The package ships its CSS as a separate
 // `index.css` entry (not auto-injected by the JS bundle), so it must be
@@ -333,8 +334,9 @@ export const ExcalidrawEditor: React.FC<{
     };
   }, [drawingId, sceneLoaded, todoId]);
 
-  return <div className={className} style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
-    <div className="drawing-mode-toolbar" ref={setAnnotationControls} />
+  return <div className={className} style={{ position: 'relative', display: 'flex', flexDirection: 'column',
+    // 提示条要避开右下角的操作行，否则窄窗口下两者同一高度、提示条会盖住按钮。
+    '--drawing-action-bottom': `${narrowActions ? 64 : 16}px` } as React.CSSProperties}>
     <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
     <div role="toolbar" aria-label="绘图操作" style={{ position: 'absolute', right: narrowActions ? 16 : 60, bottom: narrowActions ? 64 : 16, zIndex: 2, display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, maxWidth: 'calc(100% - 32px)' }}>
     {lastAiCheckpoint && <button type="button" aria-label="撤销 AI 修改" title="恢复最近一次 AI 修改前的绘图；已有后续编辑时不会覆盖"
@@ -352,6 +354,18 @@ export const ExcalidrawEditor: React.FC<{
         })().catch((cause: unknown) => toastRef.current.push({ kind: 'error', message: `撤销失败：${cause instanceof Error ? cause.message : String(cause)}`, ttl: 3000 }))
           .finally(() => { applyingCountRef.current--; applyingRef.current = applyingCountRef.current > 0; setRestoring(false); });
       }}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14" /></svg>{restoring ? '正在撤销…' : '撤销 AI 修改'}</button>}
+    <div className="drawing-inline-annotations" ref={setAnnotationControls} />
+    <DocumentVersions todoId={todoId} fileName={decodeURIComponent(drawingId.split(':')[2] ?? '')} labelled style={canvasActionStyle}
+      beforeCreate={async () => {
+        const api = apiRef.current;
+        if (!api || api.getAppState().isLoading || applyingRef.current) throw Error('画布正在加载或更新，请稍后重试');
+        autosaveRef.current?.cancel();
+        const snapshot = {
+          elements: api.getSceneElements(), appState: drawingDocumentState(api.getAppState()), files: api.getFiles?.(),
+        };
+        await saveRef.current(drawingId, snapshot);
+        return JSON.stringify(snapshot);
+      }} />
     <button type="button" aria-label="导出绘图 PNG" title="导出整张绘图为 PNG 图片"
       style={canvasActionStyle}
       onClick={() => {

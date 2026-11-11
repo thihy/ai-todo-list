@@ -8,6 +8,7 @@ import type { TaskFileEntry, TodoLink, ULID } from '../../shared/todo-types';
 import type { AppLinkSnapshot, DirectAppLink } from '../../shared/app-links';
 import { allocateFileName, DEFAULT_NOTE_TITLE, noteFileName, PROGRESS_FILE_NAME } from './paths';
 import { TaskFileIndex } from './task-files';
+import { renameVersionHistory } from './document-versions';
 interface LinkRow {
   app_link_json?: string | null;
   id: string;
@@ -96,6 +97,11 @@ export class DocumentStore {
     const target = allocateFileName(dir, noteFileName(title), taken, name);
     if (target === name) return name;
     try { renameSync(join(dir, name), join(dir, target)); } catch { return name; }
+    try { renameVersionHistory(dir, name, target); }
+    catch (error) {
+      renameSync(join(dir, target), join(dir, name));
+      throw error;
+    }
     this.files.invalidate(dir);
     return target;
   }
@@ -185,10 +191,10 @@ export class LinkStore {
   remove(id: ULID): void {
     this.db.prepare('DELETE FROM todo_links WHERE id = ?').run(id);
   }
-  update(id: string, title: string, description: string, url: string, snapshot: import('../../shared/app-links').AppLinkSnapshot): TodoLink {
+  update(id: string, title: string, description: string, url: string, snapshot?: AppLinkSnapshot): TodoLink {
     if (!this.get(id)) throw Error('链接不存在');
     this.db.prepare('UPDATE todo_links SET title = ?, description = ?, url = ?, app_link_json = ?, updated_at = ? WHERE id = ?')
-      .run(title || snapshot.template.name, description || null, url, JSON.stringify(snapshot), Date.now(), id);
+      .run(title || snapshot?.template.name || url, description || null, url, snapshot ? JSON.stringify(snapshot) : null, Date.now(), id);
     return this.get(id)!;
   }
 }

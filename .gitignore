@@ -48,5 +48,11 @@ src/renderer/public/excalidraw/
 # Playwright e2e artifacts
 test-results/
 playwright-report/
+
+# Local audit output (screenshots, traces, logs)
+artifacts/
+
+# Scratch scripts
+.temp/
 # agent working dirs
 .agent-teams/
