@@ -75,6 +75,14 @@ writes splice them back, so editors and the AI only ever see the body.
 Never introduce a sidecar store (JSON envelope, DB table, or snapshot
 directory) for document versions.
 
+The version ledger is the **only** history affordance in the editors. Do not
+add a second entry point that lists raw Git commits next to it: two similar
+history buttons in one toolbar is a usability regression (they looked
+identical). `DocumentVersions` owns the panel, including restoring an earlier
+version; the `document.gitHistory` / `document.gitRestore` IPC channels and
+the `HistoryPopover` component are gone. Git stays an implementation detail
+behind the panel.
+
 A drawing's label is its filename without `.excalidraw`. New drawings default
 to `绘图.excalidraw`, with collision suffixes. Drawing IDs are opaque file
 references derived from task ID and exact filename; query the list again after

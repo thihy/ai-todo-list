@@ -11,17 +11,21 @@ import './document-versions.css';
  *  版本记录住在文档里（Markdown 文件尾部的注释块 / 绘图顶层字段），这里读的是
  *  那份账本；某个版本的正文来自 Git 历史 —— 文档不存正文副本。
  */
-export function DocumentVersions({ todoId, fileName, beforeCreate, labelled = false, style }: {
+export function DocumentVersions({ todoId, fileName, beforeCreate, labelled = false, label = '版本历史', style }: {
   todoId: string;
   fileName: string;
   beforeCreate: () => Promise<string>;
+  /** Show a text label next to the icon. */
   labelled?: boolean;
+  /** Visible label text. The accessible name is always 「版本历史」 ——
+   *  绘图操作区空间紧张，可见文字用短标签「版本」，但读屏仍念全名。 */
+  label?: string;
   style?: CSSProperties;
 }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="document-versions-trigger" style={style} title="版本" aria-label="版本"
-      onClick={() => setOpen(true)}><IconHistory size={14} />{labelled && '版本'}</button>
+    <button type="button" className="document-versions-trigger" style={style} title="版本历史" aria-label="版本历史"
+      onClick={() => setOpen(true)}><IconHistory size={14} />{labelled && label}</button>
     {open && <VersionDialog key={todoId + fileName} todoId={todoId} fileName={fileName}
       beforeCreate={beforeCreate} onClose={() => setOpen(false)} />}
   </>;
@@ -79,6 +83,22 @@ function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
       .catch(cause => { if (active) setError(String(cause.message ?? cause)); });
     return () => { active = false; };
   }, [todoId, fileName, ids, revision]);
+  // 恢复到某个版本：把那一刻的正文写回文档。版本正文来自 Git 提交，
+  // 写回时版本记录块原样保留（document.write 会把记录拼回去）。
+  const restore = async (version: number, content: string) => {
+    if (busy) return;
+    if (!window.confirm(`恢复到 v${version}？当前未保存的内容会被覆盖。`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.todoList.document.write(todoId, fileName, content);
+      if (!result.ok) throw Error(result.message);
+      setRevision(value => value + 1);
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally { setBusy(false); }
+  };
   const create = async () => {
     if (busy || !description.trim()) return;
     setBusy(true);
@@ -145,6 +165,8 @@ function VersionDialog({ todoId, fileName, beforeCreate, onClose }: {
           {mode === 'list' && <div className="document-versions-description"><strong>v{contents[0]!.version}</strong><span>只读</span>
             <p>{contents[0]!.description}</p>
             {!drawing && <button type="button" onClick={() => setSource(value => !value)}>{source ? '查看内容' : '查看源码'}</button>}
+            {!drawing && contents[0]!.available && <button type="button" disabled={busy}
+              onClick={() => void restore(contents[0]!.version, contents[0]!.content)}>恢复此版本</button>}
           </div>}
           {contents.some(item => !item.available) && <p className="document-versions-unavailable">部分版本的内容保存在 Git 历史里，当前取不到（git 不可用或没有对应提交）。</p>}
           {drawing ? <div className="document-versions-drawings">{contents.map((version, index) =>

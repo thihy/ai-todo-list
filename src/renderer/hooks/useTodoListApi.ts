@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assertDrawingScene } from '../../shared/drawing-scene';
 import type { TodoListApi, AppEvent, AppEventMap, SettingsPatchArgs } from '../../shared/todo-list-api';
 import type { Todo, TodoFilter, SearchHit, TodoStats } from '../../shared/todo-types';
-import type { GitHistoryEntry, ProgressLogEntry } from '../../shared/todo-types';
+import type { ProgressLogEntry } from '../../shared/todo-types';
 import type { TaskFileEntry, TodoLink } from '../../shared/todo-types';
 import type { DrawingMeta, DrawingScene, InboxAttachment } from '../../shared/todo-types';
 import type { AIModel, AIStreamEvent } from '../../shared/ai-types';
@@ -265,53 +265,6 @@ export function useAttachments(todoId: string | null): {
 }
 
 // ----- Task documents (schema v21: 文档就是文件) -----
-
-/** Git-backed save history for a single document (progress / note_md).
- *  Keyed by file name so each doc has its own log. `available: false`
- *  means git isn't on PATH — the History button then hides itself. The
- *  caller can `refresh()` after a save to pull the new commit. */
-export function useGitHistory(
-  todoId: string | null,
-  fileName: string | null,
-): {
-  available: boolean;
-  entries: GitHistoryEntry[];
-  refresh: () => Promise<void>;
-  restore: (sha: string) => Promise<boolean>;
-} {
-  const [available, setAvailable] = useState(false);
-  const [entries, setEntries] = useState<GitHistoryEntry[]>([]);
-  const refresh = useCallback(async () => {
-    if (!todoId || !fileName) {
-      setAvailable(false);
-      setEntries([]);
-      return;
-    }
-    const res = await window.todoList.document.gitHistory(todoId, fileName);
-    if (res.ok) {
-      setAvailable(res.data.available);
-      setEntries(res.data.entries);
-    } else {
-      setAvailable(false);
-      setEntries([]);
-    }
-  }, [todoId, fileName]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const restore = useCallback(
-    async (sha: string): Promise<boolean> => {
-      if (!todoId || !fileName) return false;
-      const res = await window.todoList.document.gitRestore(todoId, fileName, sha);
-      return res.ok;
-    },
-    [todoId, fileName],
-  );
-
-  return { available, entries, refresh, restore };
-}
 
 export function useDocuments(todoId: string | null): {
   documents: TaskFileEntry[];

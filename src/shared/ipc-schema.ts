@@ -104,16 +104,6 @@ export interface DocumentRenameRes { fileName: string; label: string }
 /** Delete a document by removing its file from the task directory. */
 export interface DocumentRemoveReq { todoId: ULID; fileName: string }
 export interface DocumentImportReq { todoId: ULID; paths?: string[] }
-/** Per-document git-backed save history (mirrors content.gitHistory but
- *  keyed by file so each progress / note_md doc has its own log).
- *  `available: false` means git isn't on PATH. */
-export interface DocumentGitHistoryReq { todoId: ULID; fileName: string }
-export interface DocumentGitHistoryRes {
-  available: boolean;
-  entries: GitHistoryEntry[];
-}
-export interface DocumentGitRestoreReq { todoId: ULID; fileName: string; sha: string }
-
 // ----- link.* -----
 //
 // A task's saved links live in their own table (`todo_links`) — a link has no
@@ -599,8 +589,6 @@ export interface IpcRegistry {
   'document.rename': IpcChannel<DocumentRenameReq, IpcResult<DocumentRenameRes>>;
   'document.remove': IpcChannel<DocumentRemoveReq, IpcResult<void>>;
   'document.import': IpcChannel<DocumentImportReq, IpcResult<DocumentListRes>>;
-  'document.gitHistory': IpcChannel<DocumentGitHistoryReq, IpcResult<DocumentGitHistoryRes>>;
-  'document.gitRestore': IpcChannel<DocumentGitRestoreReq, IpcResult<void>>;
   'document.versionList': IpcChannel<import('./document-versions').DocumentVersionTarget, IpcResult<import('./document-versions').DocumentVersion[]>>;
   'document.versionRead': IpcChannel<import('./document-versions').DocumentVersionTarget & { version: number }, IpcResult<import('./document-versions').DocumentVersionContent>>;
   'document.versionCreate': IpcChannel<import('./document-versions').DocumentVersionTarget & { description: string; expectedContent?: string }, IpcResult<import('./document-versions').DocumentVersion>>;

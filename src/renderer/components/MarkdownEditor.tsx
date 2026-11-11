@@ -32,7 +32,6 @@ import {
   IconStrike,
 } from './icons';
 import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './ai-ui';
-import { HistoryPopover } from './HistoryPopover';
 import { DocumentVersions } from './DocumentVersions';
 import { blobToDataUrl } from '../utils/blob-to-data-url';
 
@@ -526,10 +525,11 @@ export const MarkdownEditor: React.FC<{
           a single, focused row of format affordances. Status + save still
           float right within the same row. */}
       <div className="md-editor__topbar">
-        {/* Save + History sit at the START of the toolbar so the user sees
+        {/* Save + 版本历史 sit at the START of the toolbar so the user sees
             "is my work safe?" the moment they glance at the editor —
             mirrors the WYSIWYG toolbar above. Save is icon-only (IconSave
-            floppy); History opens a popover of git commits for this task. */}
+            floppy); 版本历史 opens the version ledger recorded in the
+            document itself (not the raw git commit log). */}
         <button
           type="button"
           className={`md-editor__save md-editor__save--icon${dirty ? ' is-dirty' : ''}${saving ? ' is-saving' : ''}`}
@@ -540,8 +540,7 @@ export const MarkdownEditor: React.FC<{
         >
           <IconSave size={14} />
         </button>
-        <HistoryPopover todoId={todoId} fileName={docId} onRestored={() => undefined} />
-        {todoId && <DocumentVersions todoId={todoId} fileName={docId} beforeCreate={async () => {
+        {todoId && <DocumentVersions todoId={todoId} fileName={docId} labelled beforeCreate={async () => {
           const content = mdRef.current;
           await onSaveWrapped(content);
           return content;

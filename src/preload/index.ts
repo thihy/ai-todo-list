@@ -151,8 +151,6 @@ const api: TodoListApi = {
       invoke('document.write', { todoId, fileName, content, expectVersion }),
     rename: (todoId, fileName, title) => invoke('document.rename', { todoId, fileName, title }),
     remove: (todoId, fileName) => invoke('document.remove', { todoId, fileName }),
-    gitHistory: (todoId, fileName) => invoke('document.gitHistory', { todoId, fileName }),
-    gitRestore: (todoId, fileName, sha) => invoke('document.gitRestore', { todoId, fileName, sha }),
   },
   drawing: {
     export: (id) => invoke('drawing.export', { id }),

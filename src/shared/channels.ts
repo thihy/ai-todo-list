@@ -56,8 +56,6 @@ const RUNTIME_CHANNEL_KEYS = [
   'document.rename',
   'document.remove',
   'document.import',
-  'document.gitHistory',
-  'document.gitRestore',
   'document.versionList',
   'document.versionRead',
   'document.versionCreate',

@@ -18,11 +18,6 @@ import {
   vi,
 } from 'vitest';
 
-// HistoryPopover 调 useGitHistory → window.todoList.document.*。Mock 掉直接
-// 返回空 history，让工具栏只剩一颗 IconHistory 按钮 —— 不参与 paste 测试。
-vi.mock('../../src/renderer/components/HistoryPopover', () => ({
-  HistoryPopover: () => null,
-}));
 // MarkdownText 来自 dsh-client-ui-primitives；mock 成「保留 text +
 // pathImages.resolve(url) 后的结果」两个字段，方便断言 pathImages 钩子
 // 真的把 attachment://<id> 翻译成了 data: URL。避免在 happy-dom 里拉

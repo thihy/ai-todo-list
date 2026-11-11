@@ -297,12 +297,6 @@ export interface TodoListApi {
     rename(todoId: string, fileName: string, title: string): Promise<IpcResponse<'document.rename'>>;
     /** Delete a document by unlinking its file from the task directory. */
     remove(todoId: string, fileName: string): Promise<IpcResponse<'document.remove'>>;
-    /** Per-document git-backed save history. `available: false` means git
-     *  isn't on PATH — the editor hides the History button. */
-    gitHistory(todoId: string, fileName: string): Promise<IpcResponse<'document.gitHistory'>>;
-    /** Restore a document's content to a given git commit SHA by writing it
-     *  back to the local file (and update the derived search cache). */
-    gitRestore(todoId: string, fileName: string, sha: string): Promise<IpcResponse<'document.gitRestore'>>;
   };
   drawing: {
     list(todoId: string): Promise<IpcResponse<'drawing.list'>>;
