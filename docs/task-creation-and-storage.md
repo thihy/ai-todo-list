@@ -259,7 +259,8 @@ is only a derived search cache. Git remains available for document history.
 Do not confuse this document with:
 
 - `todos.progress`: the numeric percentage used by progress bars;
-- `progress_log`: the percentage/note timeline.
+- the progress timeline: the percentage/note entries (v36+ they live in the
+  task's `todo.json`; before that they were the `progress_log` table).
 
 Those are separate domain concepts even though the UI groups them under
 “进展/动态”.

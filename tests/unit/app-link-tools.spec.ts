@@ -10,6 +10,8 @@ import { SettingsStore } from '../../src/main/settings/store';
 import { LinkStore } from '../../src/main/files/documents';
 import { createSdkDomainTools } from '../../src/main/ai/sdk-domain-tools';
 import type { DomainToolDeps } from '../../src/main/ai/domain-types';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
+import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { APP_LINK_PRESETS, renderAppLink, validateApplication } from '../../src/shared/app-links';
 import { tierFor } from '../../src/shared/permission-tiers';
 import { presentToolCall } from '../../src/shared/tool-presentation';
@@ -29,6 +31,8 @@ describe('application tools exposed through the real SDK adapter', () => {
   let allowed = true;
   const authorize = vi.fn(async () => allowed);
   let tools: ReturnType<typeof createSdkDomainTools>;
+  let taskMeta: TaskMetaStore;
+  let links: LinkStore;
   const call = async (name: string, args = {}) =>
     (
       await tools
@@ -43,6 +47,10 @@ describe('application tools exposed through the real SDK adapter', () => {
     settings = new SettingsStore(settingsDir);
     allowed = true;
     vi.clearAllMocks();
+    const todosDir = join(mkdtempSync(join(tmpdir(), 'app-link-tools-todos-')), 'todos');
+    const directories = new TaskDirectoryStore(handle.db, todosDir);
+    taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    links = new LinkStore(taskMeta);
     const deps = {
       db: handle.db,
       repo,
@@ -51,6 +59,7 @@ describe('application tools exposed through the real SDK adapter', () => {
       conversations: {},
       settings,
       attachmentsDir: '',
+      taskMeta,
     } as unknown as DomainToolDeps;
     tools = createSdkDomainTools(
       deps,
@@ -94,11 +103,11 @@ describe('application tools exposed through the real SDK adapter', () => {
       '请填写',
     );
     const preview = await call('appLink_preview', args);
-    expect(new LinkStore(handle.db).list(todo.id)).toHaveLength(0);
+    expect(links.list(todo.id)).toHaveLength(0);
     const first = await call('appLink_linkAdd', args);
     expect(first.link.url).toBe(preview.url);
     expect((await call('appLink_linkAdd', args)).created).toBe(false);
-    expect(new LinkStore(handle.db).list(todo.id)).toHaveLength(1);
+    expect(links.list(todo.id)).toHaveLength(1);
     await call('appLink_remove', { appId: application.id });
     const updated = await call('appLink_linkUpdate', {
       id: first.link.id,
@@ -108,7 +117,7 @@ describe('application tools exposed through the real SDK adapter', () => {
     expect(updated.url).toContain(encodeURIComponent('新版'));
     expect(await call('appLink_linkList', { todoId: todo.id })).toHaveLength(1);
     await call('appLink_linkRemove', { id: first.link.id });
-    expect(new LinkStore(handle.db).list(todo.id)).toHaveLength(0);
+    expect(links.list(todo.id)).toHaveLength(0);
   });
   it('authorization rejects settings and task mutations before executing them', async () => {
     allowed = false;

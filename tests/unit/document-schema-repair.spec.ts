@@ -51,7 +51,7 @@ describe('document schema repair', () => {
       DELETE FROM schema_meta WHERE version > 20;
       INSERT INTO schema_meta(version) VALUES (21), (22);
       DROP TABLE IF EXISTS document_versions;
-      DROP TABLE todo_links;
+      DROP TABLE IF EXISTS todo_links;
       CREATE TABLE drawings (id TEXT PRIMARY KEY, todo_id TEXT, title TEXT, path TEXT, thumb_path TEXT, created_at INTEGER, updated_at INTEGER);
       CREATE TABLE task_documents (id TEXT PRIMARY KEY, todo_id TEXT, kind TEXT,
         title TEXT, url TEXT, description TEXT, created_at INTEGER, updated_at INTEGER);
@@ -75,7 +75,14 @@ describe('document schema repair', () => {
       expect(readFileSync(join(migratedDir, 'progress.md'), 'utf8')).toBe('第二版');
       expect(readFileSync(join(migratedDir, '原笔记.md'), 'utf8')).toBe('保留笔记内容');
       expect(existsSync(join(dir, 'migration-backups', 'file-documents-v24.json'))).toBe(true);
-      expect(handle.db.prepare('SELECT id, url FROM todo_links').all()).toEqual([{ id: 'link-id', url: 'https://example.com' }]);
+      // v36 起链接住在任务目录的 todo.json 里 —— 迁移期先导出成归档，
+      // bootstrap 再并进 todo.json。表本身已经退休。
+      const children = JSON.parse(
+        readFileSync(join(dir, 'migration-backups', 'task-children-v36.json'), 'utf8'),
+      );
+      expect(children.tasks[todo.id].links.map((link: { id: string; url: string }) => ({ id: link.id, url: link.url })))
+        .toEqual([{ id: 'link-id', url: 'https://example.com' }]);
+      expect(handle.db.prepare("SELECT name FROM sqlite_master WHERE name = 'todo_links'").all()).toEqual([]);
       const docs = new DocumentStore();
       const taskDir = join(dir, 'todos', `${todo.id.slice(0, 6)}-旧任务`);
       docs.ensureDefaultDocs(todo.id, taskDir);

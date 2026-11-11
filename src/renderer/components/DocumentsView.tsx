@@ -14,8 +14,8 @@
 // 固定叫「进展」）。所以用户在应用外丢一个 .md 进来、或删掉一个文件，点一下
 // ↻ 就能看到变化 —— 不需要任何 DB 索引去记录「有哪些文档」。
 //
-// 注意：链接 和 附件 不在这里。它们各有自己的表(todo_links /
-// inbox_attachments)，没有对应的文件，属于任务身份区而不是「用户创作内容」。
+// 注意：链接 和 附件 不在这里。它们不是文档文件（记录住在任务的
+// todo.json 里，v36 起），属于任务身份区而不是「用户创作内容」。
 // 它们在 TodoEditorPane 里有专属 section。
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';

@@ -7,6 +7,8 @@ import { TodoRepo } from '../../src/main/db/todo-repo';
 import { LinkAppStore } from '../../src/main/settings/link-app-store';
 import { SettingsStore } from '../../src/main/settings/store';
 import { DocumentStore, LinkStore } from '../../src/main/files/documents';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
+import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { APP_LINK_PRESETS } from '../../src/shared/app-links';
 import { registerAppLinkHandlers, registrySchemes } from '../../src/main/ipc/app-link-handlers';
 import { registerDocumentHandlers } from '../../src/main/ipc/document-handlers';
@@ -53,7 +55,9 @@ describe('application link IPC boundaries', () => {
     // 应用链接配置住在配置文件里 —— 用一个独立的 userData 目录，
     // 别和 todos.db 混在一起。
     repo = new LinkAppStore(new SettingsStore(join(dir, 'userData')));
-    links = new LinkStore(handle.db);
+    const todosDir = join(dir, 'todos');
+    const directories = new TaskDirectoryStore(handle.db, todosDir);
+    links = new LinkStore(new TaskMetaStore(todosDir, (id) => directories.resolve(id)));
     todoId = new TodoRepo(handle.db).create({ title: '协议连接' }).id;
     registerAppLinkHandlers(repo, links);
     registerDocumentHandlers(new DocumentStore(), links, () => dir, dir, repo);

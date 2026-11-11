@@ -230,7 +230,7 @@ export function registerDocumentHandlers(
 
   // ----- link.* -----
   //
-  // 链接有自己的表 todo_links：它没有文件，所以吃不了「文件名 = 标签」那套
+  // 链接记录住在任务的 todo.json 里：它没有文件，所以吃不了「文件名 = 标签」那套
   // 规则，也就无法从任务目录推导出来。CRUD 都在这里。
 
   register('link.list', (_e, req) => {

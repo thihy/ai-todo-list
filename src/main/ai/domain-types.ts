@@ -6,6 +6,7 @@ import type { ConversationRepo } from '../db/conversation-repo';
 import type { SettingsStore } from '../settings/store';
 import type { DrawingCanvasHost } from '../drawing/canvas-host';
 import type { ResolvedEndpoint } from './endpoints';
+import type { TaskMetaStore } from '../files/task-meta';
 
 export interface DomainToolDeps {
   getEndpoint(): ResolvedEndpoint | null;
@@ -16,6 +17,8 @@ export interface DomainToolDeps {
   settings: SettingsStore;
   db: Database.Database;
   attachmentsDir: string;
+  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
+  taskMeta: TaskMetaStore;
   drawingCanvasHost?: DrawingCanvasHost | null;
 }
 export interface ToolServices {

@@ -14,7 +14,7 @@ const changed = async () => (await import('../ipc/broadcast')).broadcastDataChan
  *  store the Settings UI writes to. */
 export function appLinkToolDefinitions(deps: DomainToolDeps) {
   const apps = () => new LinkAppStore(deps.settings);
-  const links = () => new LinkStore(deps.db);
+  const links = () => new LinkStore(deps.taskMeta);
   const realTask = (id: string) => {
     const todo = deps.repo.get(id as never);
     if (!todo || todo.deletedAt) throw Error('待办不存在或已删除；请先查询真实待办 ID');

@@ -61,6 +61,7 @@ Important implementation points:
 - Stable association: `src/main/files/task-directories.ts`
 - Path-safe names: `src/main/files/paths.ts`
 - Rename behavior: `src/main/files/rename-hooks.ts`
+- Task metadata file: `src/main/files/task-meta.ts`
 - Text-document projection: `src/main/files/documents.ts`
 - Drawing projection: `src/main/files/drawings.ts`
 - Attachment projection: `src/main/files/inbox.ts`
@@ -89,8 +90,19 @@ references derived from task ID and exact filename; query the list again after
 a rename. No DB drawing row is required. Reads always use the local file.
 Refresh reloads both the directory listing and the open editor's content.
 Only `.md` and `.excalidraw` are documents. Import copies these file types into
-the task directory without overwriting existing files; local file links in
-`todo_links` store a `file:` URL and never copy the referenced source.
+the task directory without overwriting existing files; local file links store a
+`file:` URL and never copy the referenced source.
+
+`todo.json` is the task's own metadata file (v36+). Besides the task-field
+snapshot it carries the task's child records: `links`, `attachments` and
+`progressLog` (they were the `todo_links`, `inbox_attachments` and
+`progress_log` tables). They are task data, so they move with the task
+directory and travel with a backup. `TaskMetaStore` owns the file: it reads
+and writes it atomically (temp file + rename) and keeps an id → task index so
+a link / attachment / progress entry can be found by id. Writing the task-field
+snapshot must not drop those records — use `writeSnapshot`, never a raw
+overwrite. The progress timeline keeps its 5-minute burst-merge rule
+(`mergeProgressEntry`).
 
 The storage sections in `docs/architecture.md` describe an older flat-file
 layout and must not be used as the implementation contract.
@@ -201,6 +213,7 @@ When changing a contract, update all relevant layers:
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
 | Storage path | `TaskDirectoryStore` and every file store; never add a separate title resolver |
+| Task metadata | `src/main/files/task-meta.ts` (`todo.json`), `src/main/db/task-children-migration.ts` (v36 handoff) |
 | User config | `src/main/settings/store.ts` (`PersistedSettings`) + `src/main/settings/link-app-store.ts` + `src/main/tags/tag-service.ts`; never reintroduce a config table |
 | Document versions | `src/main/files/document-versions.ts`, `src/shared/document-versions.ts`, `src/main/ipc/document-handlers.ts`, `src/renderer/components/DocumentVersions.tsx`, `tests/unit/document-versions.spec.ts` |
 

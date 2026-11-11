@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrateFileDocuments } from './file-documents-migration';
 import { exportLegacyTagCatalog } from './tag-legacy';
+import { exportLegacyTaskChildren } from './task-children-migration';
 import { exportLegacyLinkApps } from './link-app-legacy';
 
 export const SCHEMA_VERSION = 24;
@@ -887,6 +888,12 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
   // v29 原本在这里建 `link_applications` 表。v34 把应用链接配置搬去了
   // 配置文件，这张表退休了 —— 新库不再创建它。老库里的表由 v34 处理。
   { version: 29, sql: '', run: db => {
+    // 表可能已经不在了（v36 退休了它；修复路径也可能从 v21 重放）——
+    // 没有表就没什么可补的列。
+    const table = db.prepare<[], { name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'todo_links'",
+    ).get();
+    if (!table) return;
     const columns = db.prepare('PRAGMA table_info(todo_links)').all() as Array<{ name: string }>;
     if (!columns.some(column => column.name === 'app_link_json')) db.exec('ALTER TABLE todo_links ADD COLUMN app_link_json TEXT');
   } },
@@ -949,6 +956,15 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
   //   1. 这里把旧行导出成 `migration-backups/tag-catalog-v35.json`，然后删表。
   //   2. bootstrap 阶段读归档，并进 config.json 的 `tags` 字段，成功后删归档。
   { version: 35, sql: '', run: db => exportLegacyTagCatalog(db) },
+  // v36: 任务子数据（链接 / 附件 / 进展时间线）从 SQLite 搬进任务目录的
+  // todo.json。这三组数据是**任务数据** —— 跟着任务目录走，改名时一起搬，
+  // 备份时一起被拷走。
+  //
+  // 迁移分两步（理由同 v34 / v35）：
+  //   1. 这里把三张旧表导出成 `migration-backups/task-children-v36.json`，
+  //      然后删表。
+  //   2. bootstrap 阶段读归档，解析任务目录，并进 todo.json，成功后删归档。
+  { version: 36, sql: '', run: db => exportLegacyTaskChildren(db) },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20

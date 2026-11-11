@@ -65,7 +65,7 @@ export interface TodoSetSelectedDocReq { todoId: ULID; tabId: string | null }
 // ----- progress.* -----
 //
 // User-facing progress system (schema v10). progress.log is the "录入进展"
-// path: sets the todos.progress column AND appends a progress_log row with
+// path: sets the todos.progress column AND appends a progress timeline entry with
 // the user's optional one-line note, returning the new entry + refreshed
 // todo. progress.list returns the audit timeline newest-first.
 
@@ -106,7 +106,7 @@ export interface DocumentRemoveReq { todoId: ULID; fileName: string }
 export interface DocumentImportReq { todoId: ULID; paths?: string[] }
 // ----- link.* -----
 //
-// A task's saved links live in their own table (`todo_links`) — a link has no
+// A task's saved links live in the task's todo.json (v36+) — a link has no
 // file, so it can't be derived from the task directory the way a document is.
 // link.fetchMeta runs in the main process: the renderer can't fetch arbitrary
 // URLs (CORS), so main GETs the page, parses the first chunk of HTML for

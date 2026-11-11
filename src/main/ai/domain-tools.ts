@@ -25,7 +25,7 @@ export function registerDomainTools(
   ctx: ToolServices,
 ): () => void {
   const disposers: Array<() => void> = [];
-  const { repo, md, drawings, conversations, db, attachmentsDir, settings } = deps;
+  const { repo, md, drawings, conversations, attachmentsDir, settings, taskMeta } = deps;
   const reg = (def: unknown) => disposers.push(tools.register(def));
 
   const renderJson = (_args: unknown, value: unknown): { type: 'text'; text: string }[] => [
@@ -548,7 +548,7 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'inbox_attach',
     ...wire('inbox_attach'),
-    description: 'Attach a file from disk to a TODO. Copies the file into the app\'s attachments directory and records it in inbox_attachments. Returns the new attachment row.',
+    description: 'Attach a file from disk to a TODO. Copies the file into the app\'s attachments directory and records it in the task\'s todo.json. Returns the new attachment record.',
     parameters: {
       description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
       todoId: { type: 'string', required: true, description: 'Target TODO id' },
@@ -563,9 +563,10 @@ export function registerDomainTools(
       const target = join(attachmentsDir, filename);
       copyFileSync(args.filePath, target);
       const now = Date.now();
-      db.prepare(
-        'INSERT INTO inbox_attachments (id, todo_id, file_path, mime, created_at) VALUES (?, ?, ?, ?, ?)',
-      ).run(id, args.todoId, target, args.mime, now);
+      // v36 起附件记录住在任务的 todo.json 里，不再是数据库里的一行。
+      taskMeta.update(args.todoId, (meta) => {
+        meta.attachments.push({ id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now });
+      });
       return { id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now };
     },
   }));
@@ -597,9 +598,10 @@ export function registerDomainTools(
       const target = join(attachmentsDir, filename);
       writeFileSync(target, buf);
       const now = Date.now();
-      db.prepare(
-        'INSERT INTO inbox_attachments (id, todo_id, file_path, mime, created_at) VALUES (?, ?, ?, ?, ?)',
-      ).run(id, args.todoId, target, args.mime, now);
+      // v36 起附件记录住在任务的 todo.json 里，不再是数据库里的一行。
+      taskMeta.update(args.todoId, (meta) => {
+        meta.attachments.push({ id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now });
+      });
       return { id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now };
     },
   }));

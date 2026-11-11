@@ -144,15 +144,10 @@ describe('migrateV1Layout', () => {
     expect(existsSync(paths.thumbFile(newDir, 'draw1'))).toBe(true);
   });
 
-  it('relocates attachments and rewrites inbox_attachments.file_path', async () => {
-    const todo = f.repo.create({ title: 'Attach' }, 'x');
+  it('skips the flat attachment sweep once inbox_attachments is retired (v36)', async () => {
+    f.repo.create({ title: 'Attach' }, 'x');
     const legacyAtt = join(f.attachmentsDir, '01abcdef-note.txt');
     writeFileSync(legacyAtt, 'att-data', 'utf8');
-    f.handle.db
-      .prepare(
-        'INSERT INTO inbox_attachments (id, todo_id, file_path, mime, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run('01abcdef', todo.id, legacyAtt, 'text/plain', Date.now());
 
     await migrateV1Layout({
       dataDir: f.dataDir,
@@ -162,16 +157,9 @@ describe('migrateV1Layout', () => {
       db: f.handle.db,
     });
 
-    expect(existsSync(legacyAtt)).toBe(false);
-    const newDir = paths.todoDir(f.todosDir, 'Attach', todo.id);
-    const expected = paths.attachmentFile(newDir, '01abcdef-note.txt');
-    expect(existsSync(expected)).toBe(true);
-    const row = f.handle.db
-      .prepare<[string], { file_path: string }>(
-        'SELECT file_path FROM inbox_attachments WHERE id = ?',
-      )
-      .get('01abcdef');
-    expect(row!.file_path).toBe(expected);
+    // v36 起附件记录住在任务的 todo.json 里 —— 没有表就查不出「这个文件属于
+    // 哪个任务」，这一步只能跳过：文件留在原地，不搬也不删。
+    expect(existsSync(legacyAtt)).toBe(true);
   });
 
   it('writes the marker file so re-runs are no-ops', async () => {

@@ -72,8 +72,10 @@ export interface Todo {
   deletedAt: number | null;
   /** Progress percent 0–100, mirrored on the todos row for at-a-glance bar
    *  rendering. Source of truth for "how far along is this task". Every
-   *  change is appended to `progress_log` (with an optional one-line note)
-   *  so the timeline is a complete audit — see ProgressLogEntry. */
+   *  change is appended to the task's progress timeline (v36+ it lives in
+   *  todo.json; before that it was the `progress_log` table) with an
+   *  optional one-line note, so the timeline is a complete audit — see
+   *  ProgressLogEntry. */
   progress: number;
   /** "今天要干的" stamp: the local-date 'YYYY-MM-DD' this task is planned
    *  for, or null when not part of today's plan. Compared by exact equality
@@ -217,8 +219,9 @@ export interface TaskFileEntry {
   mtimeMs: number;
 }
 
-/** A task's saved link. Lives in its own table — a link has no file, so it
- *  can't be derived from the task directory the way a document is. */
+/** A task's saved link. Lives in the task's todo.json (v36+) — a link has no
+ *  file of its own, so it can't be derived from the task directory the way a
+ *  document is. */
 export interface TodoLink {
   appLink?: import('./app-links').AppLinkSnapshot | null;
   directAppLink?: import('./app-links').DirectAppLink;

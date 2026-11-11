@@ -1,48 +1,20 @@
 // Local files own document names, existence and current content. Git owns history.
-import type Database from 'better-sqlite3';
 import { copyFileSync, constants, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { newId } from '../db/schema';
+import { newId } from '../ids';
 import type { TaskFileEntry, TodoLink, ULID } from '../../shared/todo-types';
 import type { AppLinkSnapshot, DirectAppLink } from '../../shared/app-links';
 import { allocateFileName, DEFAULT_NOTE_TITLE, noteFileName, PROGRESS_FILE_NAME } from './paths';
 import { TaskFileIndex } from './task-files';
 import { joinVersions, splitVersions } from './document-versions';
-interface LinkRow {
-  app_link_json?: string | null;
-  id: string;
-  todo_id: string;
-  title: string | null;
-  url: string;
-  description: string | null;
-  created_at: number;
-  updated_at: number;
-}
-
-function rowToLink(row: LinkRow): TodoLink {
-  const metadata = row.app_link_json
-    ? JSON.parse(row.app_link_json) as AppLinkSnapshot | { direct: DirectAppLink }
-    : null;
-  const direct = metadata && 'direct' in metadata ? metadata.direct : undefined;
-  return {
-    id: row.id,
-    todoId: row.todo_id,
-    title: row.title,
-    url: row.url,
-    description: row.description,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    appLink: metadata && 'app' in metadata ? metadata : null,
-    ...(direct ? { directAppLink: direct } : {}),
-  };
-}
+import type { TaskMetaStore } from './task-meta';
 
 export function fileVersion(content: string): number {
   return parseInt(createHash('sha256').update(content).digest('hex').slice(0, 12), 16);
 }
 export function assertDocumentName(name: string): void {
-  if (!name || basename(name) !== name || /[/\\\\:\x00]/.test(name) || name.startsWith('.') || !/\.(md|excalidraw)$/i.test(name)) {
+  if (!name || basename(name) !== name || /[/\\:\x00]/.test(name) || name.startsWith('.') || !/\.(md|excalidraw)$/i.test(name)) {
     throw new Error('仅支持任务目录中的 .md 和 .excalidraw 文件');
   }
 }
@@ -144,30 +116,24 @@ export class DocumentStore {
 
 // ----- 链接 -----
 //
-// 链接不是文档:它没有文件,吃不了「文件名 = 标签」那套规则,所以它有自己
-// 的表 todo_links(schema v21 从 task_documents 里搬过来的)。数据模型很简单,
-// 没有版本历史 —— 改链接就是改这一行。
+// 链接不是文档:它没有文件,吃不了「文件名 = 标签」那套规则。v36 起它住在
+// 任务目录的 todo.json 里(以前是 todo_links 表)。数据模型很简单,
+// 没有版本历史 —— 改链接就是改这一条记录。
 
 export class LinkStore {
-  constructor(private db: Database.Database) {}
+  constructor(private readonly store: TaskMetaStore) {}
 
   /** 按添加顺序(旧 → 新)列出任务的所有链接。 */
   list(todoId: ULID): TodoLink[] {
-    return this.db
-      .prepare<[ULID], LinkRow>(
-        'SELECT * FROM todo_links WHERE todo_id = ? ORDER BY created_at ASC, id ASC',
-      )
-      .all(todoId)
-      .map(rowToLink);
+    return [...this.store.read(todoId).links].sort(
+      (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+    );
   }
 
   get(id: ULID): TodoLink | null {
-    const row = this.db
-      .prepare<[ULID], LinkRow>(
-        'SELECT * FROM todo_links WHERE id = ?',
-      )
-      .get(id);
-    return row ? rowToLink(row) : null;
+    const owner = this.store.linkOwner(id);
+    if (!owner) return null;
+    return this.store.read(owner).links.find((link) => link.id === id) ?? null;
   }
 
   /** 新增一条链接。url 是唯一必填项 —— 标题缺失时调用方(UI)会退回用
@@ -182,23 +148,50 @@ export class LinkStore {
   ): TodoLink {
     const id = newId();
     const now = Date.now();
-    this.db
-      .prepare(
-        `INSERT INTO todo_links (id, todo_id, title, url, description, created_at, updated_at, app_link_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(id, todoId, title ?? null, url, description ?? null, now, now,
-        appLink ? JSON.stringify(appLink) : directAppLink ? JSON.stringify({ direct: directAppLink }) : null);
-    return this.get(id)!;
+    const link: TodoLink = {
+      id,
+      todoId,
+      title: title ?? null,
+      url,
+      description: description ?? null,
+      createdAt: now,
+      updatedAt: now,
+      appLink: appLink ?? null,
+      ...(directAppLink ? { directAppLink } : {}),
+    };
+    this.store.update(todoId, (meta) => {
+      meta.links.push(link);
+    });
+    return link;
   }
 
   remove(id: ULID): void {
-    this.db.prepare('DELETE FROM todo_links WHERE id = ?').run(id);
+    const owner = this.store.linkOwner(id);
+    if (!owner) return;
+    this.store.update(owner, (meta) => {
+      meta.links = meta.links.filter((link) => link.id !== id);
+    });
   }
+
   update(id: string, title: string, description: string, url: string, snapshot?: AppLinkSnapshot): TodoLink {
-    if (!this.get(id)) throw Error('链接不存在');
-    this.db.prepare('UPDATE todo_links SET title = ?, description = ?, url = ?, app_link_json = ?, updated_at = ? WHERE id = ?')
-      .run(title || snapshot?.template.name || url, description || null, url, snapshot ? JSON.stringify(snapshot) : null, Date.now(), id);
-    return this.get(id)!;
+    const owner = this.store.linkOwner(id);
+    if (!owner) throw Error('链接不存在');
+    let updated: TodoLink | null = null;
+    this.store.update(owner, (meta) => {
+      meta.links = meta.links.map((link) => {
+        if (link.id !== id) return link;
+        updated = {
+          ...link,
+          title: title || snapshot?.template.name || url,
+          description: description || null,
+          url,
+          updatedAt: Date.now(),
+          ...(snapshot ? { appLink: snapshot } : {}),
+        };
+        return updated;
+      });
+    });
+    if (!updated) throw Error('链接不存在');
+    return updated;
   }
 }

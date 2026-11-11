@@ -20,6 +20,7 @@ import { toolInterruptionState } from '../../shared/tool-interruption';
 import type Database from 'better-sqlite3';
 import { decodeUserMessage, type UserIntent } from '../../shared/task-creation';
 import { startLoopProbe, stopLoopProbe, logBootDone } from './boot-probe';
+import type { TaskMetaStore } from '../files/task-meta';
 
 export interface AIRuntimeDeps {
   getEndpoint: () => ResolvedEndpoint | null;
@@ -28,11 +29,13 @@ export interface AIRuntimeDeps {
   drawings: DrawingStore;
 
   conversations: ConversationRepo;
-  /** inbox_attachments 写库用的原始 better-sqlite3 handle。inbox schema 很窄，
-   *  不值得为此单独再开一个 repo 类型 */
+  /** 原始 better-sqlite3 handle（AI 工具面用）。附件记录 v36 起住在任务的
+   *  todo.json 里，不再写库。 */
   db: Database.Database;
   /** 附件 / 粘贴图片落盘的目录，首次使用自动 mkdir -p */
   attachmentsDir: string;
+  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
+  taskMeta: TaskMetaStore;
   /** Settings store —— ai_health / ai_models 工具要看 provider/model/连接态 */
   settings: SettingsStore;
   /** AI 绘图（B 版）的画布 host。drawing_draw 需要它把骨架元素送进渲染

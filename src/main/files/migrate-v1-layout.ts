@@ -191,8 +191,20 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
   }
 
   // ---- Step 3: legacy inbox-attachments/{uuid}-{name} → {taskDir}/attachments/ ----
+  //
+  // v36 起附件记录住在任务目录的 todo.json 里，`inbox_attachments` 表已经
+  // 退休 —— 没有它就查不出「这个文件属于哪个任务」，这一步只能跳过。
   try {
-    if (existsSync(opts.attachmentsDir)) {
+    const hasAttachmentTable = Boolean(
+      opts.db
+        .prepare<[], { name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'inbox_attachments'",
+        )
+        .get(),
+    );
+    if (!hasAttachmentTable) {
+      logger.warn('migrateV1Layout: inbox_attachments table retired — skipping the flat attachment sweep');
+    } else if (existsSync(opts.attachmentsDir)) {
       const files = readdirSync(opts.attachmentsDir);
       for (const f of files) {
         const oldPath = join(opts.attachmentsDir, f);

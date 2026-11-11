@@ -1,4 +1,4 @@
-import { cpSync, copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { app } from 'electron';
 import type Database from 'better-sqlite3';
@@ -88,15 +88,9 @@ export function buildManifest(opts: {
   // 标签目录条数来自配置文件（config.json），不再查数据库 —— v35 起
   // `tag_catalog` 表已经退休。
   const tagCount = opts.tagCount ?? 0;
-  let inboxCount = 0;
-  try {
-    const inboxRow = opts.db
-      .prepare<[], { c: number }>('SELECT COUNT(*) AS c FROM inbox_attachments')
-      .get();
-    inboxCount = inboxRow?.c ?? 0;
-  } catch {
-    // inbox_attachments table may be empty / pre-feature; inboxCount stays 0
-  }
+  // 附件记录 v36 起住在任务目录的 todo.json 里 —— 清单里的附件数改从磁盘
+  // 上的附件文件数得出（备份里真正带走的正是这些文件）。
+  const inboxCount = countAttachmentFiles(join(opts.rootDir, TODOS_SUBDIR));
   return {
     schemaVersion: readSchemaVersion(opts.db),
     generatedAt: new Date().toISOString(),
@@ -135,6 +129,29 @@ export function buildManifest(opts: {
         opts.sections.config,
     },
   };
+}
+
+/** 统计任务目录里的附件文件数（v36 起附件记录住在 todo.json 里，
+ *  备份清单要如实报告附件数量 —— 数磁盘上的文件最贴近备份内容）。 */
+function countAttachmentFiles(todosDir: string): number {
+  let total = 0;
+  let taskDirs: string[] = [];
+  try {
+    taskDirs = readdirSync(todosDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return 0;
+  }
+  for (const name of taskDirs) {
+    const dir = join(todosDir, name, 'attachments');
+    try {
+      total += readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).length;
+    } catch {
+      // 没有附件目录 = 这个任务没有附件。
+    }
+  }
+  return total;
 }
 
 /** Copy a directory if it exists, recording the total bytes copied.

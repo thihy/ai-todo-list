@@ -10,6 +10,7 @@ import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { InboxStore } from '../../src/main/files/inbox';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 import * as gitHistory from '../../src/main/git-history';
 
 // Execute the production callback with real SQLite/files/Git, without booting
@@ -47,7 +48,8 @@ describe('inbox.remove Git history', () => {
     db = openDb(join(root, 'todos.db'));
     repo = new TodoRepo(db.db);
     const directories = new TaskDirectoryStore(db.db, todosDir);
-    inbox = new InboxStore(db.db, join(root, 'legacy-attachments'), todosDir, (id) => directories.resolve(id));
+    const taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    inbox = new InboxStore(taskMeta, join(root, 'legacy-attachments'), todosDir, (id) => directories.resolve(id));
     broadcast = vi.fn();
     await gitHistory.ensureGitRepo(todosDir);
   });

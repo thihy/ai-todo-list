@@ -4,6 +4,8 @@ import { readdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import type Database from 'better-sqlite3';
 import { newId } from './schema';
+import { MemoryProgressLog, type ProgressLogStorage } from '../files/task-meta';
+import { PROGRESS_MERGE_WINDOW_MS } from '../../shared/constants';
 import { validateTaskMetadata } from '../../shared/task-metadata';
 import type {
   Priority,
@@ -31,7 +33,7 @@ import type {
  *  "添加描述成功后，动态中要记录 + 短时间内的进度更新要合并为一条". 60s felt
  *  too tight for users who type slowly; bumped to 5min so the burst covers
  *  a normal drag → popover → type → save round-trip comfortably. */
-export const PROGRESS_MERGE_WINDOW_MS = 5 * 60_000;
+export { PROGRESS_MERGE_WINDOW_MS };
 
 interface TodoRow {
   kind: TodoKind;
@@ -80,6 +82,11 @@ function rowToTodo(row: TodoRow, tags: string[], drawingIds: string[], attachmen
 }
 
 export class TodoRepo {
+  /** 进展时间线的存储（v36 起是文件，见 files/task-meta.ts）。 */
+  private readonly progressLog: ProgressLogStorage;
+  /** 附件 id 的来源（v36 起附件记录住在 todo.json）。 */
+  private readonly attachmentIds?: (todoId: ULID) => ULID[];
+
   constructor(
     private db: Database.Database,
     /** Hook invoked after a write that mutates the `tags` association
@@ -93,7 +100,17 @@ export class TodoRepo {
      *  has no compile-time dependency on the tag service; the wiring
      *  lives in src/main/index.ts (the bootstrap order). */
     private onTagsAttached?: (names: readonly string[]) => void,
-  ) {}
+    deps?: {
+      /** 进展时间线的存储。v36 起条目住在任务的 todo.json 里；没注入时
+       *  用内存兜底（单测 / 没有任务目录的早期路径）。 */
+      progressLog?: ProgressLogStorage;
+      /** 附件 id 的来源。v36 起附件记录也住在 todo.json，仓库层不再查表。 */
+      attachmentIds?: (todoId: ULID) => ULID[];
+    },
+  ) {
+    this.progressLog = deps?.progressLog ?? new MemoryProgressLog(newId);
+    this.attachmentIds = deps?.attachmentIds;
+  }
 
   list(filter: TodoFilter = {}): Todo[] {
     const where: string[] = [];
@@ -351,54 +368,15 @@ export class TodoRepo {
       .run(tabId, todoId);
   }
 
-  /** Burst-merge a new progress write: if the most recent log row for this
-   *  todo is within PROGRESS_MERGE_WINDOW_MS and shares the same note
-   *  signature (both null, or both equal strings), update that row's
-   *  percent in place. Otherwise INSERT a fresh row.
-   *
-   *  Returns the row that ended up representing this write (the merged-into
-   *  row, or the brand new one) so callers can echo the canonical id/
-   *  timestamp back to the renderer without an extra SELECT. */
+  /** 记一条进展。合并规则（窗口 + 备注签名）由存储层负责 ——
+   *  文件版见 files/task-meta.ts 的 mergeProgressEntry。 */
   private mergeOrAppendProgress(
     todoId: ULID,
     percent: number,
     note: string | null,
     now: number,
   ): ProgressLogEntry {
-    const latest = this.db
-      .prepare<
-        [ULID, number],
-        { id: string; percent: number; note: string | null; created_at: number }
-      >(
-        'SELECT id, percent, note, created_at FROM progress_log WHERE todo_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1',
-      )
-      .get(todoId, now - PROGRESS_MERGE_WINDOW_MS);
-    // Note signature must match exactly: a row with a real note ends the
-    // burst (the user explicitly recorded something — don't silently fold
-    // later no-note writes into it). NULLs match only NULLs.
-    const noteMatches =
-      latest !== undefined &&
-      ((latest.note === null && note === null) ||
-        (latest.note !== null && note !== null && latest.note === note));
-    if (latest && noteMatches) {
-      this.db
-        .prepare('UPDATE progress_log SET percent = ? WHERE id = ?')
-        .run(percent, latest.id);
-      return {
-        id: latest.id,
-        todoId,
-        percent,
-        note: latest.note,
-        createdAt: latest.created_at,
-      };
-    }
-    const id = newId();
-    this.db
-      .prepare(
-        'INSERT INTO progress_log (id, todo_id, percent, note, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run(id, todoId, percent, note, now);
-    return { id, todoId, percent, note, createdAt: now };
+    return this.progressLog.record(todoId, percent, note, now);
   }
 
   /** Record a progress entry: sets the todos.progress column AND appends a
@@ -425,24 +403,11 @@ export class TodoRepo {
         .run(clamped, now, todoId);
     });
     tx();
-    // Re-read the canonical row (post-merge) so the id/timestamp we hand
+    // Re-read the canonical entry (post-merge) so the id/timestamp we hand
     // back match what the next listProgress() call will return.
-    const canonical = this.db
-      .prepare<
-        [ULID],
-        { id: string; percent: number; note: string | null; created_at: number }
-      >(
-        'SELECT id, percent, note, created_at FROM progress_log WHERE todo_id = ? ORDER BY created_at DESC LIMIT 1',
-      )
-      .get(todoId);
+    const canonical = this.progressLog.list(todoId)[0];
     const finalEntry: ProgressLogEntry = canonical
-      ? {
-          id: canonical.id,
-          todoId,
-          percent: canonical.percent,
-          note: canonical.note,
-          createdAt: canonical.created_at,
-        }
+      ? canonical
       : { id: 'unknown', todoId, percent: clamped, note: normalizedNote, createdAt: now };
     return { entry: finalEntry, todo: this.get(todoId)! };
   }
@@ -455,21 +420,7 @@ export class TodoRepo {
   /** Audit timeline for a task, newest-first. Used by the detail editor's
    *  collapsible progress history. */
   listProgress(todoId: ULID): ProgressLogEntry[] {
-    const rows = this.db
-      .prepare<
-        [ULID],
-        { id: string; todo_id: string; percent: number; note: string | null; created_at: number }
-      >(
-        'SELECT id, todo_id, percent, note, created_at FROM progress_log WHERE todo_id = ? ORDER BY created_at DESC',
-      )
-      .all(todoId);
-    return rows.map((r) => ({
-      id: r.id,
-      todoId: r.todo_id,
-      percent: r.percent,
-      note: r.note,
-      createdAt: r.created_at,
-    }));
+    return this.progressLog.list(todoId);
   }
 
   /** Update the note on an existing progress_log entry (e.g. the user clicked
@@ -477,22 +428,7 @@ export class TodoRepo {
    *  percent + timestamp are preserved. Returns the updated entry, or null if
    *  the entry id doesn't exist. */
   updateProgressNote(entryId: string, note: string | null): ProgressLogEntry | null {
-    const row = this.db
-      .prepare<
-        [string],
-        { id: string; todo_id: string; percent: number; note: string | null; created_at: number }
-      >('SELECT id, todo_id, percent, note, created_at FROM progress_log WHERE id = ?')
-      .get(entryId);
-    if (!row) return null;
-    const trimmed = note?.trim() || null;
-    this.db.prepare('UPDATE progress_log SET note = ? WHERE id = ?').run(trimmed, entryId);
-    return {
-      id: row.id,
-      todoId: row.todo_id,
-      percent: row.percent,
-      note: trimmed,
-      createdAt: row.created_at,
-    };
+    return this.progressLog.updateNote(entryId, note);
   }
 
   /** Walk the parent_id chain from `candidate` to see if it eventually
@@ -720,9 +656,8 @@ export class TodoRepo {
   }
 
   private attachmentsFor(id: ULID): ULID[] {
-    return this.db
-      .prepare<[ULID], { id: string }>('SELECT id FROM inbox_attachments WHERE todo_id = ?')
-      .all(id)
-      .map((r) => r.id);
+    // v36 起附件记录住在任务的 todo.json 里 —— 仓库层不再查表，由注入的
+    // 提供者给出（生产环境是 TaskMetaStore）。
+    return this.attachmentIds?.(id) ?? [];
   }
 }

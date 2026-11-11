@@ -9,6 +9,7 @@ import { renameTaskDir, writeTodoJson } from '../files/rename-hooks';
 import { logger } from '../logger';
 import type { ULID } from '../../shared/todo-types';
 import type { TaskDirectoryStore } from '../files/task-directories';
+import type { TaskMetaStore } from '../files/task-meta';
 
 /** Push a coarse-grained data-changed event so the renderer's todo / list /
  *  stats hooks re-fetch after a mutation the user just made here (mirrors the
@@ -28,6 +29,8 @@ export function registerTodoHandlers(
   todosDir: string,
   resolveTaskDir: ResolveTaskDir,
   taskDirectories: TaskDirectoryStore,
+  /** 任务元数据文件（todo.json）—— 附件路径改写要靠它。 */
+  taskMeta?: TaskMetaStore,
 ): void {
   register('todo.list', (_e, req) => {
     try {
@@ -94,6 +97,7 @@ export function registerTodoHandlers(
           oldTitle,
           newTitle,
           taskDirectories,
+          taskMeta,
         });
         logger.info(
           `todo.update rename: dir=${result.dirRenamed ? 'moved' : 'unchanged'} inbox=${result.pathsUpdated}`,

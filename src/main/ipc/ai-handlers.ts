@@ -18,6 +18,7 @@ import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import * as composerInbox from '../ai/composer-inbox';
 import type Database from 'better-sqlite3';
+import type { TaskMetaStore } from '../files/task-meta';
 
 interface HandlerDeps {
   getMainWindow?: () => BrowserWindow | null;
@@ -27,12 +28,14 @@ interface HandlerDeps {
   conversations: ConversationRepo;
   md: MarkdownStore;
   drawings: DrawingStore;
-  /** Raw better-sqlite3 handle — used by the AI tool surface for raw
-   *  inbox_attachments INSERTs (mirrors inbox.attach IPC). */
+  /** Raw better-sqlite3 handle — used by the AI tool surface. 附件记录 v36 起
+   *  住在任务的 todo.json 里（mirrors inbox.attach IPC）。 */
   db: Database.Database;
   /** Absolute path to the directory where inbox attachments are copied
    *  on disk; used by the AI tool surface for inbox.attach / attachBlob. */
   attachmentsDir: string;
+  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
+  taskMeta: TaskMetaStore;
   /** Root data dir — parent of `.todo-list/`. Used by composer-inbox
    *  cleanup paths (delete / deleteMany / sweep) to wipe the per-conv
    *  AI composer attachments on disk. */
@@ -60,6 +63,7 @@ function buildRuntimeDeps(): AIRuntimeDeps | null {
     conversations: deps.conversations,
     db: deps.db,
     attachmentsDir: deps.attachmentsDir,
+    taskMeta: deps.taskMeta,
     settings: deps.settings,
     drawingCanvasHost: getDrawingCanvasHost(),
   };

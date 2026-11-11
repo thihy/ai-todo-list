@@ -247,8 +247,8 @@ export function useAttachments(todoId: string | null): {
 } {
   const [attachments, setAttachments] = useState<InboxAttachment[]>([]);
   // 'content' scope: inbox.remove broadcasts app:data-changed { scope: 'content' }
-  // (attachments live in inbox_attachments, which shares the content scope with
-  // the document workspace and the links section).
+  // (attachment records live in the task's todo.json since v36, which shares
+  // the content scope with the document workspace and the links section).
   const dataVersion = useDataVersion(['content']);
   const refresh = useCallback(async () => {
     if (!todoId) {
@@ -375,7 +375,7 @@ export function useDocument(
   return { content, version, save, saving, error };
 }
 
-// ----- Links (todo_links) -----
+// ----- Links (任务 todo.json 里的 links) -----
 //
 // 链接有自己的表：它没有文件，所以推导不出来，只能查 DB。
 

@@ -15,6 +15,8 @@ import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { renameTaskDir, writeTodoJson } from '../../src/main/files/rename-hooks';
 import * as paths from '../../src/main/files/paths';
+import { TaskDirectoryStore } from '../../src/main/files/task-directories';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 
 describe('renameTaskDir', () => {
   let dir: string;
@@ -56,17 +58,24 @@ describe('renameTaskDir', () => {
     expect(existsSync(oldDir)).toBe(false);
   });
 
-  it('rewrites inbox_attachments.file_path to the new dir', () => {
+  it('rewrites the attachment file paths to the new dir', () => {
     const t = repo.create({ title: 'A' }, 'x');
     const oldDir = paths.todoDir(todosDir, 'A', t.id);
     mkdirSync(join(oldDir, 'attachments'), { recursive: true });
     const attPath = join(oldDir, 'attachments', '01abc-note.txt');
     writeFileSync(attPath, 'data', 'utf8');
-    handle.db
-      .prepare(
-        'INSERT INTO inbox_attachments (id, todo_id, file_path, mime, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run('01abc', t.id, attPath, 'text/plain', Date.now());
+    // v36 起附件记录住在任务目录的 todo.json 里（以前是 inbox_attachments 表）。
+    const directories = new TaskDirectoryStore(handle.db, todosDir);
+    const taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    taskMeta.update(t.id, (meta) => {
+      meta.attachments.push({
+        id: '01abc',
+        todoId: t.id,
+        filePath: attPath,
+        mime: 'text/plain',
+        createdAt: Date.now(),
+      });
+    });
 
     const result = renameTaskDir({
       db: handle.db,
@@ -74,15 +83,14 @@ describe('renameTaskDir', () => {
       todoId: t.id,
       oldTitle: 'A',
       newTitle: 'B',
+      taskMeta,
     });
 
     expect(result.dirRenamed).toBe(true);
     expect(result.pathsUpdated).toBe(1);
-    const row = handle.db
-      .prepare<[string], { file_path: string }>('SELECT file_path FROM inbox_attachments WHERE id = ?')
-      .get('01abc');
     const expectedNewDir = join(todosDir, `${t.id.slice(0, 6)}-B`);
-    expect(row!.file_path).toBe(join(expectedNewDir, 'attachments', '01abc-note.txt'));
+    const record = taskMeta.read(t.id).attachments[0]!;
+    expect(record.filePath).toBe(join(expectedNewDir, 'attachments', '01abc-note.txt'));
   });
 
   it('is a no-op when the slug does not change', () => {

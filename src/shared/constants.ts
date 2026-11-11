@@ -52,6 +52,10 @@ export const THUMB_HEIGHT = 200;
 export const PERMISSION_DEFAULT_TIMEOUT_MS = 30_000;
 export const PERMISSION_DEADLINE_MS = PERMISSION_DEFAULT_TIMEOUT_MS;
 
+// 进展时间线的「连续写合并」窗口（毫秒）。用户在 5 分钟内连续拖动进度条
+// 时，所有写入折叠成一条，避免动态里堆出一串「进度 X% → Y%」。
+export const PROGRESS_MERGE_WINDOW_MS = 5 * 60_000;
+
 export const SEARCH_LIMIT_DEFAULT = 50;
 export const SEARCH_LIMIT_MAX = 200;
 

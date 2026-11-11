@@ -32,6 +32,13 @@ import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
 import { openDb, type DbHandle } from './db/schema';
+import { newId } from './ids';
+import { FileProgressLog, TaskMetaStore } from './files/task-meta';
+import {
+  readLegacyTaskChildrenArchive,
+  legacyTaskChildrenArchivePath,
+  importLegacyTaskChildren,
+} from './db/task-children-migration';
 import { TodoRepo } from './db/todo-repo';
 import { TagService, importLegacyTagCatalog } from './tags/tag-service';
 import { readLegacyTagCatalogArchive, legacyTagCatalogArchivePath } from './db/tag-legacy';
@@ -318,7 +325,40 @@ function bootstrap(): void {
     // a task (incl. ones AI tools created) lands in the catalog without a
     // separate settings-page round-trip.
     const tags = new TagService(handle.db, settings);
-    const repo = new TodoRepo(handle.db, (names) => tags.activateUsedNames(names));
+
+    // 任务目录 + 任务元数据文件。v36 起任务子数据（链接 / 附件 / 进展
+    // 时间线）住在任务目录的 todo.json 里，所以目录解析器要先建好。
+    const { TaskDirectoryStore } = await import('./files/task-directories');
+    const taskDirectories = new TaskDirectoryStore(handle.db, todosDir);
+    // Per-task dir lookup. The relative directory name is persisted in DB;
+    // all document stores therefore agree on one directory even after a
+    // title change or a failed filesystem rename.
+    const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
+    const taskMeta = new TaskMetaStore(todosDir, resolveTaskDir);
+    const progressLog = new FileProgressLog(taskMeta, newId);
+
+    const repo = new TodoRepo(handle.db, (names) => tags.activateUsedNames(names), {
+      progressLog,
+      attachmentIds: (id: ULID) => taskMeta.read(id).attachments.map((item) => item.id),
+    });
+
+    // v36 迁移把任务子数据（链接 / 附件 / 进展时间线）导出成了归档 JSON
+    // （见 src/main/db/task-children-migration.ts）。这里把它们并进各任务
+    // 的 todo.json —— 子数据从此跟着任务目录走。
+    try {
+      const legacyChildren = readLegacyTaskChildrenArchive(rootDir);
+      const legacyTaskCount = Object.keys(legacyChildren).length;
+      if (legacyTaskCount > 0) {
+        const moved = importLegacyTaskChildren(taskMeta, legacyChildren);
+        logger.info(
+          `task-children: migrated ${moved} record(s) into todo.json for ${legacyTaskCount} task(s)`,
+        );
+        rmSync(legacyTaskChildrenArchivePath(rootDir), { force: true });
+      }
+    } catch (err) {
+      // 迁移失败不能挡住启动：数据还在归档里，下次启动会重试。
+      logger.warn(`task-children: legacy import failed: ${(err as Error).message}`);
+    }
     register('app.compactProgress', (_event, req) => {
       const todo = repo.get(req.todoId);
       if (!todo || todo.deletedAt !== null) return failResult('todo_not_found', '任务不存在或已删除');
@@ -332,8 +372,6 @@ function bootstrap(): void {
       if (todo.kind === 'group') return failResult('group_untracked', '分组不参与待办跟踪');
       return okResult(await compact.popupTaskMenu(todo));
     });
-    const { TaskDirectoryStore } = await import('./files/task-directories');
-    const taskDirectories = new TaskDirectoryStore(handle.db, todosDir);
     const conversations = new ConversationRepo(handle.db);
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();
@@ -356,10 +394,6 @@ function bootstrap(): void {
     mark('tag-catalog-seeded');
 
     startupState.setCorePhase('file-stores');
-    // Per-task dir lookup. The relative directory name is persisted in DB;
-    // all document stores therefore agree on one directory even after a
-    // title change or a failed filesystem rename.
-    const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
     // 正文镜像（搜索片段用）由数据库层写：文件层不碰 SQLite，正文和历史都在
     // 文件与 Git 里。
     const mirrorBody = (id: ULID, body: string): void => { repo.mirrorBody(id, body); };
@@ -371,8 +405,8 @@ function bootstrap(): void {
     const taskFiles = new TaskFileIndex();
     const drawings = new DrawingStore(drawingsDir, resolveTaskDir, taskFiles);
     const docs = new DocumentStore(taskFiles, resolveTaskDir, mirrorBody);
-    const links = new LinkStore(handle.db);
-    const inbox = new InboxStore(handle.db, attachmentsDir, todosDir, resolveTaskDir);
+    const links = new LinkStore(taskMeta);
+    const inbox = new InboxStore(taskMeta, attachmentsDir, todosDir, resolveTaskDir);
     mark('file-stores-constructed');
 
     // Schema v24 exported legacy DB-only documents. Runtime reads local files directly.
@@ -408,7 +442,7 @@ function bootstrap(): void {
     startupState.setCorePhase('ipc');
     installRouter();
     registerStartupHandler(retryHooks);
-    registerTodoHandlers(repo, md, handle.db, todosDir, resolveTaskDir, taskDirectories);
+    registerTodoHandlers(repo, md, handle.db, todosDir, resolveTaskDir, taskDirectories, taskMeta);
     registerContentHandlers(md, drawings, repo);
     // AI 绘图（B 版）：画布握手 + apply 派发。与 content.* 分开放是因为它
     // 持有跨调用的 in-flight 状态（谁在等画布就绪、谁在等回执），和内容
@@ -451,7 +485,7 @@ function bootstrap(): void {
     });
     registerSettingsHandlers(settings, handle, rootDir);
     const pet = new PetService({ getEndpoint: () => resolveEndpoint(settings.get()), repo, md, drawings,
-      conversations, db: handle.db, attachmentsDir, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
+      conversations, db: handle.db, attachmentsDir, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
     registerDiagnosticsHandlers(settings, handle.db);
     registerHealthHandlers(handle.db);
 
@@ -519,7 +553,7 @@ function bootstrap(): void {
           const aiService = createAIService();
           const { registerAiHandlers, bindAiDeps } = await import('./ipc/ai-handlers');
           registerAiHandlers(aiService);
-          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, db: handle.db, attachmentsDir, rootDir, getMainWindow: () => main });
+          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, db: handle.db, attachmentsDir, taskMeta, rootDir, getMainWindow: () => main });
           logger.info(`startup[ai]: Pi SDK handlers registered (${reason}) @ ${Date.now() - aiStart}ms`);
 
           await warmupAIRuntime({
@@ -530,6 +564,7 @@ function bootstrap(): void {
             conversations,
             db: handle.db,
             attachmentsDir,
+            taskMeta,
             settings,
             drawingCanvasHost: getDrawingCanvasHost(),
           });

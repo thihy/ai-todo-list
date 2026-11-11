@@ -1,17 +1,17 @@
-// Inbox attachment storage. Each attachment is a file on disk referenced by
-// an `inbox_attachments` DB row.
+// Inbox attachment storage. Each attachment is a file on disk plus a record
+// in the task's todo.json (v36+; before that the record was a row in the
+// `inbox_attachments` table).
 //
 // Per-task layout (post-refactor):
 //
 //   {dataDir}/todos/{slug}/attachments/{id}-{name}
 //
-// The DB row's `file_path` column stores the absolute on-disk path (so the
-// `attachment://` protocol handler can stream bytes without re-resolving
-// anything). Attachments are NOT documents: they have no task-directory file,
-// so they never got a task_documents row to begin with (schema v21 deletes
-// that table). This store is their whole truth.
+// The record stores the absolute on-disk path (so the `attachment://`
+// protocol handler can stream bytes without re-resolving anything).
+// Attachments are NOT documents: they have no task-directory file, so they
+// never got a task_documents row to begin with (schema v21 deletes that
+// table).
 
-import type Database from 'better-sqlite3';
 import {
   copyFileSync,
   existsSync,
@@ -24,33 +24,16 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { ULID } from '../../shared/todo-types';
-import { newId } from '../db/schema';
+import { newId } from '../ids';
 import { logger } from '../logger';
 import { mimeExt, sanitizeName } from '../util/mime';
 import type { InboxAttachment } from '../../shared/todo-types';
 import { attachmentFile } from './paths';
-
-interface AttachRow {
-  id: string;
-  todo_id: string;
-  file_path: string;
-  mime: string;
-  created_at: number;
-}
-
-function rowToAttach(row: AttachRow): InboxAttachment {
-  return {
-    id: row.id,
-    todoId: row.todo_id,
-    filePath: row.file_path,
-    mime: row.mime,
-    createdAt: row.created_at,
-  };
-}
+import type { TaskMetaStore } from './task-meta';
 
 export class InboxStore {
   constructor(
-    private db: Database.Database,
+    private readonly store: TaskMetaStore,
     /** Legacy root used to keep any pre-refactor flat files findable for
      *  the migration sweep (Commit 8). New writes go under per-task
      *  {todosDir}/{slug}/attachments/. */
@@ -82,26 +65,20 @@ export class InboxStore {
 
   /** List a task's attachments in upload order (oldest first). */
   list(todoId: ULID): InboxAttachment[] {
-    return this.db
-      .prepare<[ULID], AttachRow>(
-        'SELECT id, todo_id, file_path, mime, created_at FROM inbox_attachments WHERE todo_id = ? ORDER BY created_at ASC, id ASC',
-      )
-      .all(todoId)
-      .map(rowToAttach);
+    return [...this.store.read(todoId).attachments].sort(
+      (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+    );
   }
 
-  /** Look up a single attachment row (no file read). */
+  /** Look up a single attachment record (no file read). */
   get(id: ULID): InboxAttachment | null {
-    const row = this.db
-      .prepare<[ULID], AttachRow>(
-        'SELECT id, todo_id, file_path, mime, created_at FROM inbox_attachments WHERE id = ?',
-      )
-      .get(id);
-    return row ? rowToAttach(row) : null;
+    const owner = this.store.attachmentOwner(id);
+    if (!owner) return null;
+    return this.store.read(owner).attachments.find((item) => item.id === id) ?? null;
   }
 
   /** Copy a file from `filePath` into the per-task attachments dir + record
-   *  the row. `id` param is the todoId (matches the legacy `inbox.attach`
+   *  it. `id` param is the todoId (matches the legacy `inbox.attach`
    *  arg shape). */
   attach(todoId: ULID, filePath: string, mime: string): InboxAttachment {
     const id = newId();
@@ -110,15 +87,14 @@ export class InboxStore {
     const target = attachmentFile(taskDir, filename);
     copyFileSync(filePath, target);
     const now = Date.now();
-    this.db
-      .prepare(
-        'INSERT INTO inbox_attachments (id, todo_id, file_path, mime, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run(id, todoId, target, mime, now);
-    return { id, todoId, filePath: target, mime, createdAt: now };
+    const record: InboxAttachment = { id, todoId, filePath: target, mime, createdAt: now };
+    this.store.update(todoId, (meta) => {
+      meta.attachments.push(record);
+    });
+    return record;
   }
 
-  /** Decode a data: URL (base64 or percent-encoded) into a file + record row.
+  /** Decode a data: URL (base64 or percent-encoded) into a file + record.
    *  Used for pasted/dropped images from the renderer. */
   attachBlob(todoId: ULID, dataUrl: string, filename: string, mime: string): InboxAttachment {
     const id = newId();
@@ -135,12 +111,11 @@ export class InboxStore {
     const target = attachmentFile(taskDir, fname);
     writeFileSync(target, buf);
     const now = Date.now();
-    this.db
-      .prepare(
-        'INSERT INTO inbox_attachments (id, todo_id, file_path, mime, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run(id, todoId, target, mime, now);
-    return { id, todoId, filePath: target, mime, createdAt: now };
+    const record: InboxAttachment = { id, todoId, filePath: target, mime, createdAt: now };
+    this.store.update(todoId, (meta) => {
+      meta.attachments.push(record);
+    });
+    return record;
   }
 
   /** Read an attachment's bytes back as a data: URL so the renderer can embed
@@ -159,33 +134,35 @@ export class InboxStore {
     return { dataUrl: `data:${row.mime};base64,${b64}`, mime: row.mime, filename };
   }
 
-  /** Delete the file + the DB row. Idempotent — a missing file is not an
-   *  error (the row is still removed). */
+  /** Delete the file + the record. Idempotent — a missing file is not an
+   *  error (the record is still removed). */
   remove(id: ULID): void {
     const row = this.get(id);
     if (row && existsSync(row.filePath)) {
       try {
         unlinkSync(row.filePath);
       } catch {
-        // best-effort; the row is the source of truth and will be removed.
+        // best-effort; the record is the source of truth and will be removed.
       }
     }
-    this.db.prepare('DELETE FROM inbox_attachments WHERE id = ?').run(id);
+    const owner = this.store.attachmentOwner(id);
+    if (!owner) return;
+    this.store.update(owner, (meta) => {
+      meta.attachments = meta.attachments.filter((item) => item.id !== id);
+    });
   }
 
   /**
    * Rename an attachment. Five things happen in order:
    *
-   *   1. Locate the inbox_attachments row (throws if missing).
+   *   1. Locate the attachment record (throws if missing).
    *   2. Rename the on-disk file from `{ulid}-{oldName}.{ext}` to
    *      `{ulid}-{newName}.{ext}`. The ulid stays at the front so the file
    *      is still findable by id (InboxStore.read strips it on read-back);
    *      only the human-facing portion of the filename changes.
-   *   3. Update `inbox_attachments.file_path` to the new absolute path so the
+   *   3. Update the record's filePath to the new absolute path so the
    *      `attachment://<id>` protocol handler keeps serving bytes from the
-   *      same id. That row is the attachment's only display name — there is
-   *      no companion document row to keep in sync (schema v21 dropped
-   *      task_documents; attachments never had a task-directory file).
+   *      same id.
    *   4. Sweep every progress / note_md file belonging to this task and
    *      replace `![oldAlt](attachment://<id>)` with
    *      `![newTitle](attachment://<id>)` so inline images stay in sync. The
@@ -193,10 +170,10 @@ export class InboxStore {
    *      the caller owns the write + version bump + content broadcast.
    *
    * The disk rename is best-effort: if it fails (e.g. cross-platform path
-   * collision, read-only FS) the DB still updates — the user-visible name
-   * change survives even when the file basename can't be touched, and the
-   * protocol handler still streams from the new path on the next read-back
-   * attempt.
+   * collision, read-only FS) the record still updates — the user-visible
+   * name change survives even when the file basename can't be touched, and
+   * the protocol handler still streams from the new path on the next
+   * read-back attempt.
    */
   rename(
     id: ULID,
@@ -222,14 +199,16 @@ export class InboxStore {
         if (existsSync(row.filePath)) renameSync(row.filePath, newPath);
         else logger.warn(`inbox.rename: source missing on disk, skip fs rename: ${row.filePath}`);
       } catch (err) {
-        logger.warn(`inbox.rename: filesystem rename failed, keeping DB update: ${(err as Error).message}`);
+        logger.warn(`inbox.rename: filesystem rename failed, keeping record update: ${(err as Error).message}`);
       }
     }
 
-    // --- (3) update inbox_attachments.file_path in a single SQL ---
-    this.db
-      .prepare('UPDATE inbox_attachments SET file_path = ? WHERE id = ?')
-      .run(newPath, id);
+    // --- (3) update the record's file path ---
+    this.store.update(row.todoId, (meta) => {
+      meta.attachments = meta.attachments.map((item) =>
+        item.id === id ? { ...item, filePath: newPath } : item,
+      );
+    });
 
     // --- (4) sweep progress / note_md files, rewrite inline image alts ---
     const taskDir = this.taskDirFor(row.todoId);

@@ -30,6 +30,8 @@ import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 
 import { DocumentStore, LinkStore, fileVersion } from '../../src/main/files/documents';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
+import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { TaskFileIndex } from '../../src/main/files/task-files';
 import * as paths from '../../src/main/files/paths';
 
@@ -358,11 +360,16 @@ describe('LinkStore CRUD（schema v21）', () => {
   let repo: TodoRepo;
   let links: LinkStore;
 
+  let taskMeta: TaskMetaStore;
+
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-links-'));
     handle = openDb(join(dir, 'db.sqlite'));
     repo = new TodoRepo(handle.db);
-    links = new LinkStore(handle.db);
+    const todosDir = join(dir, 'todos');
+    const directories = new TaskDirectoryStore(handle.db, todosDir);
+    taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    links = new LinkStore(taskMeta);
   });
   afterEach(() => {
     handle.close();
@@ -382,8 +389,9 @@ describe('LinkStore CRUD（schema v21）', () => {
     const second = links.add(t.id, 'https://example.com', 'Example');
     // list 按添加顺序（旧 → 新）。created_at 同毫秒时排序退化成随机 ULID，
     // 所以先把两个时间戳钉死，让顺序这条保证可断言。
-    handle.db.prepare('UPDATE todo_links SET created_at = ? WHERE id = ?').run(1, link.id);
-    handle.db.prepare('UPDATE todo_links SET created_at = ? WHERE id = ?').run(2, second.id);
+    taskMeta.update(t.id, (meta) => {
+      for (const item of meta.links) item.createdAt = item.id === link.id ? 1 : 2;
+    });
     expect(links.list(t.id).map((l) => l.id)).toEqual([link.id, second.id]);
 
     links.remove(link.id);

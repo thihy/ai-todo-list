@@ -16,6 +16,8 @@ import { basename, join } from 'node:path';
 import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { InboxStore } from '../../src/main/files/inbox';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
+import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import * as paths from '../../src/main/files/paths';
 
 describe('InboxStore per-task layout', () => {
@@ -23,21 +25,26 @@ describe('InboxStore per-task layout', () => {
   let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let inbox: InboxStore;
+  let taskMeta: TaskMetaStore;
   let todosDir: string;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-inbox-'));
     handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(handle.db);
     todosDir = join(dir, 'todos');
+    const directories = new TaskDirectoryStore(handle.db, todosDir);
+    // 目录解析走 TaskDirectoryStore（只查 DB）—— 不能走 repo.get()，
+    // 那会绕回附件列表形成死循环。
+    const resolveTaskDir = (id: string): string => directories.resolve(id);
+    taskMeta = new TaskMetaStore(todosDir, resolveTaskDir);
+    repo = new TodoRepo(handle.db, undefined, {
+      attachmentIds: (id) => taskMeta.read(id).attachments.map((item) => item.id),
+    });
     inbox = new InboxStore(
-      handle.db,
+      taskMeta,
       join(dir, 'attachments'),
       todosDir,
-      (id) => {
-        const t = repo.get(id);
-        return paths.todoDir(todosDir, (t?.title as string | undefined) ?? paths.UNTITLED_SLUG, id);
-      },
+      resolveTaskDir,
     );
   });
   afterEach(() => {

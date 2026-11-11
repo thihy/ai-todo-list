@@ -7,6 +7,7 @@ import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { DocumentStore, LinkStore } from '../../src/main/files/documents';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 import { registerDocumentHandlers } from '../../src/main/ipc/document-handlers';
 
 const harness = vi.hoisted(() => ({ handlers: new Map<string, (event: unknown, req: any) => any>(),
@@ -29,10 +30,11 @@ describe('local document and link IPC', () => {
     root = mkdtempSync(join(tmpdir(), 'document-ipc-'));
     db = openDb(join(root, 'todos.db'));
     taskId = new TodoRepo(db.db).create({ title: '本地文件' }).id;
-    const dirs = new TaskDirectoryStore(db.db, join(root, 'todos'));
+    const todosDir = join(root, 'todos');
+    const dirs = new TaskDirectoryStore(db.db, todosDir);
     taskDir = dirs.resolve(taskId);
-    links = new LinkStore(db.db);
-    registerDocumentHandlers(new DocumentStore(), links, (id) => dirs.resolve(id), join(root, 'todos'));
+    links = new LinkStore(new TaskMetaStore(todosDir, (id) => dirs.resolve(id)));
+    registerDocumentHandlers(new DocumentStore(), links, (id) => dirs.resolve(id), todosDir);
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
   it('refresh invalidates lists and open content after external edits without DB documents', async () => {
@@ -70,7 +72,9 @@ describe('local document and link IPC', () => {
     expect(harness.open).toHaveBeenCalledWith(path);
     expect((await call('link.openLocal', { id: link.id, action: 'reveal' })).ok).toBe(true);
     expect(harness.reveal).toHaveBeenCalledWith(path);
-    expect(readdirSync(taskDir)).toEqual([]);
+    // 链接记录住在任务目录的 todo.json 里（v36 起），但它不是文档 ——
+    // 目录里除了 todo.json 不该多出任何文件。
+    expect(readdirSync(taskDir)).toEqual(['todo.json']);
     const web = links.add(taskId, 'https://example.com');
     expect((await call('link.openLocal', { id: web.id, action: 'open' })).ok).toBe(false);
     expect((await call('link.openLocal', { id: link.id, action: 'bad' })).ok).toBe(false);
