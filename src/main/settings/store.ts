@@ -15,6 +15,7 @@ import { normaliseCompactPreferences } from '../../shared/compact-preferences';
 import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
 import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, LogLevel } from '../../shared/ai-types';
 import type { TagDef } from '../../shared/todo-types';
+import { linkAppEntrySchema, type LinkAppEntry } from '../../shared/app-links';
 import { validateFileAccessPatch, standardSkillRoot } from '../ai/file-access';
 import { resolveAIWorkspace } from '../ai/workspace';
 import { normaliseModelTokenLimits, resolveModelTokenLimits, validateModelLimitsMap, type ModelTokenLimits } from '../../shared/model-token-limits';
@@ -47,6 +48,10 @@ export interface PersistedSettings {
    *  tags by plain string (Todo.tags); this holds the palette + autocomplete
    *  source, managed in Settings. */
   tags: TagDef[];
+  /** 应用链接配置（应用 + 模板定义 + 置顶/最近使用）。v34 之前这些数据
+   *  住在 SQLite 的 `link_applications` 表；现在搬进配置文件。任务里的
+   *  链接实例不在这里 —— 它们归 todo.json。 */
+  linkApplications: LinkAppEntry[];
   /** 「今日待办」 reminder time (HH:MM, 24h). When the clock matches and the
    *  user hasn't planned any tasks for today, the main process fires an OS
    *  notification (see src/main/notification/plan-reminder.ts). Default
@@ -122,6 +127,7 @@ const DEFAULTS: PersistedSettings = {
   userAgent: DEFAULT_AI_USER_AGENT,
   archiveAfterDays: 1,
   tags: [],
+  linkApplications: [],
   dailyPlanReminderTime: '09:00',
   lastPlanGuideDate: null,
   snoozePlanGuideUntil: null,
@@ -139,6 +145,22 @@ const DEFAULTS: PersistedSettings = {
   skillDirs: [],
   logLevel: 'info',
 };
+
+/** 复制一条应用链接配置。配置全是 JSON 可序列化的，直接走 JSON 克隆。 */
+function cloneLinkApp(app: LinkAppEntry): LinkAppEntry {
+  return JSON.parse(JSON.stringify(app)) as LinkAppEntry;
+}
+
+/** 把配置文件里的应用链接配置过滤成合法项。坏项被丢掉，不影响其余配置。 */
+function normaliseLinkApplications(raw: unknown): LinkAppEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LinkAppEntry[] = [];
+  for (const item of raw) {
+    const parsed = linkAppEntrySchema.safeParse(item);
+    if (parsed.success) out.push(parsed.data);
+  }
+  return out;
+}
 
 /** Accept the literal string set; unknown / missing → 'info'. Used by load() to
  *  normalise a possibly-stale config.json (e.g. someone hand-edits it to
@@ -209,6 +231,9 @@ export class SettingsStore {
     delete (merged as Record<string, unknown>).theme;
       // logLevel：损坏字面量 / 缺失字段都回退到 'info'，不让 logger 阈值被脏值卡住。
       merged.logLevel = normaliseLogLevel(raw.logLevel);
+      // 应用链接配置可能被用户手改过：逐项校验，坏项直接丢掉而不是
+      // 让整个配置文件加载失败。
+      merged.linkApplications = normaliseLinkApplications(raw.linkApplications);
       merged.aiEnterAction = raw.aiEnterAction === 'steer' ? 'steer' : 'queue';
       merged.compactWindow = normaliseCompactPreferences(raw.compactWindow);
       try {
@@ -233,6 +258,26 @@ export class SettingsStore {
 
   get(): PersistedSettings {
     return { ...this.cache, autoUpdate: false };
+  }
+
+  /** 已配置的应用链接（应用 + 模板 + 置顶/最近使用）。
+   *
+   *  返回的是副本 —— 外部改了返回的模板名，不该顺手改掉已保存的定义
+   *  （否则「模板变了 → 版本递增」就再也检测不到了）。 */
+  getLinkApplications(): LinkAppEntry[] {
+    return this.cache.linkApplications.map(cloneLinkApp);
+  }
+
+  /** 整体替换应用链接配置。调用方（LinkAppStore）负责合并语义。 */
+  setLinkApplications(apps: LinkAppEntry[]): void {
+    this.cache = { ...this.cache, linkApplications: apps.map(cloneLinkApp) };
+    this.persist();
+  }
+
+  /** 配置文件绝对路径。备份要把这份配置一起带走 —— 应用链接配置、
+   *  标签目录等用户配置都住在里面，不在数据库里。 */
+  getConfigPath(): string {
+    return this.path;
   }
 
   /** Resolved data directory (absolute). Falls back to the default location. */

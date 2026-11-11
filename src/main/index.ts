@@ -7,7 +7,7 @@ import { CompactWindowController } from './compact-window';
 import { PetService } from './pet/service';
 import { registerAutomations } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, statSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, readdirSync, rmSync } from 'node:fs';
 import { cpSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { userInfo } from 'node:os';
@@ -23,7 +23,8 @@ import { registerUpdaterHandlers } from './ipc/updater-handler';
 import { registerBackupHandlers } from './ipc/backup-handler';
 import { registerLinkHandlers } from './ipc/link-handlers';
 import { registerAppLinkHandlers } from './ipc/app-link-handlers';
-import { LinkAppRepo } from './db/link-app-repo';
+import { LinkAppStore, importLegacyLinkApps } from './settings/link-app-store';
+import { readLegacyLinkAppArchive, legacyLinkAppArchivePath } from './db/link-app-legacy';
 import { registerCapturePreviewHandler } from './ipc/capture-preview-handler';
 import { registerStartupHandler } from './ipc/startup-handler';
 import { resolveEndpoint } from './ai/endpoints';
@@ -279,6 +280,22 @@ function bootstrap(): void {
     const handle = openDb(dbPath);
     mark('db-opened');
 
+    // v34 迁移把 `link_applications` 表导出成了归档 JSON（见
+    // src/main/db/link-app-legacy.ts）。这里把它并进配置文件 —— 应用链接
+    // 配置从此住在 config.json，不再是数据库里的一张表。
+    try {
+      const legacyRows = readLegacyLinkAppArchive(rootDir);
+      if (legacyRows.length) {
+        const moved = importLegacyLinkApps(settings, legacyRows);
+        logger.info(`link-apps: migrated ${moved} application config(s) into config.json`);
+        // 归档已消费 —— 删掉，避免下次启动重复并入。
+        rmSync(legacyLinkAppArchivePath(rootDir), { force: true });
+      }
+    } catch (err) {
+      // 迁移失败不能挡住启动：配置还在归档里，下次启动会重试。
+      logger.warn(`link-apps: legacy import failed: ${(err as Error).message}`);
+    }
+
     // TagRepo owns the tag_catalog table + rename/merge/cleanup flow. The
     // TodoRepo hook below ensures any tag name attached to a task (incl.
     // ones AI tools created) lands in the catalog without a separate
@@ -392,7 +409,7 @@ function bootstrap(): void {
     // 持有跨调用的 in-flight 状态（谁在等画布就绪、谁在等回执），和内容
     // 存储的职责是两回事。
     registerDrawingCanvasHandlers();
-    const appLinks = new LinkAppRepo(handle.db);
+    const appLinks = new LinkAppStore(settings);
     registerDocumentHandlers(docs, links, resolveTaskDir, todosDir, appLinks);
     registerAppLinkHandlers(appLinks, links);
     registerLinkHandlers();
@@ -440,7 +457,11 @@ function bootstrap(): void {
     // bounded by the size of `todos.db` + the durable file
     // projections; the SQLite copy uses better-sqlite3's online
     // backup API which handles WAL correctly.
-    registerBackupHandlers({ rootDir, db: handle.db });
+    registerBackupHandlers({
+      rootDir,
+      db: handle.db,
+      configPath: settings.getConfigPath(),
+    });
     registerAppHandlers(rootDir, () => main);
     registerCaptureHandlers(repo, md);
     registerCapturePreviewHandler();

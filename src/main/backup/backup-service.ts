@@ -1,9 +1,10 @@
-import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { app } from 'electron';
 import type Database from 'better-sqlite3';
 import type { BackupManifest } from '../../shared/ipc-schema';
 import { SCHEMA_VERSION } from '../db/schema';
+import { CONFIG_FILENAME } from '../../shared/constants';
 import { logger } from '../logger';
 
 const TODOS_SUBDIR = 'todos';
@@ -18,6 +19,10 @@ export interface CreateBackupOptions {
   /** Absolute path to the directory the user picked via the folder picker.
    *  The backup is written into a uniquely-named subfolder inside it. */
   destDir: string;
+  /** Absolute path to the user config file (config.json). It holds user
+   *  configuration that lives outside the database (app-link definitions),
+   *  so the backup must carry it or a restore loses that configuration. */
+  configPath?: string;
 }
 
 export interface CreateBackupResult {
@@ -67,8 +72,8 @@ function readSchemaVersion(db: Database.Database): number {
 export function buildManifest(opts: {
   rootDir: string;
   db: Database.Database;
-  sections: { db: number; todos: number; drawings: number; attachments: number };
-  includeSections: { todos: boolean; drawings: boolean; attachments: boolean };
+  sections: { db: number; todos: number; drawings: number; attachments: number; config: number };
+  includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean };
 }): BackupManifest {
   const todosRow = opts.db
     .prepare<[], { c: number }>("SELECT COUNT(*) AS c FROM todos WHERE deleted_at IS NULL")
@@ -112,6 +117,7 @@ export function buildManifest(opts: {
       todos: opts.includeSections.todos,
       drawings: opts.includeSections.drawings,
       attachments: opts.includeSections.attachments,
+      config: opts.includeSections.config,
       // Explicit literal — the field is a discriminator for restore to
       // know whether session logs need to be replayed vs recreated
       // empty. MVP-1 always skips them, but the field stays in the
@@ -123,11 +129,13 @@ export function buildManifest(opts: {
       todos: opts.sections.todos,
       drawings: opts.sections.drawings,
       attachments: opts.sections.attachments,
+      config: opts.sections.config,
       total:
         opts.sections.db +
         opts.sections.todos +
         opts.sections.drawings +
-        opts.sections.attachments,
+        opts.sections.attachments +
+        opts.sections.config,
     },
   };
 }
@@ -208,6 +216,15 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       join(backupPath, ATTACHMENTS_SUBDIR),
     );
 
+    // 3) 用户配置（config.json）。它不在数据目录里，但装着应用链接
+    // 配置等用户数据 —— 不带走就等于备份没有这部分内容。
+    let configBytes = 0;
+    if (opts.configPath && existsSync(opts.configPath)) {
+      const configDest = join(backupPath, CONFIG_FILENAME);
+      copyFileSync(opts.configPath, configDest);
+      configBytes = statSync(configDest).size;
+    }
+
     const includeSections = {
       // `existsSync` was the gate inside `copySectionIfExists`; we
       // re-check here so the manifest reflects what we ACTUALLY wrote
@@ -216,6 +233,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       todos: existsSync(join(rootDir, TODOS_SUBDIR)),
       drawings: existsSync(join(rootDir, DRAWINGS_SUBDIR)),
       attachments: existsSync(join(rootDir, ATTACHMENTS_SUBDIR)),
+      config: configBytes > 0,
     };
 
     const manifest = buildManifest({
@@ -226,6 +244,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
         todos: todosBytes,
         drawings: drawingsBytes,
         attachments: attachmentsBytes,
+        config: configBytes,
       },
       includeSections,
     });
@@ -242,7 +261,8 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
 
     logger.info(
       `backup: wrote ${backupPath} (db=${dbSize}B todos=${todosBytes}B ` +
-        `drawings=${drawingsBytes}B attachments=${attachmentsBytes}B) in ${Date.now() - t0}ms`,
+        `drawings=${drawingsBytes}B attachments=${attachmentsBytes}B config=${configBytes}B) ` +
+        `in ${Date.now() - t0}ms`,
     );
 
     return { path: backupPath, manifest };

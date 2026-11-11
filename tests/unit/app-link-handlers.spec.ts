@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
-import { LinkAppRepo } from '../../src/main/db/link-app-repo';
+import { LinkAppStore } from '../../src/main/settings/link-app-store';
+import { SettingsStore } from '../../src/main/settings/store';
 import { DocumentStore, LinkStore } from '../../src/main/files/documents';
 import { APP_LINK_PRESETS } from '../../src/shared/app-links';
 import { registerAppLinkHandlers, registrySchemes } from '../../src/main/ipc/app-link-handlers';
@@ -39,7 +40,7 @@ vi.mock('../../src/main/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn()
 describe('application link IPC boundaries', () => {
   let dir: string;
   let handle: ReturnType<typeof openDb>;
-  let repo: LinkAppRepo;
+  let repo: LinkAppStore;
   let links: LinkStore;
   let todoId: string;
   const call = (channel: string, req?: unknown): any =>
@@ -49,7 +50,9 @@ describe('application link IPC boundaries', () => {
     h.handlers.clear();
     dir = mkdtempSync(join(tmpdir(), 'app-links-'));
     handle = openDb(join(dir, 'todos.db'));
-    repo = new LinkAppRepo(handle.db);
+    // 应用链接配置住在配置文件里 —— 用一个独立的 userData 目录，
+    // 别和 todos.db 混在一起。
+    repo = new LinkAppStore(new SettingsStore(join(dir, 'userData')));
     links = new LinkStore(handle.db);
     todoId = new TodoRepo(handle.db).create({ title: '协议连接' }).id;
     registerAppLinkHandlers(repo, links);

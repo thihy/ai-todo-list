@@ -978,6 +978,9 @@ export interface BackupManifest {
     todos: boolean;
     drawings: boolean;
     attachments: boolean;
+    /** 用户配置文件（config.json）—— 应用链接配置等用户配置住在里面，
+     *  不在数据库里。备份必须带上它，否则还原后配置全丢。 */
+    config: boolean;
     aiSessions: false;
   };
   /** Total bytes written per section. Sum = total backup size. */
@@ -986,6 +989,7 @@ export interface BackupManifest {
     todos: number;
     drawings: number;
     attachments: number;
+    config: number;
     total: number;
   };
 }

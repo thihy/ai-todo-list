@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { APP_LINK_PRESETS, renderAppLink, validateApplication } from '../../shared/app-links';
-import { LinkAppRepo } from '../db/link-app-repo';
+import { LinkAppStore } from '../settings/link-app-store';
 import { LinkStore } from '../files/documents';
 import { newId } from '../db/schema';
 import type { DomainToolDeps, DomainToolExecution } from './domain-types';
@@ -10,9 +10,10 @@ const parameters = (value: string): Record<string, string> =>
   z.record(z.string().max(4096)).parse(JSON.parse(value));
 const changed = async () => (await import('../ipc/broadcast')).broadcastDataChanged('content');
 
-/** Lazy stores keep registration side-effect free and use the SAME DB as settings. */
+/** Lazy stores keep registration side-effect free and use the SAME settings
+ *  store the Settings UI writes to. */
 export function appLinkToolDefinitions(deps: DomainToolDeps) {
-  const apps = () => new LinkAppRepo(deps.db);
+  const apps = () => new LinkAppStore(deps.settings);
   const links = () => new LinkStore(deps.db);
   const realTask = (id: string) => {
     const todo = deps.repo.get(id as never);

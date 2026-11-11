@@ -7,10 +7,14 @@ import {
   renderAppLink,
   validateApplication,
 } from '../../src/shared/app-links';
-import { LinkAppRepo } from '../../src/main/db/link-app-repo';
+import { LinkAppStore } from '../../src/main/settings/link-app-store';
+import { SettingsStore } from '../../src/main/settings/store';
 import { LinkStore } from '../../src/main/files/documents';
 import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 describe('application link definitions', () => {
   it('validates text patterns, array bounds and enum values at link generation', () => {
@@ -115,8 +119,9 @@ describe('application link definitions', () => {
 describe('application configuration and instance persistence', () => {
   it('keeps saved instances and editable snapshots after configuration changes and deletion', () => {
     const handle = openDb(':memory:');
+    const dir = mkdtempSync(join(tmpdir(), 'app-links-store-'));
     try {
-      const repo = new LinkAppRepo(handle.db);
+      const repo = new LinkAppStore(new SettingsStore(dir));
       const app = repo.save(APP_LINK_PRESETS[0]);
       repo.pin(app.id, true);
       repo.used(app.id);
@@ -148,6 +153,7 @@ describe('application configuration and instance persistence', () => {
       expect(new Set(repo.list().map((item) => item.id)).size).toBe(2);
     } finally {
       handle.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

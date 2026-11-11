@@ -16,7 +16,7 @@ import * as gitHistory from '../git-history';
 import { labelForFileName } from '../files/task-files';
 import type { ULID } from '../../shared/todo-types';
 import { logger } from '../logger';
-import { LinkAppRepo } from '../db/link-app-repo';
+import { LinkAppStore } from '../settings/link-app-store';
 import { directAppLinkSchema, directAppLinkScheme, recognizeAppLink, renderAppLink } from '../../shared/app-links';
 import { dialog, BrowserWindow, shell } from 'electron';
 import {
@@ -38,7 +38,7 @@ export function registerDocumentHandlers(
   links: LinkStore,
   resolveTaskDir: ResolveTaskDir,
   todosDir: string,
-  appLinks?: LinkAppRepo,
+  appLinks?: LinkAppStore,
 ): void {
   // 版本记录住在文档里：Markdown 是文件尾部的注释块，绘图是顶层字段。
   // 这里只读写这份账本；某个版本的正文去 Git 历史里取。

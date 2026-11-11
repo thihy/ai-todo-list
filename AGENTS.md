@@ -95,6 +95,17 @@ the task directory without overwriting existing files; local file links in
 The storage sections in `docs/architecture.md` describe an older flat-file
 layout and must not be used as the implementation contract.
 
+User configuration that is not task data lives in the settings config file
+(`config.json`), not in SQLite. Application-link definitions (app + template
+schemas, pin state, last-used time) moved out of the `link_applications` table
+in v34 and are stored in `PersistedSettings.linkApplications`; the store is
+`src/main/settings/link-app-store.ts`. Task-side link **instances** belong to
+`todo.json`, not to this config file. A migration that moves data out of
+SQLite must export it in the migration phase and hand it over during
+bootstrap — writing the config file needs `SettingsStore`, which `openDb()`
+does not have. The backup service copies `config.json` alongside the database
+so user configuration survives a restore.
+
 ## Task creation paths
 
 ### Form creation
@@ -182,6 +193,7 @@ When changing a contract, update all relevant layers:
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
 | Storage path | `TaskDirectoryStore` and every file store; never add a separate title resolver |
+| User config | `src/main/settings/store.ts` (`PersistedSettings`) + `src/main/settings/link-app-store.ts`; never reintroduce a config table |
 | Document versions | `src/main/files/document-versions.ts`, `src/shared/document-versions.ts`, `src/main/ipc/document-handlers.ts`, `src/renderer/components/DocumentVersions.tsx`, `tests/unit/document-versions.spec.ts` |
 
 ## Code exploration workflow

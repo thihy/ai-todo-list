@@ -2,11 +2,11 @@
 // Markdown and Excalidraw documents are authoritative local files (since v24).
 
 import Database from 'better-sqlite3';
-import ulidPkg from 'ulid';
-const { ulid } = ulidPkg;
+import { newId } from '../ids';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrateFileDocuments } from './file-documents-migration';
+import { exportLegacyLinkApps } from './link-app-legacy';
 
 export const SCHEMA_VERSION = 24;
 
@@ -883,12 +883,9 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
     }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_todo ON conversations(todo_id) WHERE todo_id IS NOT NULL');
   } },
-  { version: 29, sql: `
-    CREATE TABLE IF NOT EXISTS link_applications (
-      id TEXT PRIMARY KEY, config_json TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
-      last_used_at INTEGER, created_at INTEGER NOT NULL
-    );
-  `, run: db => {
+  // v29 原本在这里建 `link_applications` 表。v34 把应用链接配置搬去了
+  // 配置文件，这张表退休了 —— 新库不再创建它。老库里的表由 v34 处理。
+  { version: 29, sql: '', run: db => {
     const columns = db.prepare('PRAGMA table_info(todo_links)').all() as Array<{ name: string }>;
     if (!columns.some(column => column.name === 'app_link_json')) db.exec('ALTER TABLE todo_links ADD COLUMN app_link_json TEXT');
   } },
@@ -929,6 +926,20 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
     DROP TABLE IF EXISTS ai_cost_log;
     DROP TABLE IF EXISTS memos;
   ` },
+  // v34: 应用链接配置（应用 + 模板定义 + 置顶/最近使用）从 SQLite 搬进
+  // 配置文件（config.json）。这张表装的是「应用配置」，不是任务数据 ——
+  // 任务里的链接实例走 todo.json，不在这张表里。
+  //
+  // 迁移分两步，跨存储边界：
+  //   1. 这里（迁移期）把旧行导出成一份归档 JSON，写在数据目录的
+  //      `migration-backups/` 下，然后删表。
+  //   2. bootstrap 阶段（src/main/index.ts）读那份归档，并进 config.json，
+  //      成功后删掉归档。
+  //
+  // 为什么不在迁移里直接写 config.json：写配置文件需要 SettingsStore 的
+  // 上下文（路径在 userData），而 openDb() 里没有它。归档让这两个阶段
+  // 解耦，也让崩溃后可以重试 —— 归档还在就再并一次（按 ID 去重，幂等）。
+  { version: 34, sql: '', run: db => exportLegacyLinkApps(db) },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20
@@ -1003,4 +1014,4 @@ export function openDb(filePath: string): DbHandle {
 }
 
 /** Generate a new ULID. Exposed for tests and the repo. */
-export const newId = ulid;
+export { newId };

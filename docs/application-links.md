@@ -6,7 +6,9 @@
 
 ## 配置与存储
 
-SQLite v29 新增 `link_applications`：`config_json` 保存应用和模板配置，`pinned` 与 `last_used_at` 保存用户偏好。模板有独立 ID 和版本，实际定义变化时版本递增。配置与任务元数据共同随数据库备份。
+应用链接配置保存在配置文件 `config.json` 的 `linkApplications` 字段里（v34 起；此前是 SQLite 的 `link_applications` 表）。应用与模板定义各带独立 ID 和版本，模板实际定义变化时版本递增；`pinned` 与 `lastUsedAt` 保存置顶与最近使用偏好。配置文件随数据备份一起带走。
+
+旧库的 `link_applications` 表在 v34 迁移里导出为 `migration-backups/link-applications-v34.json` 并删表，启动时把归档内容并入配置文件后删除归档。
 
 `todo_links.app_link_json` 可空，为应用链接保存应用身份、图标、原模板定义与版本、原参数。`url` 保存已渲染的最终链接。旧网页 / 本地链接读写兼容。主进程根据实际配置重新生成 URL；不接受 renderer 伪造的生成结果。
 
@@ -24,7 +26,7 @@ Windows 发现扫描 HKCR 中声明 `URL Protocol` 的顶层键，读取系统�
 
 ## AI 工具与内置 Skill（2026-11-07）
 
-AI 与设置界面使用相同的 `LinkAppRepo` / `LinkStore`，保存后广播内容变更。现有任务和配置的 ID 必须来自真实查询；给任务添加链接不会创建替代待办。
+AI 与设置界面使用相同的 `LinkAppStore` / `LinkStore`，保存后广播内容变更。现有任务和配置的 ID 必须来自真实查询；给任务添加链接不会创建替代待办。
 
 | 工具 | 能力 |
 | --- | --- |

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadSkillsFromDir } from '@earendil-works/pi-coding-agent';
 import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
-import { LinkAppRepo } from '../../src/main/db/link-app-repo';
+import { LinkAppStore } from '../../src/main/settings/link-app-store';
+import { SettingsStore } from '../../src/main/settings/store';
 import { LinkStore } from '../../src/main/files/documents';
 import { createSdkDomainTools } from '../../src/main/ai/sdk-domain-tools';
 import type { DomainToolDeps } from '../../src/main/ai/domain-types';
@@ -22,6 +24,8 @@ vi.mock('electron', () => ({
 describe('application tools exposed through the real SDK adapter', () => {
   let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
+  let settingsDir: string;
+  let settings: SettingsStore;
   let allowed = true;
   const authorize = vi.fn(async () => allowed);
   let tools: ReturnType<typeof createSdkDomainTools>;
@@ -34,6 +38,9 @@ describe('application tools exposed through the real SDK adapter', () => {
   beforeEach(() => {
     handle = openDb(':memory:');
     repo = new TodoRepo(handle.db);
+    // 应用链接配置在配置文件里 —— AI 工具和设置界面必须共用同一个 store。
+    settingsDir = mkdtempSync(join(tmpdir(), 'app-link-tools-'));
+    settings = new SettingsStore(settingsDir);
     allowed = true;
     vi.clearAllMocks();
     const deps = {
@@ -42,7 +49,7 @@ describe('application tools exposed through the real SDK adapter', () => {
       md: {},
       drawings: {},
       conversations: {},
-      settings: {},
+      settings,
       attachmentsDir: '',
     } as unknown as DomainToolDeps;
     tools = createSdkDomainTools(
@@ -53,11 +60,14 @@ describe('application tools exposed through the real SDK adapter', () => {
       async (blocks) => blocks as never,
     );
   });
-  afterEach(() => handle.close());
+  afterEach(() => {
+    handle.close();
+    rmSync(settingsDir, { recursive: true, force: true });
+  });
 
   it('configures presets in the same store and repeats without overwriting user edits', async () => {
     const first = await call('appLink_installPreset', { presetId: 'obsidian' });
-    const apps = new LinkAppRepo(handle.db);
+    const apps = new LinkAppStore(settings);
     const { pinned: _pinned, lastUsedAt: _last, ...config } = first.application;
     config.name = '我的知识库';
     apps.save(config);
@@ -105,7 +115,7 @@ describe('application tools exposed through the real SDK adapter', () => {
     await expect(call('appLink_installPreset', { presetId: 'outlook' })).rejects.toThrow(
       'User rejected',
     );
-    expect(new LinkAppRepo(handle.db).list()).toHaveLength(0);
+    expect(new LinkAppStore(settings).list()).toHaveLength(0);
     expect(broadcast).not.toHaveBeenCalled();
   });
   it('validates custom saves, preserves preferences and prevents duplicate schemes', async () => {
@@ -132,7 +142,7 @@ describe('application tools exposed through the real SDK adapter', () => {
     const created = await call('appLink_save', { applicationJson: JSON.stringify(custom) });
     expect(created.id).toBeTruthy();
     expect(created.scheme).toBe('sampleapp');
-    expect(new LinkAppRepo(handle.db).list()).toHaveLength(2);
+    expect(new LinkAppStore(settings).list()).toHaveLength(2);
   });
   it('loads the bundled skill and every referenced app tool is actually registered with presentation and tiers', async () => {
     const directory = join(process.cwd(), 'resources', 'ai', 'skills');

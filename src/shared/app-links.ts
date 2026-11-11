@@ -157,6 +157,13 @@ export interface LinkAppEntry extends LinkApplication {
   pinned: boolean;
   lastUsedAt: number | null;
 }
+
+/** 配置文件里持久化的一条应用链接配置。渲染端与 AI 工具看到的
+ *  `LinkAppEntry` 就是这个形状 —— 多两个字段：置顶状态与最近使用时间。 */
+export const linkAppEntrySchema = linkApplicationSchema.extend({
+  pinned: z.boolean().default(false),
+  lastUsedAt: z.number().int().nullable().default(null),
+});
 export interface AppLinkSnapshot {
   app: Pick<LinkApplication, 'id' | 'name' | 'icon' | 'scheme'>;
   template: LinkTemplate;
@@ -217,6 +224,13 @@ export function directAppLinkScheme(url: string): string {
   if (!url.slice(scheme.length + 1).replace(/^\/\//, '')) throw Error('请输入完整的 DeepLink');
   return scheme;
 }
+/** 宽松解析一份应用定义：不抛异常，不合法返回 null。用于读取用户
+ *  手改过的旧配置 —— 丢配置比留一条待修的配置糟糕得多。 */
+export function parseLinkApplication(input: unknown): LinkApplication | null {
+  const parsed = linkApplicationSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
+}
+
 export function validateApplication(input: unknown): LinkApplication {
   const parsed = linkApplicationSchema.safeParse(input);
   if (!parsed.success)

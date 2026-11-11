@@ -4,12 +4,12 @@ export { registrySchemes } from '../app-links/discovery';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { register, okResult } from './router';
 import { broadcastDataChanged } from './broadcast';
-import { LinkAppRepo } from '../db/link-app-repo';
+import { LinkAppStore } from '../settings/link-app-store';
 import type { LinkStore } from '../files/documents';
 import { directAppLinkScheme, parseLinkConfig, renderAppLink, validateApplication } from '../../shared/app-links';
 import { extractAppIcon, listInstalledApplications } from '../app-links/icons';
 
-export function registerAppLinkHandlers(repo: LinkAppRepo, links: LinkStore): void {
+export function registerAppLinkHandlers(repo: LinkAppStore, links: LinkStore): void {
   register('appLink.extractIcon', async (event, request) => okResult(await extractAppIcon(request, BrowserWindow.fromWebContents(event.sender))));
   register('appLink.listInstalledApplications', async () => okResult(await listInstalledApplications()));
   register('appLink.list', () => okResult(repo.list()));
