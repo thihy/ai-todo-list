@@ -285,10 +285,10 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'todo_search',
     ...wire('todo_search'),
-    description: 'Full-text search across TODO titles and markdown bodies (FTS5-backed). Returns hits with a short snippet + score. This is the first step when matching a report to an existing task (e.g. "上次那个搞定了") — search before concluding there is nothing to update, and when several rows match, list the candidates with ask_user_question instead of guessing.',
-    parameters: { description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' }, query: { type: 'string', required: true, description: 'Search query' }, limit: { type: 'number', description: 'Max hits (default 20)' } },
+    description: 'Search TODO titles and markdown bodies (FTS5), plus literal substring matches in metadata field names and values. Returns hits with a short snippet and score. This is the first step when matching a report to an existing task (e.g. "上次那个搞定了") — search before concluding there is nothing to update, and when several rows match, list the candidates with ask_user_question instead of guessing.',
+    parameters: { description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' }, query: { type: 'string', required: true, description: 'Title or body keywords, or a metadata field name or value such as 客户 or ACME-42' }, limit: { type: 'number', description: 'Max hits (default 20)' } },
     output: jsonOutput,
-    async execute(args: { query: string; limit?: number }) { return repo.search(args.query, args.limit ?? 20); },
+    async execute(args: { query: string; limit?: number }) { return repo.search(args.query, args.limit ?? 20, { includeMetadata: true }); },
   }));
 
   reg(defineTool({

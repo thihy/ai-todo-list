@@ -93,6 +93,19 @@ describe('TodoRepo + MarkdownStore', () => {
     expect(hits[0].todo.id).toBe(a.id);
   });
 
+  it('searches literal metadata keys and values without duplicating or returning deleted tasks', () => {
+    const indexed = repo.create({ title: 'ACME-42', metadata: { 客户编号: 'ACME-42' } }, 'x');
+    const metadataOnly = repo.create({ title: '准备材料', metadata: { 客户编号: 'ACME-42', 渠道: '100%' } }, 'x');
+    const deleted = repo.create({ title: '旧材料', metadata: { 客户编号: 'ACME-42' } }, 'x');
+    repo.delete(deleted.id);
+    const search = (query: string, limit = 10) => repo.search(query, limit, { includeMetadata: true });
+    expect(search('acme-42').map(hit => hit.todo.id)).toEqual([indexed.id, metadataOnly.id]);
+    expect(search('客户编号').map(hit => hit.todo.id).sort()).toEqual([indexed.id, metadataOnly.id].sort());
+    expect(search('%')[0]?.snippet).toBe('渠道：100%');
+    expect(search('acme-42', 1).map(hit => hit.todo.id)).toEqual([indexed.id]);
+    expect(repo.search('客户编号')).toEqual([]);
+  });
+
   it('writes markdown body and trims versions to MAX', async () => {
     const t = repo.create({ title: 'MD test' }, 'x');
     let last = 0;

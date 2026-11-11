@@ -7414,11 +7414,15 @@ a:hover {
   font-size: var(--font-xs);
 }
 .aipane__approval-actions .ai-button--outline { border-color: var(--border-default); }
-.aipane__approval-actions .ai-button--primary {
+.aipane__approval-actions .ai-button--primary,
+.aipane__hitl-actions .ai-button--primary {
   background: var(--accent-primary);
   color: var(--fg-on-accent);
 }
-.aipane__approval-actions .ai-button--primary:hover { background: var(--accent-primary-strong); }
+.aipane__approval-actions .ai-button--primary:hover,
+.aipane__hitl-actions .ai-button--primary:hover:not(:disabled) { background: var(--accent-primary-strong); }
+.aipane__hitl-actions .ai-button { min-height: 32px; white-space: nowrap; }
+.aipane__hitl-actions .ai-button--primary:disabled { background: var(--accent-primary); }
 .aipane__send-actions { display: flex; align-items: center; gap: 6px; }
 .aipane__queue { flex: 0 0 auto; max-height: 224px; overflow: auto; margin: 8px 14px 0; padding: 8px 10px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-canvas); color: var(--fg-primary); font-size: 12px; }
 .aipane__queue-header, .aipane__queue-item { display: flex; align-items: center; gap: 8px; }

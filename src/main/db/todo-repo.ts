@@ -590,22 +590,20 @@ export class TodoRepo {
     return ids.map((id) => this.get(id)).filter((t): t is Todo => !!t);
   }
 
-  search(query: string, limit = 50): SearchHit[] {
+  search(query: string, limit = 50, { includeMetadata = false } = {}): SearchHit[] {
     const term = query.replace(/[^\p{L}\p{N}\s_-]/gu, ' ').trim();
-    if (!term) return [];
     const ftsQuery = term
       .split(/\s+/)
       .filter((w) => w.length > 0)
-      .map((w) => `${w}*`)
+      .map((w) => `"${w}"*`)
       .join(' OR ');
-    if (!ftsQuery) return [];
 
     type Row = TodoRow & {
       snippet: string;
       score: number;
     };
 
-    const rows = this.db
+    const rows = ftsQuery ? this.db
       .prepare<[string, number], Row>(
         `SELECT t.*, snippet(todos_fts, 1, '<mark>', '</mark>', '…', 12) as snippet,
                 bm25(todos_fts) as score
@@ -615,7 +613,27 @@ export class TodoRepo {
          ORDER BY score
          LIMIT ?`,
       )
-      .all(ftsQuery, limit);
+      .all(ftsQuery, limit) : [];
+
+    const metadataQuery = query.trim();
+    const remaining = limit < 0 ? -1 : limit - rows.length;
+    if (includeMetadata && metadataQuery && remaining !== 0) {
+      const metadataRows = this.db.prepare<[string, string, string, number], Row>(
+        `SELECT t.*, (
+           SELECT m.key || '：' || substr(m.value, 1, 180)
+           FROM json_each(t.metadata_json) m
+           WHERE instr(lower(m.key), lower(?)) > 0 OR instr(lower(m.value), lower(?)) > 0
+           LIMIT 1
+         ) AS snippet, 0 AS score
+         FROM todos t
+         WHERE t.deleted_at IS NULL AND t.metadata_json <> '{}'
+           AND t.id NOT IN (SELECT value FROM json_each(?))
+           AND snippet IS NOT NULL
+         ORDER BY t.updated_at DESC, t.id
+         LIMIT ?`,
+      ).all(metadataQuery, metadataQuery, JSON.stringify(rows.map(row => row.id)), remaining);
+      rows.push(...metadataRows);
+    }
 
     return rows.map((r) => ({
       todo: rowToTodo(r, this.tagsFor(r.id), this.drawingsFor(r.id), this.attachmentsFor(r.id)),

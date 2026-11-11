@@ -7,10 +7,11 @@ describe('SDK business tools', () => {
   function fixture(allowed = true) {
     let row: unknown;
     const create = vi.fn((args: unknown) => { row = { id: 'fixture-task-id', ...args as object }; return row; });
+    const search = vi.fn(() => []);
     const authorize = vi.fn(async () => allowed);
-    const deps = { repo: { create, get: () => row }, settings: {}, conversations: {}, drawings: {}, md: { writeBody: vi.fn() }, db: {}, attachmentsDir: '' } as unknown as DomainToolDeps;
+    const deps = { repo: { create, search, get: () => row }, settings: {}, conversations: {}, drawings: {}, md: { writeBody: vi.fn() }, db: {}, attachmentsDir: '' } as unknown as DomainToolDeps;
     const tools = createSdkDomainTools(deps, { get: () => undefined, waterfall: async () => undefined }, { agent: { id: 'fixture-conversation', options: {}, session: { requestHeader: () => undefined } } }, authorize, async blocks => blocks as never);
-    return { tools, create, authorize };
+    return { tools, create, search, authorize };
   }
   it('keeps required and optional business parameters in SDK schemas', () => {
     const schema = businessParameterSchema({ title: { type: 'string', required: true }, priority: { type: 'string' } });
@@ -30,5 +31,10 @@ describe('SDK business tools', () => {
     const { tools, create } = fixture(false);
     await expect(tools.find(tool => tool.name === 'todo_create')!.execute('call', { title: '测试' }, new AbortController().signal, undefined, {} as never)).rejects.toThrow('User rejected');
     expect(create).not.toHaveBeenCalled();
+  });
+  it('includes metadata when searching from the AI tool', async () => {
+    const { tools, search } = fixture();
+    await tools.find(tool => tool.name === 'todo_search')!.execute('call', { query: 'ACME-42' }, new AbortController().signal, undefined, {} as never);
+    expect(search).toHaveBeenCalledWith('ACME-42', 20, { includeMetadata: true });
   });
 });
