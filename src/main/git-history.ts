@@ -24,6 +24,22 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+/** 提交队列。git 的 index / HEAD 是单例资源，并发提交会互相抢锁；而且
+ *  保存是 fire-and-forget 的「提交整棵目录」，会在版本记录写进文件之后才
+ *  把记录一起提交掉 —— 版本锚点就没了。这里把所有提交串起来，谁先到谁先跑。 */
+let commitChain: Promise<unknown> = Promise.resolve();
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const result = commitChain.then(task, task);
+  commitChain = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+/** 等前面排队的提交全部落地。「创建版本」要拿这一刻的内容当锚点，必须先等。 */
+export async function awaitPendingCommits(): Promise<void> {
+  await commitChain;
+}
+
 /** Run `git` without flashing a console window on Windows. `git.exe` is a
  *  console-subsystem binary, so when our Electron main process (which has no
  *  console) spawns it via Node's `execFile`, Windows allocates a fresh console
@@ -129,6 +145,14 @@ export async function commitFile(
   relPath: string,
   message: string,
 ): Promise<string | null> {
+  return enqueue(() => commitFileNow(todosDir, relPath, message));
+}
+
+async function commitFileNow(
+  todosDir: string,
+  relPath: string,
+  message: string,
+): Promise<string | null> {
   if (!(await gitAvailable())) return null;
   const filePath = join(todosDir, relPath);
   if (!existsSync(filePath)) return null;
@@ -163,6 +187,39 @@ export async function commitFile(
     await gitExec(['commit', '-m', message, '--', relPath], { cwd: todosDir, timeout: 10_000 });
     const { stdout: sha } = await gitExec(['rev-parse', 'HEAD'], { cwd: todosDir, timeout: 5_000 });
     return sha.trim();
+  } catch {
+    return null;
+  }
+}
+
+/** 版本提交的提交信息。版本号写进信息里，回顾时按它定位这一刻的提交 ——
+ *  git 的提交时间只精确到秒，同一秒内创建的多个版本没法靠时间区分。 */
+export function versionCommitMessage(version: number, description: string): string {
+  const text = description.replace(/[\r\n]+/g, ' ').trim();
+  return `版本 ${version}${text ? '：' + text : ''}`;
+}
+
+/** 找到某个版本对应的提交（按提交信息里的版本号匹配，最新的优先）。 */
+export async function findVersionCommit(
+  todosDir: string,
+  relPath: string,
+  version: number,
+): Promise<string | null> {
+  if (!(await gitAvailable())) return null;
+  if (!existsSync(join(todosDir, '.git'))) return null;
+  const prefix = `版本 ${version}`;
+  try {
+    const { stdout } = await gitExec(
+      ['log', '--follow', '--pretty=%H%x09%s', '-n', '200', '--', relPath],
+      { cwd: todosDir, timeout: 10_000 },
+    );
+    for (const line of stdout.split('\n')) {
+      if (!line.trim()) continue;
+      const [sha, ...rest] = line.split('\t');
+      const subject = rest.join('\t');
+      if (subject === prefix || subject.startsWith(prefix + '：')) return sha ?? null;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -228,6 +285,10 @@ export async function commitOnSave(
  *  SHA, or null when git is unavailable / nothing to commit / the commit
  *  failed — same contract as commitOnSave, so callers can ignore the result. */
 export async function commitAll(todosDir: string, message: string): Promise<string | null> {
+  return enqueue(() => commitAllNow(todosDir, message));
+}
+
+async function commitAllNow(todosDir: string, message: string): Promise<string | null> {
   if (!(await gitAvailable())) return null;
   try {
     // `-A` = stage deletions + additions + modifications under the repo root.

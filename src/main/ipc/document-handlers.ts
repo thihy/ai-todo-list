@@ -46,7 +46,10 @@ export function registerDocumentHandlers(
     const taskDir = resolveTaskDir(req.todoId);
     // rc35 短暂存在的旧快照目录，新版本不再写它，顺手清掉。
     purgeLegacySnapshots(taskDir);
-    return okResult(readDocumentVersions(taskDir, req.fileName).versions);
+    // 文件里按时间正序追加，接口按新→旧返回（和 Git 历史一致）：
+    // 面板默认预览最新的一条。
+    const { versions } = readDocumentVersions(taskDir, req.fileName);
+    return okResult([...versions].sort((left, right) => right.version - left.version));
   });
   register('document.versionRead', async (_event, req) => {
     const taskDir = resolveTaskDir(req.todoId);
@@ -54,7 +57,9 @@ export function registerDocumentHandlers(
     const record = versions.find(version => version.version === req.version);
     if (!record) return failResult('version_not_found', `找不到版本 ${req.version}`);
     const relPath = docRelPath(req.todoId, req.fileName);
-    const sha = await gitHistory.findFileCommitAt(todosDir, relPath, record.createdAt);
+    // 版本提交的信息里带着版本号 —— 比时间可靠（git 的提交时间只到秒）。
+    const sha = await gitHistory.findVersionCommit(todosDir, relPath, record.version)
+      ?? await gitHistory.findFileCommitAt(todosDir, relPath, record.createdAt);
     const raw = sha ? await gitHistory.getFileAtSha(todosDir, relPath, sha) : null;
     return okResult({
       ...record,
@@ -73,15 +78,16 @@ export function registerDocumentHandlers(
     }
     const version = nextVersionNumber(versions);
     const description = (req.description ?? '').trim();
-    // 先把这一刻的内容提交进 Git，版本才有落点；时间戳取在提交之后，
-    // 按时间反查一定能命中这次提交。
+    const record: DocumentVersion = { version, createdAt: Date.now(), description };
+    // 先等保存那次提交落地 —— 否则「提交整棵目录」会把刚写进去的记录
+    // 一起卷走，版本锚点就没了。
+    await gitHistory.awaitPendingCommits();
+    writeDocumentVersions(taskDir, req.fileName, body, [...versions, record]);
     await gitHistory.commitFileUntilCommitted(
       todosDir,
       docRelPath(req.todoId, req.fileName),
-      `版本 ${version}${description ? '：' + description : ''}`,
+      gitHistory.versionCommitMessage(version, description),
     );
-    const record: DocumentVersion = { version, createdAt: Date.now(), description };
-    writeDocumentVersions(taskDir, req.fileName, body, [...versions, record]);
     commitAllToGit(`创建版本 ${version} ${labelForFileName(req.fileName)}`);
     broadcastDataChanged('content');
     return okResult(record);
@@ -219,33 +225,6 @@ export function registerDocumentHandlers(
       return Promise.resolve(okResult(undefined as never));
     } catch (err) {
       return Promise.resolve(failResult('document_remove_failed', (err as Error).message));
-    }
-  });
-
-  register('document.gitHistory', async (_e, req) => {
-    try {
-      const available = await gitHistory.gitAvailable();
-      if (!available) return okResult({ available: false, entries: [] });
-      const entries = (await gitHistory.getFileLog(todosDir, docRelPath(req.todoId, req.fileName))) ?? [];
-      return okResult({ available: true, entries });
-    } catch (err) {
-      return failResult('git_history_failed', (err as Error).message);
-    }
-  });
-
-  register('document.gitRestore', async (_e, req) => {
-    try {
-      const taskDir = resolveTaskDir(req.todoId);
-      const content = await gitHistory.getFileAtSha(todosDir, docRelPath(req.todoId, req.fileName), req.sha);
-      if (content == null) return failResult('git_restore_failed', `no content at ${req.sha}`);
-      // 恢复出来的内容作为一个新版本写回(镜像到磁盘 + FTS 同步)，再提交，
-      // 这样恢复本身也出现在历史里。
-      docs.saveContent(taskDir, req.todoId, req.fileName, content);
-      commitAllToGit(`从 git 恢复文档 ${labelForFileName(req.fileName)}`);
-      broadcastDataChanged('content');
-      return okResult(undefined as never);
-    } catch (err) {
-      return failResult('git_restore_failed', (err as Error).message);
     }
   });
 
