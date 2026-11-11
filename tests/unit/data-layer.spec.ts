@@ -571,4 +571,39 @@ describe('TodoRepo + MarkdownStore', () => {
       }
     }
   });
+
+  it('v33 retires the dead tables that no code ever read or wrote', () => {
+    // link_index / ai_memory / ai_cost_log / memos 都是「建了但没人用」的早期
+    // 设计：查遍 src/ 与 tests/ 只有建表语句本身。留着它们只会让人以为这些
+    // 功能还在用 —— 而且新建库时也不该再创建它们。
+    const dead = ['link_index', 'ai_memory', 'ai_cost_log', 'memos'];
+    const rows = handle.db
+      .prepare<[], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('link_index','ai_memory','ai_cost_log','memos')",
+      )
+      .all();
+    expect(rows.map(row => row.name)).toEqual([]);
+
+    // 老库里这些表可能还在 —— 迁移必须真的把它们删掉，而不是留着不管。
+    const legacy = new Database(join(dir, 'legacy.db'));
+    legacy.exec(`
+      CREATE TABLE schema_meta (version INTEGER PRIMARY KEY);
+      INSERT INTO schema_meta(version) VALUES (32);
+      CREATE TABLE link_index (from_id TEXT NOT NULL, to_id TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(from_id, to_id, kind));
+      CREATE TABLE ai_memory (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, source_invocation_id TEXT);
+      CREATE TABLE ai_cost_log (id INTEGER PRIMARY KEY AUTOINCREMENT, invocation_id TEXT NOT NULL, skill_id TEXT NOT NULL, model TEXT NOT NULL, duration_ms INTEGER NOT NULL, tokens_in INTEGER, tokens_out INTEGER, cost_usd REAL NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE memos (id TEXT PRIMARY KEY, todo_id TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
+    `);
+    legacy.close();
+    const migrated = openDb(join(dir, 'legacy.db'));
+    try {
+      const leftover = migrated.db
+        .prepare<[], { name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('link_index','ai_memory','ai_cost_log','memos')",
+        )
+        .all();
+      expect(leftover).toEqual([]);
+      expect(migrated.db.prepare('SELECT MAX(version) AS version FROM schema_meta').get()).toEqual({ version: LATEST_SCHEMA_VERSION });
+    } finally { migrated.close(); }
+  });
 });

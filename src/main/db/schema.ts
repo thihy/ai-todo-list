@@ -64,14 +64,6 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
       );
       CREATE INDEX idx_versions_todo ON content_versions(todo_id, saved_at DESC);
 
-      CREATE TABLE link_index (
-        from_id TEXT NOT NULL,
-        to_id TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (kind IN ('body','drawing')),
-        PRIMARY KEY(from_id, to_id, kind)
-      );
-      CREATE INDEX idx_link_to ON link_index(to_id);
-
       CREATE TABLE inbox_attachments (
         id TEXT PRIMARY KEY,
         todo_id TEXT NOT NULL,
@@ -81,28 +73,6 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
         FOREIGN KEY(todo_id) REFERENCES todos(id) ON DELETE CASCADE
       );
       CREATE INDEX idx_attach_todo ON inbox_attachments(todo_id);
-
-      CREATE TABLE ai_memory (
-        id TEXT PRIMARY KEY,
-        kind TEXT NOT NULL CHECK (kind IN ('preference','fact','context')),
-        text TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        source_invocation_id TEXT
-      );
-      CREATE INDEX idx_memory_created ON ai_memory(created_at DESC);
-
-      CREATE TABLE ai_cost_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invocation_id TEXT NOT NULL,
-        skill_id TEXT NOT NULL,
-        model TEXT NOT NULL,
-        duration_ms INTEGER NOT NULL,
-        tokens_in INTEGER,
-        tokens_out INTEGER,
-        cost_usd REAL NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-      CREATE INDEX idx_cost_created ON ai_cost_log(created_at DESC);
 
       CREATE VIRTUAL TABLE todos_fts USING fts5(
         title,
@@ -942,6 +912,23 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
   // 提交进 todos/ 的 git 仓库，历史比这张表更全。这张表已经没有任何代码读写，
   // 直接退休。表内数据全是空正文的壳，丢掉不损失用户内容。
   { version: 32, sql: 'DROP TABLE IF EXISTS content_versions;' },
+  // v33: 退休没有任何代码读写的死表。
+  //
+  // link_index —— 早期用来记「文档之间的引用」的关联表，正文关系早已由
+  //   todo_links / 文档目录推导，没有任何写入点。
+  // ai_memory —— AI 记忆的早期设计，AI 侧早已改用配置文件 + 记忆文件，
+  //   表里没有任何行。
+  // ai_cost_log —— 成本统计的早期设计，AI 侧不再写这张表，表里没有任何行。
+  // memos —— 备忘录的早期设计，从未成为产品实体（见 AGENTS.md 的产品词汇）。
+  //
+  // 这几张表都是「建了但没人用」：查遍 src/ 与 tests/ 只有建表语句本身。
+  // 留着它们只会让人以为这些功能还在用。数据本身为空，丢掉不损失内容。
+  { version: 33, sql: `
+    DROP TABLE IF EXISTS link_index;
+    DROP TABLE IF EXISTS ai_memory;
+    DROP TABLE IF EXISTS ai_cost_log;
+    DROP TABLE IF EXISTS memos;
+  ` },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20
