@@ -30,10 +30,13 @@ Once tags became a first-class managed object (DB-backed
 
 ## Decision
 
-- `tag_catalog` is the single source of truth for tag metadata
-  (name, colour, retired_at). The legacy `settings.tags` array is
-  imported exactly once at boot and then ignored.
-- `TagRepo.rename` and `TagRepo.merge` restrict their mutations
+- The catalog is the single source of truth for tag metadata
+  (name, colour, retired_at). It lived in the `tag_catalog` table from
+  v17 until v35, when it moved into `${userData}/config.json`
+  (`PersistedSettings.tags`) — it is user configuration, not task
+  data. The legacy `settings.tags` array is imported exactly once at
+  boot and then ignored.
+- `TagService.rename` and `TagService.merge` restrict their mutations
   to **valid-task associations** (where
   `todos.deleted_at IS NULL AND todos.archived_at IS NULL`,
   matching the predicate used by `TodoRepo.list` / filter /
@@ -42,17 +45,20 @@ Once tags became a first-class managed object (DB-backed
 - A rename whose target name does not yet exist succeeds; one whose
   target exists is treated as a merge (with the same per-task
   restrictions). The user is never silently overwritten.
-- A "retire" operation only sets `tag_catalog.retired_at = now`;
-  it does not delete the catalog row and does not touch any
+- A "retire" operation only sets `retiredAt = now` on the catalog
+  entry; it does not delete the entry and does not touch any
   `tags` association. Historical tasks keep their tag strings.
-- `TagRepo.applyCleanup` re-validates each action inside a single
-  SQLite transaction. A tag that picked up valid-task usage
-  between the preview and the apply is *skipped* (returned in
+- `TagService.applyCleanup` re-validates each action against fresh
+  data. A tag that picked up valid-task usage between the preview
+  and the apply is *skipped* (returned in
   `CleanupApplyResult.skipped`) — the application never silently
-  rewrites a stale plan onto fresh data.
+  rewrites a stale plan onto fresh data. Since v35 the catalog is a
+  config file, so the write order is: config file first, then the
+  SQLite associations, with a rollback of the config file if the
+  database step fails.
 - `TodoRepo.onTagsAttached` (the constructor hook) drives
-  `TagRepo.activateUsedNames` after every create / update that
-  touches `tags`: a brand-new name gets a fresh catalog row;
+  `TagService.activateUsedNames` after every create / update that
+  touches `tags`: a brand-new name gets a fresh catalog entry;
   a previously retired name is revived; an active name stays
   unchanged. Restoring a task thus re-activates the tags it
   carries, with no UI round-trip required.
@@ -81,8 +87,8 @@ Once tags became a first-class managed object (DB-backed
   and a "show me which tasks this affects" preview).
 - AI suggestions (`ai.suggestTags`) can propose names that do
   not yet exist in the catalog. The renderer's `TagInput` accepts
-  any string; the catalog row is created the moment a task with
+  any string; the catalog entry is created the moment a task with
   that tag is saved through `TodoRepo.onTagsAttached`.
-- ADR-001 still applies: the catalog row is in the DB, but the
-  actual association lives in `tags` and is a projection of the
-  user's intent at the time they wrote it.
+- ADR-001 still applies, with the v35 amendment: the catalog lives
+  in the config file, but the actual association lives in `tags` and
+  is a projection of the intent the user had when they wrote it.

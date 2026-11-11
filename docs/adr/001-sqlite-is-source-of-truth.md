@@ -32,6 +32,10 @@ to maintain across files.
 - Tag names live in `tag_catalog` (DB-backed since v17). The
   previous `settings.tags` array in `${userData}/config.json` is
   imported exactly once and then ignored.
+- **Superseded in part (v34 / v35):** user configuration that is not
+  task data lives in `${userData}/config.json`, not in SQLite —
+  application-link definitions (v34) and the tag catalog (v35). The
+  DB keeps task data only; `config.json` is copied into every backup.
 
 ## Impact
 
@@ -50,7 +54,9 @@ to maintain across files.
 
 - This decision covers *business* state. Application settings
   (provider, API key, hotkey, theme) live in `${userData}/config.json`
-  via `SettingsStore` and are not part of the DB.
+  via `SettingsStore` and are not part of the DB. Since v34 / v35 the
+  application-link configuration and the tag catalog live there too —
+  they are user configuration, not task data.
 - The DB has no FK constraint to on-disk files. A deletion of a
   task that succeeded at the DB layer but failed to remove the
   per-task directory leaves an orphan dir; a future compaction

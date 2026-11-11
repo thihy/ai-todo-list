@@ -408,10 +408,11 @@ export interface SettingsSetReq {
   userAgent?: string;
   // Auto-archive: archive done tasks older than N days. 0 = never.
   archiveAfterDays?: number;
-  // Tag registry (name + colour). DEPRECATED: the v17 migration hoists
-  // this directory into the DB (tag_catalog). Settings-store accepts
-  // the field silently for forward-compat callers but no longer reads
-  // or writes it. UI flows through tag.* channels.
+  // Tag catalog (name + colour). Since v35 the catalog lives in the
+  // config file (PersistedSettings.tags); this field is accepted for
+  // forward-compat callers but the settings store IGNORES writes to it —
+  // the catalog is owned by the tag service. UI flows through tag.*
+  // channels.
   tags?: TagDef[];
   // Daily reminder time for the 「今日待办」 guide / OS notification, format HH:MM.
   dailyPlanReminderTime?: string;
@@ -441,11 +442,9 @@ export interface SettingsGetRes extends AISettings {
   captureHotkey: string;
   dataDir: string;
   archiveAfterDays: number;
-  // Tag registry — DEPRECATED. The v17 migration hoisted the
-  // directory into the DB (tag_catalog). This field is kept on
-  // the response for backward-compat callers (still empty since
-  // the settings store no longer carries it) but the renderer
-  // must read tags via tag.activeCatalog instead.
+  // Tag catalog — read-only mirror for backward-compat callers. The
+  // authoritative catalog lives in the config file; the renderer must
+  // read tags via tag.activeCatalog instead.
   tags: TagDef[];
   dailyPlanReminderTime: string;
   lastPlanGuideDate: string | null;
@@ -474,9 +473,9 @@ export interface SettingsChooseDataDirRes {
   path: string | null;
 }
 
-// ----- tag catalog (DB-backed since v17) -----
+// ----- tag catalog (config-file backed since v35) -----
 //
-// name is the primary key of tag_catalog; retired_at null = active.
+// name is the identity; retired_at null = active.
 // activeCount counts tasks with deleted_at IS NULL AND archived_at IS
 // NULL that carry the name; historicalCount counts everything else
 // (deleted or archived). The DB layer guarantees COUNT(DISTINCT) so a

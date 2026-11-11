@@ -75,15 +75,14 @@ app currently creates; it shares the same preload script and the same
    opens `db.sqlite` in WAL mode, runs all un-applied migrations
    inline (current `SCHEMA_VERSION = 17`), and returns a `DbHandle`
    that is shared by every repo.
-7. **Tag catalog post-migration backfill** — `TagRepo.ensureFromTagsTable`
-   inserts any task-applied names that v17 missed, then
-   `TagRepo.importEntries(settings.get().tags ?? [])` is the **one
-   and only** legacy import from `config.json`. After this point,
-   `settings.set({ tags: … })` is silently ignored; the DB catalog is
-   authoritative.
+7. **Tag catalog post-migration backfill** — the tag service's
+   `ensureFromTagsTable` inserts any task-applied names the catalog
+   missed. Since v35 the catalog itself lives in the config file
+   (`PersistedSettings.tags`); the old `tag_catalog` table is retired
+   and its rows are migrated into the config file at boot.
 8. **Repositories and file stores** — `TodoRepo(handle.db, onTagsAttached)`
    (the hook routes every new/updated tag name into the catalog),
-   `TagRepo(handle.db)`, `ConversationRepo(handle.db)`,
+   `TagService(handle.db, settings)`, `ConversationRepo(handle.db)`,
    `TaskDirectoryStore`, `MarkdownStore`, `DrawingStore`,
    `DocumentStore`, `InboxStore`.
 9. **IPC router + handlers** — `installRouter()` registers the single
@@ -308,8 +307,10 @@ app currently creates; it shares the same preload script and the same
   - `TodoRepo` — wraps `todos`, `tags`, `progress_log`,
     `content_versions`, `link_index`. Reads return rich `Todo`
     objects with `tags`, `drawingIds`, `attachmentIds` joined in.
-  - `TagRepo` (v17) — owns `tag_catalog` (name PRIMARY KEY,
-    color, retired_at). Provides `list` / `activeCatalog` /
+  - `TagService` (`src/main/tags/tag-service.ts`) — owns the tag
+    catalog (name / color / retiredAt). Since v35 the catalog lives in
+    the config file; the per-task associations stay in the `tags`
+    table. Provides `list` / `activeCatalog` /
     `ensureFromTagsTable` / `activateUsedNames` / `rename` /
     `merge` / `previewCleanup` / `applyCleanup` / `reactivate`.
   - `ConversationRepo` — wraps `ai_conversations` (DSH session
@@ -368,11 +369,11 @@ app currently creates; it shares the same preload script and the same
     `resources/dsh/cordis.yml` under `创建任务操作`. Historical
     sessions are decoded strictly; loose marker matching is
     forbidden.
-- Tag catalog (v17): the `tag_catalog` table is the source of
-  truth; the legacy `settings.tags` field is imported once at boot
-  and then ignored. Renames and merges are restricted to valid-task
-  associations; historical-task associations are never rewritten.
-  See ADR on the tag catalog in `docs/adr/`.
+- Tag catalog (v17, moved to the config file in v35): the
+  catalog is the source of truth; `settings.set({ tags: … })` is
+  ignored, the tag service owns it. Renames and merges are restricted
+  to valid-task associations; historical-task associations are never
+  rewritten. See ADR on the tag catalog in `docs/adr/`.
 
 ## 6. DSH runtime and AI integration
 
@@ -893,9 +894,9 @@ user action to on-disk projection — runs through:
    - inserts the `todos` row,
    - inserts rows into `tags` (one per name),
    - bumps `updated_at`,
-   - fires the `onTagsAttached` hook so
-     `TagRepo.activateUsedNames` can fold the new names into
-     `tag_catalog` (reviving retired ones).
+   - fires the `onTagsAttached` hook so the tag service's
+     `activateUsedNames` can fold the new names into the catalog
+     (reviving retired ones).
 6. The handler calls `md.writeBody(todo.id, '')` →
    `src/main/files/markdown.ts` to write the initial
    `progress.md`.

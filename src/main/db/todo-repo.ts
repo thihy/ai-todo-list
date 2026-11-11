@@ -86,12 +86,12 @@ export class TodoRepo {
      *  table (create / update / batchUpdate). Receives the list of tag
      *  names that ended up attached to the just-written task(s).
      *
-     *  The hook is the TagRepo's `activateUsedNames` — newly-added
-     *  names get a fresh catalog row, previously retired names come
+     *  The hook is the tag service's `activateUsedNames` — newly-added
+     *  names get a fresh catalog entry, previously retired names come
      *  back to the active management list, names still active stay
      *  unchanged. Keeping the hook optional + injected means TodoRepo
-     *  has no compile-time dependency on TagRepo; the wiring lives in
-     *  src/main/index.ts (the bootstrap order). */
+     *  has no compile-time dependency on the tag service; the wiring
+     *  lives in src/main/index.ts (the bootstrap order). */
     private onTagsAttached?: (names: readonly string[]) => void,
   ) {}
 

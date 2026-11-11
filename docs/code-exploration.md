@@ -85,7 +85,7 @@ For individual symbols use the focused commands:
 
 ```bash
 codegraph node src/main/db/todo-repo.ts::create
-codegraph callers src/main/db/tag-repo.ts::merge
+codegraph callers src/main/tags/tag-service.ts::merge
 codegraph callees src/main/dsh/dsh-runtime.ts::getDshRuntime
 codegraph impact src/shared/ipc-schema.ts::TagCatalogRow
 ```
@@ -152,7 +152,7 @@ src/renderer/components/Composer.tsx (form submit)
   → TodoRepo.create(input)                               # src/main/db/todo-repo.ts
       ├─ INSERT INTO todos (...)
       ├─ INSERT INTO tags (todo_id, tag) (one row per name)
-      ├─ onTagsAttached(names) → TagRepo.activateUsedNames(names)
+      ├─ onTagsAttached(names) → TagService.activateUsedNames(names)
       └─ writeBody(todo.id, '')  +  resolveTaskDir(todo.id)
   → Broadcast app:data-changed { scope: 'todos' }        # BrowserWindow.webContents.send
   → Renderer data-bus bumps 'todos' counter              # src/renderer/data-bus.ts

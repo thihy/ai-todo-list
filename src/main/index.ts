@@ -33,7 +33,8 @@ import { startupState } from './startup-state';
 import { logger } from './logger';
 import { openDb, type DbHandle } from './db/schema';
 import { TodoRepo } from './db/todo-repo';
-import { TagRepo } from './db/tag-repo';
+import { TagService, importLegacyTagCatalog } from './tags/tag-service';
+import { readLegacyTagCatalogArchive, legacyTagCatalogArchivePath } from './db/tag-legacy';
 import { ConversationRepo } from './db/conversation-repo';
 import { MarkdownStore } from './files/markdown';
 import { DrawingStore } from './files/drawings';
@@ -296,14 +297,28 @@ function bootstrap(): void {
       logger.warn(`link-apps: legacy import failed: ${(err as Error).message}`);
     }
 
-    // TagRepo owns the tag_catalog table + rename/merge/cleanup flow. The
-    // TodoRepo hook below ensures any tag name attached to a task (incl.
-    // ones AI tools created) lands in the catalog without a separate
-    // settings-page round-trip. After schema migration we backfill the
-    // catalog from `tags` association table + the legacy settings.tags
-    // array — both paths are idempotent (INSERT OR IGNORE on name).
-    const tagRepo = new TagRepo(handle.db);
-    const repo = new TodoRepo(handle.db, (names) => tagRepo.activateUsedNames(names));
+    // v35 迁移把 `tag_catalog` 表导出成了归档 JSON（见
+    // src/main/db/tag-legacy.ts）。这里把它并进配置文件 —— 标签目录从此住在
+    // config.json，不再是数据库里的一张表。
+    try {
+      const legacyTags = readLegacyTagCatalogArchive(rootDir);
+      if (legacyTags.length) {
+        const moved = importLegacyTagCatalog(settings, legacyTags);
+        logger.info(`tag-catalog: migrated ${moved} entry(ies) into config.json`);
+        // 归档已消费 —— 删掉，避免下次启动重复并入。
+        rmSync(legacyTagCatalogArchivePath(rootDir), { force: true });
+      }
+    } catch (err) {
+      // 迁移失败不能挡住启动：目录还在归档里，下次启动会重试。
+      logger.warn(`tag-catalog: legacy import failed: ${(err as Error).message}`);
+    }
+
+    // TagService owns the tag catalog (config.json) + the rename / merge /
+    // cleanup flow. The TodoRepo hook below ensures any tag name attached to
+    // a task (incl. ones AI tools created) lands in the catalog without a
+    // separate settings-page round-trip.
+    const tags = new TagService(handle.db, settings);
+    const repo = new TodoRepo(handle.db, (names) => tags.activateUsedNames(names));
     register('app.compactProgress', (_event, req) => {
       const todo = repo.get(req.todoId);
       if (!todo || todo.deletedAt !== null) return failResult('todo_not_found', '任务不存在或已删除');
@@ -324,23 +339,13 @@ function bootstrap(): void {
     registerSkillHandlers();
     app.on('before-quit', stopAutomations);
 
-    // Post-migration catalog backfill. Two idempotent steps:
-    //   1. Task-applied names (every distinct tag in the `tags` association
-    //      table that the v17 migration already seeded).
-    //   2. Legacy settings.tags — the old userData/config.json registry.
-    //      This is the ONE compatibility import. After this point the
-    //      catalog is the source of truth; settings.tags is ignored.
+    // Post-migration catalog backfill: every distinct name in the `tags`
+    // association table must be in the catalog, otherwise the user can't
+    // manage (rename / merge / retire) a tag they already used. Idempotent.
     try {
-      const addedFromTasks = tagRepo.ensureFromTagsTable();
+      const addedFromTasks = tags.ensureFromTagsTable();
       if (addedFromTasks.length > 0) {
         logger.info(`tag-catalog: backfilled ${addedFromTasks.length} name(s) from task tags`);
-      }
-      const legacy = settings.get().tags ?? [];
-      if (legacy.length > 0) {
-        const r = tagRepo.importEntries(legacy);
-        if (r.added > 0) {
-          logger.info(`tag-catalog: imported ${r.added} legacy settings.tags entry(ies)`);
-        }
       }
     } catch (err) {
       // Backfill failure must NOT block boot — the catalog starts empty
@@ -417,7 +422,7 @@ function bootstrap(): void {
     // note_md 文档里的 inline image alt 同步替换成新名字，调用走 DocumentStore
     // 才能保留版本号 + git commit + content broadcast。
     registerInboxHandlers(inbox, docs, resolveTaskDir, todosDir);
-    registerTagHandlers(tagRepo);
+    registerTagHandlers(tags);
 
     // attachment://<id> → serve the inbox_attachments file bytes. Registered
     // after the inbox store exists so the handler closure can capture it.
@@ -461,6 +466,7 @@ function bootstrap(): void {
       rootDir,
       db: handle.db,
       configPath: settings.getConfigPath(),
+      tagCount: settings.getTagCatalog().length,
     });
     registerAppHandlers(rootDir, () => main);
     registerCaptureHandlers(repo, md);

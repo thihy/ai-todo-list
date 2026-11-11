@@ -1,7 +1,7 @@
 // Tag input — chips + a (+) affordance that opens an autocomplete popover.
-// Tag colours come from the DB-backed tag catalog (src/main/db/tag-repo.ts
-// via useTagCatalog() in useTodoListApi.ts). Chips fall back to a neutral
-// colour for legacy tags not in the catalog.
+// Tag colours come from the tag catalog (src/main/tags/tag-service.ts,
+// config-file backed since v35) via useTagCatalog() in useTodoListApi.ts.
+// Chips fall back to a neutral colour for legacy tags not in the catalog.
 //
 // Popover layout (when draft is empty):
 //   1. 最近使用 — derived from the cached todo list, sorted by updatedAt DESC.
@@ -262,7 +262,7 @@ export const TagInput: React.FC<{
       onChange([...value, tag]);
       // No settings.patch call: when onChange propagates to the parent,
       // which calls todo.update({tags: [...]}), TodoRepo fires its
-      // onTagsAttached hook → TagRepo.activateUsedNames → catalog row
+      // onTagsAttached hook → tag service.activateUsedNames → catalog entry
       // created (or retired one revived). The catalog hook re-fetches
       // on the next app:tags-changed broadcast and the popover's
       // "全部标签" section shows the new name with the palette colour.

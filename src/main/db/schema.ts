@@ -6,6 +6,7 @@ import { newId } from '../ids';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrateFileDocuments } from './file-documents-migration';
+import { exportLegacyTagCatalog } from './tag-legacy';
 import { exportLegacyLinkApps } from './link-app-legacy';
 
 export const SCHEMA_VERSION = 24;
@@ -940,6 +941,14 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
   // 上下文（路径在 userData），而 openDb() 里没有它。归档让这两个阶段
   // 解耦，也让崩溃后可以重试 —— 归档还在就再并一次（按 ID 去重，幂等）。
   { version: 34, sql: '', run: db => exportLegacyLinkApps(db) },
+  // v35: 标签目录（名称 + 颜色 + 停用状态）从 SQLite 搬进配置文件
+  // （config.json）。这张表装的是「用户配置」，不是任务数据 —— 任务身上的
+  // 标签关联住在 `tags` 表里，跟着任务本体一起搬到 todo.json。
+  //
+  // 迁移同样分两步（理由同 v34）：
+  //   1. 这里把旧行导出成 `migration-backups/tag-catalog-v35.json`，然后删表。
+  //   2. bootstrap 阶段读归档，并进 config.json 的 `tags` 字段，成功后删归档。
+  { version: 35, sql: '', run: db => exportLegacyTagCatalog(db) },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20

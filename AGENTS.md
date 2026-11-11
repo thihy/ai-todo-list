@@ -106,6 +106,14 @@ bootstrap — writing the config file needs `SettingsStore`, which `openDb()`
 does not have. The backup service copies `config.json` alongside the database
 so user configuration survives a restore.
 
+The tag **catalog** (name + colour + retired timestamp) moved the same way in
+v35: it is `PersistedSettings.tags`, written through
+`SettingsStore.getTagCatalog()` / `setTagCatalog()`, and served by
+`src/main/tags/tag-service.ts`. The per-task tag **associations** are task data
+and stay in the `tags` table until the `todos` table itself moves to
+`todo.json`. A catalog edit writes the config file first and then the
+associations; if the database step fails, the config file is rolled back.
+
 ## Task creation paths
 
 ### Form creation
@@ -193,7 +201,7 @@ When changing a contract, update all relevant layers:
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
 | Storage path | `TaskDirectoryStore` and every file store; never add a separate title resolver |
-| User config | `src/main/settings/store.ts` (`PersistedSettings`) + `src/main/settings/link-app-store.ts`; never reintroduce a config table |
+| User config | `src/main/settings/store.ts` (`PersistedSettings`) + `src/main/settings/link-app-store.ts` + `src/main/tags/tag-service.ts`; never reintroduce a config table |
 | Document versions | `src/main/files/document-versions.ts`, `src/shared/document-versions.ts`, `src/main/ipc/document-handlers.ts`, `src/renderer/components/DocumentVersions.tsx`, `tests/unit/document-versions.spec.ts` |
 
 ## Code exploration workflow

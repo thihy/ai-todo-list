@@ -25,6 +25,13 @@ export interface TagDef {
   color: string;
 }
 
+/** 持久化的标签目录条目。v35 起目录住在配置文件（config.json）里，
+ *  不再是数据库里的一张表；`retiredAt` 为 null 表示活跃。 */
+export interface TagCatalogEntry extends TagDef {
+  /** Epoch ms；null = 活跃。 */
+  retiredAt: number | null;
+}
+
 export const TODO_STATUSES: readonly TodoStatus[] = ['next', 'doing', 'done', 'cancelled', 'blocked'];
 // 从低到高，UI 选项 / 排序权重 / CSS 选择器 / AI 校验都引用同一份数组。
 // 越靠前优先级越低。todo-list 的默认排序：高 → 低，所以会反向遍历。

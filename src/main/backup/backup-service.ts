@@ -14,6 +14,8 @@ const ATTACHMENTS_SUBDIR = 'attachments';
 export interface CreateBackupOptions {
   /** Absolute path to the live data directory (the one with todos.db in it). */
   rootDir: string;
+  /** 标签目录条数 —— 目录住在 config.json，备份清单要如实记录。 */
+  tagCount?: number;
   /** better-sqlite3 handle for the live DB. Used via `.backup(destPath)`. */
   db: Database.Database;
   /** Absolute path to the directory the user picked via the folder picker.
@@ -74,6 +76,8 @@ export function buildManifest(opts: {
   db: Database.Database;
   sections: { db: number; todos: number; drawings: number; attachments: number; config: number };
   includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean };
+  /** 标签目录条数。v35 起目录住在 config.json 里，不再是数据库中的一张表。 */
+  tagCount?: number;
 }): BackupManifest {
   const todosRow = opts.db
     .prepare<[], { c: number }>("SELECT COUNT(*) AS c FROM todos WHERE deleted_at IS NULL")
@@ -81,16 +85,9 @@ export function buildManifest(opts: {
   const convRow = opts.db
     .prepare<[], { c: number }>('SELECT COUNT(*) AS c FROM conversations')
     .get();
-  // tag_catalog may not exist on very old DBs (pre-v17 migration).
-  let tagCount = 0;
-  try {
-    const tagRow = opts.db
-      .prepare<[], { c: number }>('SELECT COUNT(*) AS c FROM tag_catalog')
-      .get();
-    tagCount = tagRow?.c ?? 0;
-  } catch {
-    // table missing — tagCount stays 0
-  }
+  // 标签目录条数来自配置文件（config.json），不再查数据库 —— v35 起
+  // `tag_catalog` 表已经退休。
+  const tagCount = opts.tagCount ?? 0;
   let inboxCount = 0;
   try {
     const inboxRow = opts.db
@@ -239,6 +236,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
     const manifest = buildManifest({
       rootDir,
       db,
+      tagCount: opts.tagCount,
       sections: {
         db: dbSize,
         todos: todosBytes,
