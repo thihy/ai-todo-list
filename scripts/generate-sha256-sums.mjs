@@ -55,4 +55,4 @@ async function main() {
 main().catch((error) => {
   process.stderr.write(`error: ${error.stack || error.message}\n`);
   process.exit(1);
-}
+});
