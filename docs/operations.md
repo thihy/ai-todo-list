@@ -50,7 +50,10 @@ Inside the data directory:
 │                              升级时若发现旧库，迁移完会被删除。
 ├── config.json                NOT HERE — config lives in userData. (Legacy
 │                              mention below.)
-├── todos/
+├── todos/                     task data — one directory per task.
+│   │                          If this directory is a Git repo, the app
+│   │                          commits changes automatically after writes
+│   │                          and every few minutes as a fallback.
 │   └── {storage_dir}/
 │       ├── todo.json
 │       ├── progress.md

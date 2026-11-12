@@ -4,6 +4,12 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1-rc2] - 2026-11-12
+
+### Added
+
+- 任务数据目录自带 Git 仓库时，应用写入后自动提交：新增任务、改状态、写进展文档、迁移改写 `todo.json` 之后，仓库会自己提交，不会长期停在脏状态。两个触发口 —— 递归监听文件变动（防抖后提交）与定时兜底（每 5 分钟检查一次，补上监听漏掉的改动），退出前再 flush 一次。目录里没有 `.git` 就完全不启用。
+
 ## [1.1.1-rc1] - 2026-11-12
 
 ### Fixed

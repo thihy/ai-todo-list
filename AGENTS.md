@@ -110,6 +110,8 @@ Important implementation points:
 - Conversation legacy migration: `src/main/db/conversation-legacy.ts`
 - Legacy table retirement (before the db file is deleted):
   `src/main/db/legacy-db-cleanup.ts`
+- Task data auto-commit (only when `<dataDir>/todos` is a Git repo):
+  `src/main/files/task-auto-commit.ts`
 - Workspace resolution + legacy rename: `src/main/ai/workspace.ts`
 - Legacy AI storage migration: `src/main/ai/ai-storage-migration.ts`
 - Pet state files: `src/main/pet/pet-store.ts`

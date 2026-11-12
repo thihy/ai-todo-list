@@ -33,6 +33,7 @@ import { startupState } from './startup-state';
 import { logger } from './logger';
 import type { DbHandle } from './db/schema';
 import { retireLegacyTables } from './db/legacy-db-cleanup';
+import { TaskAutoCommit } from './files/task-auto-commit';
 import type Database from 'better-sqlite3';
 import { newId } from './ids';
 import { FileProgressLog, TaskMetaStore } from './files/task-meta';
@@ -289,6 +290,11 @@ function bootstrap(): void {
     mkdirSync(attachmentsDir, { recursive: true });
     mkdirSync(aiWorkspaceDir, { recursive: true });
 
+    // 任务数据目录自带 Git 仓库时，写入后自动提交（写入触发 + 定时兜底）。
+    // 目录里没有 .git 就什么都不做 —— 「有 .git」本身就是用户的显式选择。
+    const taskAutoCommit = new TaskAutoCommit(todosDir);
+    taskAutoCommit.start();
+
     composerInbox.initComposerInbox(rootDir, aiWorkspaceDir);
 
     // 1.1.0：把旧的对话记录（<dataDir>/pi-sdk/sessions）与图片搬进工作区。
@@ -480,6 +486,8 @@ function bootstrap(): void {
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();
     app.on('before-quit', stopAutomations);
+    // 退出前把还没提交的数据改动落进 Git（同步，等它跑完）。
+    app.on('before-quit', () => taskAutoCommit.flush());
 
     // Post-migration catalog backfill: every distinct name in the `tags`
     // association table must be in the catalog, otherwise the user can't
