@@ -903,10 +903,11 @@ function bootstrap(): void {
           const { resetAIRuntimeForRetry } = await import('./ai/runtime');
           await pet.close();
           await resetAIRuntimeForRetry();
-          // 退出前把还没提交的数据改动落进 Git —— 提交跑在共享队列里是异步的，
-          // 这里等它落地，免得最后一点改动丢掉。
-          await taskAutoCommit.flush();
         } finally {
+          // 退出前把还没提交的数据改动落进 Git —— 提交跑在共享队列里是异步的，
+          // 这里等它落地，免得最后一点改动丢掉。放在 finally 里：前面的清理
+          // 万一抛错，提交也得做。
+          await taskAutoCommit.flush();
           capture.destroy();
           tray.destroy();
           handle?.close();
