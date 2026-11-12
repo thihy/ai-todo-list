@@ -68,7 +68,11 @@ Inside the data directory:
 │                              tasks; new tasks use the per-task
 │                              `drawings/` subdir)
 ├── inbox-attachments/         pending clipboard / drag-drop stash
-└── dsh-sessions/              AI conversation JSONL history
+└── dsh-sessions/              LEGACY AI conversation JSONL history —
+                               kept only as a read fallback when the
+                               workspace has no transcript for a
+                               conversation. New records live in
+                               ai-workspace/conversations/*/sessions/.
 ```
 
 Inside the user directory:
@@ -89,11 +93,13 @@ todo-list/                    ← userData, app-id-stamped
 
 ## Backups
 
-The DB is the source of truth; the per-task files are derived
-projections (see ADR-001). To back up: stop the app, copy the
-entire data directory. Restore: copy back, restart. A running
-copy of the app will pick up the moved data directory on the
-next launch (the path is read from `config.json` at boot).
+Since v1.1.0 there is no database: the files in the data
+directory are the source of truth, and the backup service copies
+them as one unit (tasks, documents, workspace conversations and
+user configuration). To back up: stop the app, copy the entire
+data directory. Restore: copy back, restart. A running copy of the
+app will pick up the moved data directory on the next launch (the
+path is read from `config.json` at boot).
 
 The config file in `userData` is the only piece that lives
 elsewhere; back it up separately if you also want to preserve
@@ -113,12 +119,12 @@ The data directory survives the swap.
 
 ## Performance
 
-The hot path is the task list view. It pulls from the FTS5 +
-`todos` tables; the WHERE clauses are index-friendly on
-`(status, due_at)` and the tag filter is a JOIN on the
-`todo_tags` association table. `TodoRepo.list` excludes deleted
-tasks unconditionally and excludes archived tasks unless the
-filter opts in.
+The hot path is the task list view. Since v37 the task list
+is read from the per-task `todo.json` files (no database, no FTS5
+index): `TaskRepo.list` scans the task directories, excludes
+deleted tasks unconditionally, and excludes archived tasks unless
+the filter opts in. Full-text search walks the document bodies on
+disk on demand.
 
 For very large libraries (currently no `react-window` switch —
 the list renders all rows) the cold path is dominated by DSH boot.
