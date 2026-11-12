@@ -4,6 +4,14 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1-rc1] - 2026-11-12
+
+### Fixed
+
+- 修复老装升级后遗留数据库文件删不掉的问题：v33 退休死表时漏掉的 `memo_attachments` 会让「库里只剩 schema_meta」的判断不成立，库文件因此一直留着，每次启动都重新加载 SQLite。迁移收尾现在会主动退休所有残留死表（有内容的表先导出到 `migration-backups/leftover-tables-v38.json` 再删），随后整个库文件被删除。
+
+> 已发布的 v1.1.0 二进制不含本修复（发布时它尚未合入）。v1.1.0 本身功能正常，只是老装升级后会多留一个不再使用的 `db.sqlite`；1.1.1-rc1 起彻底删除。
+
 ## [1.1.0] - 2026-11-12
 
 ### Changed
@@ -13,10 +21,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - 对话列表与对话记录统一住在 `<workspace>/conversations/<id>/`：一份 `conversation.json` 记录列表元数据，`sessions/*.jsonl` 记录对话内容。
 - 桌宠状态由 `pet.sqlite` 改为 `pet-agent/host.json` 与 `pet-agent/state.json`。
 - 备份不再包含数据库文件，改为带上工作区里的对话，并在清单里报告对话条数。
-
-### Fixed
-
-- 修复老装升级后遗留数据库文件删不掉的问题：v33 退休死表时漏掉的 `memo_attachments` 会让「库里只剩 schema_meta」的判断不成立，库文件因此一直留着，每次启动都重新加载 SQLite。迁移收尾现在会主动退休所有残留死表（有内容的表先导出到 `migration-backups/leftover-tables-v38.json` 再删），随后整个库文件被删除。
 
 ## [1.0.0-rc29] - 2026-11-04
 
