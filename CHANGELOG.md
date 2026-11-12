@@ -4,6 +4,12 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1-rc3] - 2026-11-12
+
+### Fixed
+
+- 自动提交改走 git-history 的共享提交队列，不再自己 spawn git：先前那版绕开了文档版本历史用的那条串行队列，两边并发提交会抢同一个 `index.lock`，极端情况下有一边提交失败。顺带把退出前的最后一次提交并进应用既有的退出清理流程，不再单独挡一次退出。
+
 ## [1.1.1-rc2] - 2026-11-12
 
 ### Added

@@ -486,8 +486,6 @@ function bootstrap(): void {
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();
     app.on('before-quit', stopAutomations);
-    // 退出前把还没提交的数据改动落进 Git（同步，等它跑完）。
-    app.on('before-quit', () => taskAutoCommit.flush());
 
     // Post-migration catalog backfill: every distinct name in the `tags`
     // association table must be in the catalog, otherwise the user can't
@@ -905,6 +903,9 @@ function bootstrap(): void {
           const { resetAIRuntimeForRetry } = await import('./ai/runtime');
           await pet.close();
           await resetAIRuntimeForRetry();
+          // 退出前把还没提交的数据改动落进 Git —— 提交跑在共享队列里是异步的，
+          // 这里等它落地，免得最后一点改动丢掉。
+          await taskAutoCommit.flush();
         } finally {
           capture.destroy();
           tray.destroy();

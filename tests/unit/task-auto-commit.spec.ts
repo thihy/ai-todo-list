@@ -91,13 +91,13 @@ describe('任务数据自动提交', () => {
     auto.stop();
   });
 
-  it('flush 在退出前提交未落盘的改动', () => {
+  it('flush 在退出前提交未落盘的改动', async () => {
     makeRepo();
     const auto = new TaskAutoCommit(repo, { debounceMs: 60_000, intervalMs: 0 });
     const before = commitCount();
 
     writeFileSync(join(repo, 'todo.json'), '{"id":"w"}', 'utf8');
-    auto.flush();
+    await auto.flush();
 
     expect(commitCount()).toBe(before + 1);
     expect(git(repo, 'status', '--porcelain').trim()).toBe('');
