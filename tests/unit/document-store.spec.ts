@@ -42,12 +42,14 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
 
   let docs: DocumentStore;
   let todosDir: string;
+  let taskMeta: TaskMetaStore;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-'));
-    handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(handle.db);
     todosDir = join(dir, 'todos');
+    handle = openDb(join(dir, 'db.sqlite'));
+    taskMeta = new TaskMetaStore(todosDir);
+    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
     // MarkdownStore 只在「桥接旧正文」那条用例里出现：它模拟 v21 之前遗留的
     // content_versions 写法。resolver 不建目录，writeBody 自己会 mkdir。
 
@@ -60,7 +62,7 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
 
   /** 一个任务 + 它（尚未创建）的任务目录路径。 */
   const newTask = (title: string): { id: string; taskDir: string } => {
-    const t = repo.create({ title }, 'x');
+    const t = repo.create({ title });
     return { id: t.id, taskDir: paths.uniqueTodoDir(todosDir, paths.slugify(t.title), t.id) };
   };
 
@@ -319,9 +321,9 @@ describe('DocumentStore 扫描缓存', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-cache-'));
-    handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(handle.db);
     todosDir = join(dir, 'todos');
+    handle = openDb(join(dir, 'db.sqlite'));
+    repo = new TodoRepo(undefined, undefined, { store: new TaskMetaStore(todosDir) });
   });
   afterEach(() => {
     handle.close();
@@ -332,7 +334,7 @@ describe('DocumentStore 扫描缓存', () => {
     // 冻结时钟 + 长 TTL，让「缓存有没有生效」变成确定性断言，而不是靠跑得快。
     const clock = { t: 1_700_000_000_000 };
     const docs = new DocumentStore(new TaskFileIndex(60_000, () => clock.t));
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const taskDir = paths.uniqueTodoDir(todosDir, paths.slugify(t.title), t.id);
     docs.ensureDefaultDocs(t.id, taskDir);
 
@@ -364,11 +366,11 @@ describe('LinkStore CRUD（schema v21）', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-links-'));
-    handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(handle.db);
     const todosDir = join(dir, 'todos');
-    const directories = new TaskDirectoryStore(handle.db, todosDir);
-    taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    handle = openDb(join(dir, 'db.sqlite'));
+    taskMeta = new TaskMetaStore(todosDir);
+    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
   });
   afterEach(() => {
@@ -377,7 +379,7 @@ describe('LinkStore CRUD（schema v21）', () => {
   });
 
   it('add / get / list / remove 全链路', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const link = links.add(t.id, 'https://google.com', 'Google', '搜索引擎');
     expect(link.todoId).toBe(t.id);
     expect(link.url).toBe('https://google.com');
@@ -402,7 +404,7 @@ describe('LinkStore CRUD（schema v21）', () => {
   });
 
   it('链接不是文档：不占任务目录、不进文档清单', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const taskDir = paths.uniqueTodoDir(join(dir, 'todos'), paths.slugify(t.title), t.id);
     const docs = new DocumentStore();
     docs.ensureDefaultDocs(t.id, taskDir);

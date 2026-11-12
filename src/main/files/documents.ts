@@ -20,9 +20,7 @@ export function assertDocumentName(name: string): void {
 }
 export class DocumentStore {
   constructor(private files = new TaskFileIndex(),
-    private resolveTaskDir?: (id: ULID) => string,
-    /** 正文落盘后同步 FTS 镜像（搜索片段用）。镜像归数据库层，文件层不碰 SQLite。 */
-    private mirrorBody?: (id: ULID, body: string) => void) {}
+    private resolveTaskDir?: (id: ULID) => string) {}
   takenNames(dir: string): Set<string> { return this.files.takenNames(dir); }
   listFiles(dir: string): TaskFileEntry[] { return this.files.list(dir); }
   refreshFiles(dir: string): TaskFileEntry[] {
@@ -97,7 +95,7 @@ export class DocumentStore {
     const { body } = splitVersions(name, raw);
     return { content: body, version: fileVersion(body) };
   }
-  saveContent(dir: string, id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
+  saveContent(dir: string, _id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
     assertDocumentName(name);
     const raw = existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
     const { body: currentBody, versions } = splitVersions(name, raw);
@@ -109,7 +107,6 @@ export class DocumentStore {
     const { body } = splitVersions(name, content);
     this.writeToFile(dir, name, joinVersions(name, body, versions));
     const updatedAt = Date.now();
-    if (name === PROGRESS_FILE_NAME) this.mirrorBody?.(id, body);
     return { version: fileVersion(body), updatedAt };
   }
 }

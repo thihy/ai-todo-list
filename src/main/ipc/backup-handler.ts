@@ -35,8 +35,10 @@ export function registerBackupHandlers(opts: {
   configPath?: string;
   /** 标签目录条数 —— 目录住在 config.json 里，备份清单要如实记录。 */
   tagCount?: number;
+  /** 存活任务数 —— v37 起任务住在文件里，由调用方数好传进来。 */
+  todoCount?: number;
 }): void {
-  const { rootDir, db, configPath, tagCount } = opts;
+  const { rootDir, db, configPath, tagCount, todoCount } = opts;
 
   // Native folder picker for the backup destination. Defaults to the
   // user's Documents folder so a non-technical user finds it in their
@@ -73,7 +75,7 @@ export function registerBackupHandlers(opts: {
     try {
       // createBackup is async (awaits the SQLite online backup
       // primitive); await it directly and wrap in okResult.
-      const result = await createBackup({ rootDir, db, destDir, configPath, tagCount });
+      const result = await createBackup({ rootDir, db, destDir, configPath, tagCount, todoCount });
       return okResult(result);
     } catch (err) {
       if (err instanceof BackupError) {

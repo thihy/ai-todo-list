@@ -46,9 +46,9 @@ describe('inbox.remove Git history', () => {
     root = mkdtempSync(join(tmpdir(), 'inbox-remove-git-'));
     todosDir = join(root, 'todos');
     db = openDb(join(root, 'todos.db'));
-    repo = new TodoRepo(db.db);
-    const directories = new TaskDirectoryStore(db.db, todosDir);
-    const taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    const taskMeta = new TaskMetaStore(todosDir);
+    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    const directories = new TaskDirectoryStore(todosDir, taskMeta);
     inbox = new InboxStore(taskMeta, join(root, 'legacy-attachments'), todosDir, (id) => directories.resolve(id));
     broadcast = vi.fn();
     await gitHistory.ensureGitRepo(todosDir);
@@ -61,7 +61,7 @@ describe('inbox.remove Git history', () => {
   });
 
   async function trackedAttachment() {
-    const task = repo.create({ title: '删除附件测试' }, 'test');
+    const task = repo.create({ title: '删除附件测试' });
     const attachment = inbox.attachBlob(task.id, 'data:image/png;base64,cGl4ZWw=', '截图 图片', 'image/png');
     expect(await gitHistory.commitAll(todosDir, '新增测试附件')).toBeTruthy();
     return attachment;

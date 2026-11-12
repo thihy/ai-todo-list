@@ -1,34 +1,31 @@
-import type Database from 'better-sqlite3';
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ULID } from '../../shared/todo-types';
 import { logger } from '../logger';
-import { progressFile, slugify, todoJsonPath, UNTITLED_SLUG } from './paths';
+import { progressFile } from './paths';
+import type { TaskMetaStore } from './task-meta';
 
-interface TodoStorageRow {
-  title: string;
-  storage_dir: string | null;
-}
-
-/** Owns the durable todo-id -> directory association stored in SQLite. */
+/**
+ * 任务 → 目录的解析。
+ *
+ * v37 起关联不再存在数据库列里 —— **关联就住在文件里**：每个任务目录
+ * 里的 todo.json 记着自己的 id。于是「任务 id → 目录」是一次目录扫描
+ * （见 TaskMetaStore.reindex），而不是一条 SQL 查询。
+ *
+ * 这样做的好处是：目录改名（改标题时）不会让关联失效 —— 关联跟着文件
+ * 走，而不是跟着目录名走。
+ */
 export class TaskDirectoryStore {
   constructor(
-    private readonly db: Database.Database,
     private readonly todosDir: string,
+    /** 任务状态存储 —— v37 起它是关联的权威来源。 */
+    private readonly store: TaskMetaStore,
   ) {}
 
-  /** Resolve the associated directory. The first resolution claims a stable
-   * DB value; every later resolution uses that value instead of recalculating
-   * from the current title or from filesystem existence. */
+  /** Resolve the associated directory. */
   resolve(todoId: ULID): string {
-    const row = this.row(todoId);
-    if (!row) throw new Error(`todo_not_found: ${todoId}`);
-    let dirName = row.storage_dir;
-    if (!dirName) {
-      dirName = this.findLegacyDir(todoId, row.title) ?? this.preferredName(todoId, row.title);
-      this.db.prepare('UPDATE todos SET storage_dir = ? WHERE id = ?').run(dirName, todoId);
-    }
-    const dir = join(this.todosDir, basename(dirName));
+    const dir = this.store.dirOf(todoId);
+    if (!dir) throw new Error(`todo_not_found: ${todoId}`);
     mkdirSync(dir, { recursive: true });
     this.migrateProgressExtension(dir);
     return dir;
@@ -37,7 +34,7 @@ export class TaskDirectoryStore {
   /** One-time-per-task rename of the legacy `progress.html` projection to
    *  `progress.md`. Idempotent: two existence checks make it a no-op once the
    *  new name is in place. Best-effort — a failure leaves the old file and is
-   *  logged, never thrown (DB is the source of truth, not the file). */
+   *  logged, never thrown. */
   private migrateProgressExtension(taskDir: string): void {
     const md = progressFile(taskDir);
     const html = join(taskDir, 'progress.html');
@@ -49,56 +46,15 @@ export class TaskDirectoryStore {
     }
   }
 
-  /** Best-effort rename. The DB association changes only after the directory
-   * move succeeds. On failure callers keep using the original directory. */
+  /** Best-effort rename. The association lives in todo.json, so it survives
+   *  a directory move untouched. On failure callers keep using the original
+   *  directory. */
   rename(todoId: ULID, newTitle: string): { oldDir: string; newDir: string; dirRenamed: boolean } {
-    const oldDir = this.resolve(todoId);
-    const newDir = join(this.todosDir, this.preferredName(todoId, newTitle));
-    if (oldDir === newDir) return { oldDir, newDir, dirRenamed: false };
-    try {
-      if (existsSync(newDir)) throw new Error(`destination_exists: ${newDir}`);
-      renameSync(oldDir, newDir);
-      this.db
-        .prepare('UPDATE todos SET storage_dir = ? WHERE id = ?')
-        .run(basename(newDir), todoId);
-      return { oldDir, newDir, dirRenamed: true };
-    } catch (err) {
-      logger.warn(`TaskDirectoryStore.rename: failed to rename ${oldDir} -> ${newDir}: ${(err as Error).message}`);
-      return { oldDir, newDir: oldDir, dirRenamed: false };
-    }
+    return this.store.renameDir(todoId, newTitle);
   }
 
-  private row(todoId: ULID): TodoStorageRow | undefined {
-    return this.db
-      .prepare<[ULID], TodoStorageRow>('SELECT title, storage_dir FROM todos WHERE id = ?')
-      .get(todoId);
-  }
-
-  private preferredName(todoId: ULID, title: string): string {
-    return `${todoId.slice(0, 6)}-${slugify(title || UNTITLED_SLUG)}`;
-  }
-
-  /** Adopt layouts produced by earlier releases instead of creating a second
-   * directory. todo.json, when present, prevents claiming another task's
-   * same-title legacy directory. */
-  private findLegacyDir(todoId: ULID, title: string): string | null {
-    const slug = slugify(title || UNTITLED_SLUG);
-    const candidates = [
-      this.preferredName(todoId, title),
-      slug,
-      `${slug}-${todoId.slice(-4)}`,
-    ];
-    for (const name of candidates) {
-      const dir = join(this.todosDir, name);
-      if (!existsSync(dir)) continue;
-      try {
-        const snapshot = JSON.parse(readFileSync(todoJsonPath(dir), 'utf8')) as { id?: string };
-        if (snapshot.id && snapshot.id !== todoId) continue;
-      } catch {
-        // Old layouts may not have todo.json; adopt the only known candidate.
-      }
-      return name;
-    }
-    return null;
+  /** 任务目录的根。 */
+  todosDirPath(): string {
+    return this.todosDir;
   }
 }

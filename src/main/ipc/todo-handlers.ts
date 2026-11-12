@@ -2,7 +2,6 @@
 
 import { BrowserWindow } from 'electron';
 import { okResult, failResult, register } from './router';
-import type Database from 'better-sqlite3';
 import type { TodoRepo } from '../db/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import { renameTaskDir, writeTodoJson } from '../files/rename-hooks';
@@ -25,12 +24,11 @@ export type ResolveTaskDir = (todoId: ULID) => string;
 export function registerTodoHandlers(
   repo: TodoRepo,
   md: MarkdownStore,
-  db: Database.Database,
   todosDir: string,
   resolveTaskDir: ResolveTaskDir,
   taskDirectories: TaskDirectoryStore,
   /** 任务元数据文件（todo.json）—— 附件路径改写要靠它。 */
-  taskMeta?: TaskMetaStore,
+  taskMeta: TaskMetaStore,
 ): void {
   register('todo.list', (_e, req) => {
     try {
@@ -91,7 +89,6 @@ export function registerTodoHandlers(
       if (titleChanged && before) {
         const newTitle = updated.title ?? req.patch.title ?? '';
         const result = renameTaskDir({
-          db,
           todosDir,
           todoId: req.id,
           oldTitle,

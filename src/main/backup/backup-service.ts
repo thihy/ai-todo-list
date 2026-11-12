@@ -16,6 +16,8 @@ export interface CreateBackupOptions {
   rootDir: string;
   /** 标签目录条数 —— 目录住在 config.json，备份清单要如实记录。 */
   tagCount?: number;
+  /** 存活任务数 —— v37 起任务住在文件里，由调用方数好传进来。 */
+  todoCount?: number;
   /** better-sqlite3 handle for the live DB. Used via `.backup(destPath)`. */
   db: Database.Database;
   /** Absolute path to the directory the user picked via the folder picker.
@@ -78,10 +80,10 @@ export function buildManifest(opts: {
   includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean };
   /** 标签目录条数。v35 起目录住在 config.json 里，不再是数据库中的一张表。 */
   tagCount?: number;
+  /** 存活任务数。v37 起任务住在文件里，清单要如实报告 —— 由调用方数。 */
+  todoCount?: number;
 }): BackupManifest {
-  const todosRow = opts.db
-    .prepare<[], { c: number }>("SELECT COUNT(*) AS c FROM todos WHERE deleted_at IS NULL")
-    .get();
+  const todoCount = opts.todoCount ?? 0;
   const convRow = opts.db
     .prepare<[], { c: number }>('SELECT COUNT(*) AS c FROM conversations')
     .get();
@@ -99,7 +101,7 @@ export function buildManifest(opts: {
     // manifest must not leak the user's install layout.
     sourceDataDirName: basename(opts.rootDir),
     counts: {
-      todos: todosRow?.c ?? 0,
+      todos: todoCount,
       conversations: convRow?.c ?? 0,
       tags: tagCount,
       inboxAttachments: inboxCount,
@@ -254,6 +256,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       rootDir,
       db,
       tagCount: opts.tagCount,
+      todoCount: opts.todoCount,
       sections: {
         db: dbSize,
         todos: todosBytes,

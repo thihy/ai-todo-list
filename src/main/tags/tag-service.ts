@@ -1,22 +1,22 @@
 // 标签服务 —— 目录（名称 + 颜色 + 停用状态）与任务↔标签关联。
 //
 // v35 之前：目录在 SQLite 的 `tag_catalog` 表，关联在 `tags` 表，两张表都
-// 由 TagRepo 读写。v35 之后：
+// 由 TagRepo 读写。之后：
 //
 //   - 目录搬进配置文件（config.json）。它是「用户配置」，跟应用链接配置一样，
 //     不属于任务数据。
-//   - 关联暂时留在 SQLite 的 `tags` 表 —— 它是**任务数据**（任务 ↔ 标签），
-//     跟着任务本体一起搬到 todo.json（见 AGENTS.md 的存储契约）。
+//   - 关联是**任务数据**，v37 起跟着任务本体住进 todo.json（见 AGENTS.md 的
+//     存储契约）—— `tags` 表随之退休。
 //
 // 对外方法与旧的 TagRepo 完全一致：list / activeCatalog / importEntries /
 // ensureFromTagsTable / activateUsedNames / rename / recolor / merge /
 // reactivate / previewCleanup / applyCleanup。IPC 与渲染层零改动。
 //
-// 一致性：目录在文件里，关联在数据库里，两者没法同处一个事务。做法是
-// 「先写文件，再改库；改库失败就把文件写回去」。文件写失败会在改库之前
-// 抛出，所以不会出现「库改了、目录没改」的半截状态。
+// 一致性：目录在配置文件里，关联在任务文件里，两边没法同处一个事务。做法是
+// 「先写目录，再改关联；改关联失败就把目录写回去」。目录写失败会在改关联之前
+// 抛出，所以不会出现「关联改了、目录没改」的半截状态。
 
-import type Database from 'better-sqlite3';
+import type { TaskMetaStore } from '../files/task-meta';
 import type { ULID } from '../../shared/todo-types';
 import type {
   CleanupActions,
@@ -50,13 +50,22 @@ const DEFAULT_COLOR = '#6B7280';
  * 「有效任务」判定 —— 与 TodoRepo.list / 筛选口径一致：
  * 未删除且未归档。
  */
-const VALID_TASK_PREDICATE =
-  'todos.deleted_at IS NULL AND todos.archived_at IS NULL';
+/**
+ * 「有效任务」判定 —— 与仓储的 list / 筛选口径一致：
+ * 未删除且未归档。
+ */
+function isValidTask(meta: { deletedAt: number | null; archivedAt: number | null }): boolean {
+  return meta.deletedAt === null && meta.archivedAt === null;
+}
 
 export class TagService {
   constructor(
-    private readonly db: Database.Database,
     private readonly settings: SettingsStore,
+    /**
+     * 任务状态存储。v37 起任务↔标签的关联住在每个任务的
+     * todo.json 里（以前是 `tags` 表）。用量统计也从这里算。
+     */
+    private readonly store: TaskMetaStore,
   ) {}
 
   // ----- 目录读写（配置文件） -----
@@ -117,16 +126,19 @@ export class TagService {
    * 返回新加的名字，供调用方提示「标签已创建」。
    */
   ensureFromTagsTable(): string[] {
-    const found = this.db
-      .prepare<[], { name: string }>('SELECT DISTINCT tag AS name FROM tags')
-      .all();
-    if (!found.length) return [];
+    const found = new Set<string>();
+    for (const meta of this.store.all()) {
+      for (const tag of meta.tags) {
+        const name = tag.trim();
+        if (name) found.add(name);
+      }
+    }
+    if (!found.size) return [];
     const catalog = this.catalog();
     const known = new Set(catalog.map((entry) => entry.name));
     const added: string[] = [];
-    for (const row of found) {
-      const name = row.name.trim();
-      if (!name || known.has(name)) continue;
+    for (const name of found) {
+      if (known.has(name)) continue;
       known.add(name);
       catalog.push({ name, color: DEFAULT_COLOR, retiredAt: null });
       added.push(name);
@@ -185,26 +197,18 @@ export class TagService {
 
     this.writeCatalog(nextCatalog);
     try {
-      this.db.transaction(() => {
-        this.db
-          .prepare(
-            `UPDATE tags SET tag = ?
-               WHERE tag = ?
-                 AND todo_id IN (SELECT id FROM todos WHERE ${VALID_TASK_PREDICATE})`,
-          )
-          .run(next, old);
-        this.db
-          .prepare(
-            `UPDATE todos SET updated_at = ?
-               WHERE id IN (
-                 SELECT DISTINCT todo_id FROM tags WHERE tag = ?
-                   AND todo_id IN (SELECT id FROM todos WHERE ${VALID_TASK_PREDICATE})
-               )`,
-          )
-          .run(Date.now(), next);
-      })();
+      // 只改有效任务的关联，历史任务保留旧名字。
+      const now = Date.now();
+      for (const meta of this.store.all()) {
+        if (!isValidTask(meta)) continue;
+        if (!meta.tags.includes(old)) continue;
+        this.store.update(meta.id, (state) => {
+          state.tags = state.tags.map((tag) => (tag === old ? next : tag));
+          state.updatedAt = now;
+        });
+      }
     } catch (err) {
-      // 库这一侧没改成，把目录写回去 —— 不能留下半截状态。
+      // 文件这一侧没改成，把目录写回去 —— 不能留下半截状态。
       this.writeCatalog(snapshot);
       throw err;
     }
@@ -273,40 +277,20 @@ export class TagService {
 
     let affectedTodoIds: ULID[] = [];
     try {
-      this.db.transaction(() => {
-        const affected = new Set<string>();
-        const selectTodoIds = this.db.prepare<[string], { todo_id: string }>(
-          `SELECT DISTINCT tags.todo_id
-             FROM tags
-             JOIN todos ON todos.id = tags.todo_id
-             WHERE tags.tag = ? AND ${VALID_TASK_PREDICATE}`,
-        );
-        for (const source of sources) {
-          for (const row of selectTodoIds.all(source)) affected.add(row.todo_id);
-        }
-
-        const insertTarget = this.db.prepare(
-          'INSERT OR IGNORE INTO tags (todo_id, tag) VALUES (?, ?)',
-        );
-        for (const todoId of affected) insertTarget.run(todoId, target);
-
-        const deleteSource = this.db.prepare(
-          `DELETE FROM tags
-             WHERE tag = ?
-               AND todo_id IN (
-                 SELECT id FROM todos WHERE ${VALID_TASK_PREDICATE}
-               )`,
-        );
-        for (const source of sources) deleteSource.run(source);
-
-        if (affected.size > 0) {
-          const placeholders = Array.from(affected, () => '?').join(',');
-          this.db
-            .prepare(`UPDATE todos SET updated_at = ? WHERE id IN (${placeholders})`)
-            .run(now, ...affected);
-        }
-        affectedTodoIds = Array.from(affected);
-      })();
+      const affected = new Set<string>();
+      for (const meta of this.store.all()) {
+        if (!isValidTask(meta)) continue;
+        if (!sources.some((source) => meta.tags.includes(source))) continue;
+        affected.add(meta.id);
+      }
+      for (const todoId of affected) {
+        this.store.update(todoId, (state) => {
+          const kept = state.tags.filter((tag) => !sources.includes(tag));
+          state.tags = kept.includes(target) ? kept : [...kept, target];
+          state.updatedAt = now;
+        });
+      }
+      affectedTodoIds = Array.from(affected);
     } catch (err) {
       this.writeCatalog(snapshot);
       throw err;
@@ -412,47 +396,32 @@ export class TagService {
     return { affectedTodoIds: Array.from(affected), skipped };
   }
 
-  // ----- 用量统计（SQLite） -----
+  // ----- 用量统计（任务文件） -----
 
   /** 一个标签的有效 / 历史任务数。 */
   private countFor(name: string): { activeCount: number; historicalCount: number } {
-    const row = this.db
-      .prepare<[string], { activeCount: number; historicalCount: number }>(
-        `SELECT
-           COALESCE(SUM(CASE WHEN todos.id IS NOT NULL AND ${VALID_TASK_PREDICATE} THEN 1 ELSE 0 END), 0) AS activeCount,
-           COALESCE(SUM(CASE WHEN todos.id IS NOT NULL AND NOT (${VALID_TASK_PREDICATE}) THEN 1 ELSE 0 END), 0) AS historicalCount
-         FROM tags t
-         LEFT JOIN todos ON todos.id = t.todo_id
-         WHERE t.tag = ?`,
-      )
-      .get(name);
-    return { activeCount: row?.activeCount ?? 0, historicalCount: row?.historicalCount ?? 0 };
+    let activeCount = 0;
+    let historicalCount = 0;
+    for (const meta of this.store.all()) {
+      if (!meta.tags.includes(name)) continue;
+      if (isValidTask(meta)) activeCount += 1;
+      else historicalCount += 1;
+    }
+    return { activeCount, historicalCount };
   }
 
   /** 有没有有效任务在用这个标签。 */
   private hasValidUsage(name: string): boolean {
-    const row = this.db
-      .prepare<[string], { c: number }>(
-        `SELECT COUNT(*) AS c
-           FROM tags t
-           JOIN todos ON todos.id = t.todo_id
-           WHERE t.tag = ? AND ${VALID_TASK_PREDICATE}`,
-      )
-      .get(name);
-    return (row?.c ?? 0) > 0;
+    return this.store
+      .all()
+      .some((meta) => meta.tags.includes(name) && isValidTask(meta));
   }
 
   /** 历史（已删除 / 已归档）任务里还有多少带着这个标签。 */
   private historicalCount(name: string): number {
-    const row = this.db
-      .prepare<[string], { c: number }>(
-        `SELECT COUNT(*) AS c
-           FROM tags t
-           JOIN todos ON todos.id = t.todo_id
-           WHERE t.tag = ? AND NOT (${VALID_TASK_PREDICATE})`,
-      )
-      .get(name);
-    return row?.c ?? 0;
+    return this.store
+      .all()
+      .filter((meta) => meta.tags.includes(name) && !isValidTask(meta)).length;
   }
 }
 
@@ -468,7 +437,7 @@ export class CleanupError extends Error {
  * 包含关系（「工作」vs「工作总结」）**不**算相似 —— 那是两种意思。
  */
 function candidateKey(name: string): string {
-  return name.trim().replace(/s+/g, ' ').toLowerCase();
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 /**

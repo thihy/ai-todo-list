@@ -65,7 +65,7 @@ export interface TodoSetSelectedDocReq { todoId: ULID; tabId: string | null }
 // ----- progress.* -----
 //
 // User-facing progress system (schema v10). progress.log is the "录入进展"
-// path: sets the todos.progress column AND appends a progress timeline entry with
+// path: sets the task's progress field AND appends a progress timeline entry with
 // the user's optional one-line note, returning the new entry + refreshed
 // todo. progress.list returns the audit timeline newest-first.
 
@@ -723,7 +723,7 @@ export interface IpcRegistry {
   // Tag catalog management. The v17 migration (src/main/db/schema.ts)
   // hoisted the tag directory into the DB; these channels are the
   // user-facing surface for rename / merge / cleanup. Counts in `list`
-  // are computed via JOIN against the todos table + COUNT(DISTINCT) so
+  // are computed from the tasks' todo.json files + COUNT(DISTINCT) so
   // the renderer doesn't paginate the whole todo list to answer one
   // management question.
   'tag.list': IpcChannel<

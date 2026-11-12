@@ -29,11 +29,12 @@ describe('local document and link IPC', () => {
     vi.clearAllMocks();
     root = mkdtempSync(join(tmpdir(), 'document-ipc-'));
     db = openDb(join(root, 'todos.db'));
-    taskId = new TodoRepo(db.db).create({ title: '本地文件' }).id;
     const todosDir = join(root, 'todos');
-    const dirs = new TaskDirectoryStore(db.db, todosDir);
+    const taskMeta = new TaskMetaStore(todosDir);
+    taskId = new TodoRepo(undefined, undefined, { store: taskMeta }).create({ title: '本地文件' }).id;
+    const dirs = new TaskDirectoryStore(todosDir, taskMeta);
     taskDir = dirs.resolve(taskId);
-    links = new LinkStore(new TaskMetaStore(todosDir, (id) => dirs.resolve(id)));
+    links = new LinkStore(taskMeta);
     registerDocumentHandlers(new DocumentStore(), links, (id) => dirs.resolve(id), todosDir);
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });

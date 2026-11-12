@@ -1,36 +1,35 @@
-// Rename hooks — best-effort per-task file moves when a TODO or one of its
-// documents gets renamed. The DB is the source of truth and is always updated
-// first; on-disk moves are fire-and-forget so a transient filesystem error
-// (locked file, missing parent, permissions) doesn't roll back the rename.
+// Rename hooks —— 任务改名时的按任务文件搬家。
+//
+// v37 起任务数据住在任务目录的 todo.json 里，改名不再需要「先改库、再改
+// 文件」两处同步：目录搬走了，里面那份 todo.json 跟着走，关联天然不变。
+//
+// 磁盘操作都是 best-effort：文件锁、权限、目标已存在这类瞬时错误不该
+// 把用户的改名回滚掉 —— 名字变了、文件还在，就够了。
 
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type Database from 'better-sqlite3';
-import type { TodoKind } from '../../shared/todo-types';
 import { logger } from '../logger';
 import { TaskDirectoryStore } from './task-directories';
-import { mergeTaskSnapshot, type TaskMetaStore } from './task-meta';
+import { mergeTaskSnapshot, type TaskFileState, type TaskMetaStore } from './task-meta';
 
 /** Rename a task's per-task directory + rewrite the attachment file paths
  *  that lived under the old dir so they point at the new dir. All file ops
- *  are best-effort: any failure is logged + swallowed so the caller's DB
- *  update (which has already happened) isn't rolled back.
+ *  are best-effort: any failure is logged + swallowed.
  *
  *  Returns whether the on-disk rename succeeded — useful for tests. The path
- *  rewrite always runs (because the DB has the new title and the old
- *  absolute paths are now stale regardless of the file move). */
+ *  rewrite always runs (the attachments now live in the new dir). */
 export function renameTaskDir(opts: {
-  db: Database.Database;
   todosDir: string;
   todoId: string;
   oldTitle: string;
   newTitle: string;
   taskDirectories?: TaskDirectoryStore;
   /** 任务元数据存储（v36 起附件记录住在 todo.json 里）。 */
-  taskMeta?: TaskMetaStore;
+  taskMeta: TaskMetaStore;
 }): { dirRenamed: boolean; pathsUpdated: number } {
-  const { db, todoId, newTitle } = opts;
-  const taskDirectories = opts.taskDirectories ?? new TaskDirectoryStore(db, opts.todosDir);
+  const { todoId, newTitle } = opts;
+  const taskDirectories =
+    opts.taskDirectories ?? new TaskDirectoryStore(opts.todosDir, opts.taskMeta);
   const move = taskDirectories.rename(todoId, newTitle);
 
   // Rewrite the attachment file paths that pointed under oldDir so they
@@ -45,12 +44,11 @@ export function renameTaskDir(opts: {
 }
 
 function rewriteAttachmentPaths(
-  taskMeta: TaskMetaStore | undefined,
+  taskMeta: TaskMetaStore,
   todoId: string,
   oldDir: string,
   newDir: string,
 ): number {
-  if (!taskMeta) return 0;
   if (oldDir === newDir) return 0;
   const oldPrefix = join(oldDir, 'attachments') + (oldDir.includes('\\') ? '\\' : '/');
   let updated = 0;
@@ -65,18 +63,17 @@ function rewriteAttachmentPaths(
   return updated;
 }
 
-/** Write a snapshot of a task's metadata to {taskDir}/todo.json. Best-effort;
- *  the DB is authoritative and the file is a backup for file explorer + git.
+/** Write a snapshot of a task's metadata to {taskDir}/todo.json. Best-effort.
  *
  *  v36 起 todo.json 还装着任务子数据（链接 / 附件 / 进展时间线）——
  *  写快照时**不能**把它们冲掉。 */
 export function writeTodoJson(
   taskDir: string,
-  todo: { kind?: TodoKind; metadata?: Record<string, string>; id: string; title: string; status: string; priority: string; tags: string[]; dueAt: number | null; createdAt: number; updatedAt: number; doneAt: number | null; plannedFor: string | null },
+  todo: Partial<TaskFileState> & Record<string, unknown>,
 ): void {
   try {
     mkdirSync(taskDir, { recursive: true });
-    mergeTaskSnapshot(taskDir, todo as unknown as Record<string, unknown>);
+    mergeTaskSnapshot(taskDir, todo as Record<string, unknown>);
   } catch (err) {
     logger.warn(`writeTodoJson(${taskDir}) failed: ${(err as Error).message}`);
   }

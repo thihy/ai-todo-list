@@ -1,7 +1,7 @@
-// 标签服务（v35 之后）：目录住在配置文件，任务↔标签关联住在 SQLite。
+// 标签服务（v35 之后）：目录住在配置文件，任务↔标签关联住在 todo.json。
 //
 // 这里钉住跨存储边界的那些行为：
-//   - 目录写进 config.json（重开还在），关联留在 `tags` 表；
+//   - 目录写进 config.json（重开还在），关联留在任务的 todo.json 里；
 //   - 重命名只改有效任务，历史任务保留旧名字；
 //   - 合并把源标签的有效关联搬走，并把源标签停用；
 //   - 用量统计区分有效 / 历史任务，没人用的标签计数是 0。
@@ -10,43 +10,40 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb, type DbHandle } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { SettingsStore } from '../../src/main/settings/store';
 import { TagService } from '../../src/main/tags/tag-service';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 
 let dataDir: string;
+let todosDir: string;
 let configDir: string;
-let handle: DbHandle;
 let repo: TodoRepo;
 let settings: SettingsStore;
 let tags: TagService;
+let taskMeta: TaskMetaStore;
 
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'todo-tag-svc-data-'));
+  todosDir = join(dataDir, 'todos');
   configDir = mkdtempSync(join(tmpdir(), 'todo-tag-svc-cfg-'));
-  handle = openDb(join(dataDir, 'todos.db'));
-  repo = new TodoRepo(handle.db);
+  taskMeta = new TaskMetaStore(todosDir);
+  repo = new TodoRepo(undefined, undefined, { store: taskMeta });
   settings = new SettingsStore(configDir);
-  tags = new TagService(handle.db, settings);
+  tags = new TagService(settings, taskMeta);
 });
 
 afterEach(() => {
-  handle.close();
   rmSync(dataDir, { recursive: true, force: true });
   rmSync(configDir, { recursive: true, force: true });
 });
 
 function tagNamesOf(todoId: string): string[] {
-  return handle.db
-    .prepare<[string], { tag: string }>('SELECT tag FROM tags WHERE todo_id = ?')
-    .all(todoId)
-    .map((row) => row.tag)
-    .sort();
+  return [...taskMeta.read(todoId).tags].sort();
 }
 
 describe('TagService', () => {
-  it('stores the catalog in the config file and the associations in the database', () => {
+  it('stores the catalog in the config file and the associations in todo.json', () => {
     repo.create({ title: '写周报', tags: ['工作'] });
 
     // 目录里还没有 —— 任务上用过的名字要补进去。
@@ -59,9 +56,10 @@ describe('TagService', () => {
       '工作',
     ]);
 
-    // 关联仍然在数据库里。
+    // 关联住在任务自己的文件里。
     const todo = repo.list()[0]!;
     expect(tagNamesOf(todo.id)).toEqual(['工作']);
+    expect(taskMeta.read(todo.id).tags).toEqual(['工作']);
   });
 
   it('renames a tag for valid tasks only and leaves historical tasks untouched', () => {

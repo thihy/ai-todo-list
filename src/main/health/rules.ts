@@ -1,12 +1,13 @@
 // QUALITY-01 — task health rules.
 //
-// Deterministic, AI-free. Each rule scans a slice of `todos` and
+// Deterministic, AI-free. Each rule scans a slice of the task list and
 // produces 0+ `HealthIssue` rows. The renderer / settings pane is
 // responsible for showing them; AI explanation / suggested fixes
-// are deliberately out of scope here (that belongs to AI-01 or a
-// later task).
+// are deliberately out of scope here (that's AI-01 or a later task).
+//
+// v37 起任务数据住在任务目录的 todo.json 里（以前是 SQLite 的 todos 表），
+// 所以规则直接读任务列表，不再发 SQL。
 
-import type Database from 'better-sqlite3';
 import type { TodoStatus, Priority } from '../../shared/todo-types';
 
 /** Local-date helper for `planned_for` (stored as `YYYY-MM-DD`). */
@@ -57,8 +58,28 @@ export interface HealthRuleOptions {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** 一条任务的健康检查视角。 */
+export interface HealthTaskView {
+  id: string;
+  title: string;
+  status: TodoStatus;
+  priority: Priority;
+  kind: 'task' | 'group';
+  dueAt: number | null;
+  updatedAt: number;
+  createdAt: number;
+  doneAt: number | null;
+  progress: number;
+  parentId: string | null;
+  plannedFor: string | null;
+  archivedAt: number | null;
+  deletedAt: number | null;
+  /** 正文长度 —— 「阻塞但没说明原因」这条规则要看它。 */
+  bodyLength: number;
+}
+
 export function runHealthRules(
-  db: Database.Database,
+  tasks: readonly HealthTaskView[],
   opts: HealthRuleOptions = {},
 ): HealthIssue[] {
   const now = opts.now ?? new Date();
@@ -68,15 +89,13 @@ export function runHealthRules(
   const today = localToday(now);
   const issues: HealthIssue[] = [];
 
+  const live = tasks.filter((task) => task.deletedAt === null);
+
   // ---- 1. 长期 doing 无进展 -------------------------------------------
   {
-    const rows = db
-      .prepare<[number], { id: string; title: string; updated_at: number }>(
-        `SELECT id, title, updated_at FROM todos
-         WHERE deleted_at IS NULL AND status = 'doing'
-           AND updated_at < ?`,
-      )
-      .all(nowMs - longDoingMs);
+    const rows = live.filter(
+      (task) => task.status === 'doing' && task.updatedAt < nowMs - longDoingMs,
+    );
     if (rows.length > 0) {
       issues.push({
         kind: 'long_doing_no_progress',
@@ -93,14 +112,12 @@ export function runHealthRules(
     const todayMs = Math.floor(
       new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(),
     );
-    const rows = db
-      .prepare<[number], { id: string; title: string; due_at: number }>(
-        `SELECT id, title, due_at FROM todos
-         WHERE deleted_at IS NULL
-           AND due_at IS NOT NULL AND due_at < ?
-           AND status IN ('next','doing','blocked')`,
-      )
-      .all(todayMs);
+    const rows = live.filter(
+      (task) =>
+        task.dueAt !== null &&
+        task.dueAt < todayMs &&
+        (task.status === 'next' || task.status === 'doing' || task.status === 'blocked'),
+    );
     if (rows.length > 0) {
       issues.push({
         kind: 'overdue',
@@ -112,15 +129,11 @@ export function runHealthRules(
     }
   }
 
-  // ---- 3. blocked 无说明 ----------------------------------------------
+  // ---- 3. blocked 无说明 -----------------------------------------------
   {
-    const rows = db
-      .prepare<[], { id: string; title: string }>(
-        `SELECT id, title FROM todos
-         WHERE deleted_at IS NULL AND status = 'blocked'
-           AND (body IS NULL OR length(trim(body)) < 10)`,
-      )
-      .all();
+    const rows = live.filter(
+      (task) => task.status === 'blocked' && task.bodyLength < 10,
+    );
     if (rows.length > 0) {
       issues.push({
         kind: 'blocked_no_reason',
@@ -132,45 +145,40 @@ export function runHealthRules(
     }
   }
 
-  // ---- 4. 父任务完成但子任务未完成 ------------------------------------
+  // ---- 4. 父任务完成但子任务未完成 -------------------------------------
   {
-    // Each returned row = one parent who has at least one open child.
-    const rows = db
-      .prepare<[], { id: string; open_children: number }>(
-        `SELECT p.id, COUNT(c.id) AS open_children
-         FROM todos p
-         JOIN todos c ON c.parent_id = p.id
-            AND c.deleted_at IS NULL
-            AND c.kind = 'task'
-            AND c.status NOT IN ('done','cancelled')
-         WHERE p.deleted_at IS NULL AND p.status = 'done'
-         GROUP BY p.id`,
-      )
-      .all();
-    if (rows.length > 0) {
-      const totalOpen = rows.reduce((s, r) => s + r.open_children, 0);
+    const openChildren = new Map<string, number>();
+    for (const child of live) {
+      if (child.kind !== 'task') continue;
+      if (child.status === 'done' || child.status === 'cancelled') continue;
+      if (!child.parentId) continue;
+      openChildren.set(child.parentId, (openChildren.get(child.parentId) ?? 0) + 1);
+    }
+    const parents = live.filter(
+      (task) => task.status === 'done' && (openChildren.get(task.id) ?? 0) > 0,
+    );
+    if (parents.length > 0) {
+      const totalOpen = parents.reduce(
+        (sum, task) => sum + (openChildren.get(task.id) ?? 0),
+        0,
+      );
       issues.push({
         kind: 'parent_done_child_open',
         severity: 'blocker',
-        todoIds: rows.map((r) => r.id),
-        message: `${rows.length} 个「已完成」任务的 ${totalOpen} 个子任务仍未完成。`,
-        data: { parentCount: rows.length, childCount: totalOpen },
+        todoIds: parents.map((r) => r.id),
+        message: `${parents.length} 个「已完成」任务的 ${totalOpen} 个子任务仍未完成。`,
+        data: { parentCount: parents.length, childCount: totalOpen },
       });
     }
   }
 
-  // ---- 5. progress / status 矛盾 --------------------------------------
+  // ---- 5. progress / status 矛盾 ---------------------------------------
   {
-    const rows = db
-      .prepare<[], { id: string; progress: number; status: TodoStatus }>(
-        `SELECT id, progress, status FROM todos
-         WHERE deleted_at IS NULL
-           AND (
-             (status = 'done' AND progress < 100)
-             OR (status != 'done' AND status != 'cancelled' AND progress >= 100)
-           )`,
-      )
-      .all();
+    const rows = live.filter(
+      (task) =>
+        (task.status === 'done' && task.progress < 100) ||
+        (task.status !== 'done' && task.status !== 'cancelled' && task.progress >= 100),
+    );
     if (rows.length > 0) {
       issues.push({
         kind: 'progress_status_conflict',
@@ -182,15 +190,9 @@ export function runHealthRules(
     }
   }
 
-  // ---- 6. Today 超载 --------------------------------------------------
+  // ---- 6. Today 超载 ---------------------------------------------------
   {
-    const rows = db
-      .prepare<[string], { c: number }>(
-        `SELECT COUNT(*) AS c FROM todos
-         WHERE deleted_at IS NULL AND planned_for = ?`,
-      )
-      .get(today);
-    const count = rows?.c ?? 0;
+    const count = live.filter((task) => task.plannedFor === today).length;
     if (count > todayOverloadThreshold) {
       issues.push({
         kind: 'today_overload',

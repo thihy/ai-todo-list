@@ -23,7 +23,7 @@ import type Database from 'better-sqlite3';
 import * as paths from './paths';
 import { logger } from '../logger';
 import * as gitHistory from '../git-history';
-import { TaskDirectoryStore } from './task-directories';
+import type { TaskMetaStore } from './task-meta';
 
 const MARKER_FILENAME = '.layout-migration-v1';
 
@@ -44,13 +44,15 @@ export interface MigrationOpts {
   /** Legacy flat attachments root. Migration moves files OUT of here. */
   attachmentsDir: string;
   db: Database.Database;
+  /** 任务元数据存储（v37 起）—— 用来查「这个任务有没有已经在文件里」。
+   *  没有它时按 id 前六位 + 标题 slug 新建目录。 */
+  taskMeta?: TaskMetaStore;
   /** Fired when git mv operations actually happened, so the caller can
    *  commit a bridge commit (see plan §6). */
   onGitBridge?: (relpaths: string[]) => void | Promise<void>;
 }
 
 export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationResult> {
-  const directories = new TaskDirectoryStore(opts.db, opts.todosDir);
   const markerPath = join(opts.dataDir, MARKER_FILENAME);
   if (existsSync(markerPath)) {
     logger.info('migrateV1Layout: already migrated, skipping');
@@ -59,6 +61,24 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
 
   const result: MigrationResult = { migrated: 0, skipped: 0, failed: 0, didWork: false };
   const gitMovedRelpaths: string[] = [];
+
+  // v1 布局的任务还没有任何文件记录（todo.json 是 v36 才有的）——
+  // 所以这一步得自己把目录定出来：先看文件层认不认识这个 id，认识就
+  // 用它原来的目录（v37 迁移已经建好了），不认识就按「id 前六位 +
+  // 标题 slug」新建一个。
+  const resolveLegacyDir = (ulid: string, title: string): string => {
+    const known = opts.taskMeta?.dirOf(ulid);
+    if (known) {
+      mkdirSync(known, { recursive: true });
+      return known;
+    }
+    const dir = join(
+      opts.todosDir,
+      `${ulid.slice(0, 6)}-${paths.slugify(title || paths.UNTITLED_SLUG)}`,
+    );
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  };
 
   // ---- Step 1: legacy {todosDir}/{ulid}.md → {todosDir}/{slug}/progress.md ----
   try {
@@ -70,70 +90,60 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
       // tags live in a separate `tags` table and are intentionally NOT
       // mirrored into todo.json here (the snapshot is best-effort metadata
       // for the file explorer + git — DB is the source of truth).
-      const row = opts.db
-        .prepare<[string], {
-          title: string | null;
-          status: string;
-          priority: string;
-          due_at: number | null;
-          created_at: number;
-          updated_at: number;
-          done_at: number | null;
-          parent_id: string | null;
-          progress: number;
-        }>(
-          'SELECT title, status, priority, due_at, created_at, updated_at, done_at, parent_id, progress FROM todos WHERE id = ?',
-        )
-        .get(ulid);
-      const title = row?.title ?? paths.UNTITLED_SLUG;
-      // Detect "already migrated" at the UNSUFFIXED path. paths.todoDir uses
-      // uniqueTodoDir, which suffixes once the unsuffixed dir exists — so
-      // calling it here would resolve to a suffixed path and miss a
-      // pre-existing todo.json at the unsuffixed path. Probe unsuffixed
-      // first; only fall through to uniqueTodoDir (which handles a real
-      // same-slug collision with another task) when the unsuffixed dir is
-      // absent or lacks a todo.json.
-      const unsuffixedDir = join(opts.todosDir, paths.slugify(title));
-      if (existsSync(paths.todoJsonPath(unsuffixedDir))) {
-        result.skipped++;
-        continue; // already migrated
-      }
-      const taskDir = directories.resolve(ulid);
+      // v37 起任务数据住在 todo.json 里 —— 这份 v1 布局的数据目录里
+      // 通常还没有任务目录，所以标题等字段用兜底值。
+      const title = paths.UNTITLED_SLUG;
+      const taskDir = resolveLegacyDir(ulid, title);
       const todoJsonPath = paths.todoJsonPath(taskDir);
-      if (existsSync(todoJsonPath)) {
+      const newBodyPath = paths.progressFile(taskDir);
+      // 「已经搬过了」的判据是**正文文件在不在**，不是 todo.json 在不在 ——
+      // v37 起每个任务都有 todo.json，拿它当判据会让整个扫面变成空转，
+      // v1 的散落正文永远搬不进任务目录。
+      if (existsSync(newBodyPath)) {
         result.skipped++;
-        continue; // suffixed target already migrated (rare collision case)
+        continue; // 正文已经在任务目录里了
       }
       // Move the body file.
       const oldBody = readFileSync(fullOld, 'utf8');
-      const newBodyPath = paths.progressFile(taskDir);
       mkdirSync(taskDir, { recursive: true });
       if (!existsSync(newBodyPath)) writeFileSync(newBodyPath, oldBody, { encoding: 'utf8', flag: 'wx' });
       rmSync(fullOld);
       // todo.json snapshot — keys mirror the shared `Todo` shape so a future
       // import path can re-hydrate the row verbatim. `tags` left as [] —
       // readers should consult the DB for the authoritative list.
-      writeFileSync(
-        todoJsonPath,
-        JSON.stringify(
-          {
-            id: ulid,
-            title,
-            status: row?.status ?? 'next',
-            priority: row?.priority ?? 'low',
-            tags: [],
-            dueAt: row?.due_at ?? null,
-            createdAt: row?.created_at ?? Date.now(),
-            updatedAt: row?.updated_at ?? Date.now(),
-            doneAt: row?.done_at ?? null,
-            parentId: row?.parent_id ?? null,
-            progress: row?.progress ?? 0,
-          },
-          null,
-          2,
-        ),
-        'utf8',
-      );
+      // todo.json —— v37 起这是任务存在的证明。写完之后这个任务就
+      // 进文件层的索引了（store.create 会登记 id → 目录）。
+      const legacyMeta = {
+        id: ulid,
+        kind: 'task' as const,
+        title,
+        status: 'next' as const,
+        priority: 'low' as const,
+        tags: [],
+        dueAt: null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        doneAt: null,
+        cancelledAt: null,
+        plannedFor: null,
+        progress: 0,
+        parentId: null,
+        archivedAt: null,
+        deletedAt: null,
+        selectedDocTab: null,
+        metadata: {},
+        links: [],
+        attachments: [],
+        progressLog: [],
+        documents: [],
+      };
+      if (existsSync(todoJsonPath)) {
+        // 任务已经在文件层了（v37 迁移建好的）—— 别覆盖它。
+      } else if (opts.taskMeta) {
+        opts.taskMeta.create(taskDir, legacyMeta);
+      } else {
+        writeFileSync(todoJsonPath, JSON.stringify(legacyMeta, null, 2), 'utf8');
+      }
       // git mv so history follows the file across the rename.
       try {
         const moved = await gitHistory.mv(opts.todosDir, fname, join(basename(taskDir), 'progress.md'));
@@ -155,7 +165,7 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
       const perTodo = readdirSync(opts.drawingsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
       for (const dirent of perTodo) {
         const todoId = dirent.name;
-        const todoDir = directories.resolve(todoId);
+        const todoDir = resolveLegacyDir(todoId, paths.UNTITLED_SLUG);
         const drawingFiles = readdirSync(join(opts.drawingsDir, todoId));
         for (const f of drawingFiles) {
           const oldPath = join(opts.drawingsDir, todoId, f);
@@ -216,7 +226,7 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
           // Orphaned file: leave it; the next sweep won't find it either.
           continue;
         }
-        const todoDir = directories.resolve(row.todo_id);
+        const todoDir = resolveLegacyDir(row.todo_id, paths.UNTITLED_SLUG);
         const newPath = paths.attachmentFile(todoDir, f);
         try {
           renameSync(oldPath, newPath);

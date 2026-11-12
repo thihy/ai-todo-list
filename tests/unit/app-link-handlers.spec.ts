@@ -56,9 +56,10 @@ describe('application link IPC boundaries', () => {
     // 别和 todos.db 混在一起。
     repo = new LinkAppStore(new SettingsStore(join(dir, 'userData')));
     const todosDir = join(dir, 'todos');
-    const directories = new TaskDirectoryStore(handle.db, todosDir);
-    links = new LinkStore(new TaskMetaStore(todosDir, (id) => directories.resolve(id)));
-    todoId = new TodoRepo(handle.db).create({ title: '协议连接' }).id;
+    const taskMeta = new TaskMetaStore(todosDir);
+    const directories = new TaskDirectoryStore(todosDir, taskMeta);
+    links = new LinkStore(taskMeta);
+    todoId = new TodoRepo(undefined, undefined, { store: taskMeta }).create({ title: '协议连接' }).id;
     registerAppLinkHandlers(repo, links);
     registerDocumentHandlers(new DocumentStore(), links, () => dir, dir, repo);
   });

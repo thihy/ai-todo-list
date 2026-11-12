@@ -13,16 +13,19 @@ import { join } from 'node:path';
 import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { PRIORITIES } from '../../src/shared/todo-types';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 
 describe('TodoRepo.update priority persistence', () => {
   let dir: string;
+let todosDir: string;
   let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-prio-'));
+    todosDir = join(dir, 'todos');
     handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(handle.db);
+    repo = new TodoRepo(undefined, undefined, { store: new TaskMetaStore(todosDir) });
   });
   afterEach(() => {
     handle.close();
@@ -31,7 +34,7 @@ describe('TodoRepo.update priority persistence', () => {
 
   for (const p of PRIORITIES) {
     it(`persists priority=${p}`, () => {
-      const t = repo.create({ title: 'T', priority: 'medium' }, 'x');
+      const t = repo.create({ title: 'T', priority: 'medium' });
       const updated = repo.update(t.id, { priority: p });
       expect(updated.priority).toBe(p);
 

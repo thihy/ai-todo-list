@@ -294,43 +294,48 @@ app currently creates; it shares the same preload script and the same
 **Current state.**
 
 - `src/main/db/schema.ts` is the single source of truth for the
-  schema. `SCHEMA_VERSION = 17`. Each migration is a `{ version,
-  sql }` tuple; `openDb()` applies every migration whose version is
-  greater than `MAX(schema_meta.version)`. Foreign keys are disabled
+  schema. Each migration is a `{ version, sql }` tuple; `openDb()`
+  applies every migration whose version is greater than
+  `MAX(schema_meta.version)`. Foreign keys are disabled
   for the migration phase (so DROP/rebuild migrations don't cascade-
   delete children) and re-enabled afterwards.
-- FTS5 table `todos_fts` covers `title` + `body` via the
-  external-content pattern; insert/delete triggers keep it in sync
-  with the `todos` table. Marked deprecated in older comments, but
-  still active — `repo.search` uses it.
-- Repositories live in `src/main/db/`:
-  - `TodoRepo` — wraps `todos`, `tags`, `progress_log`,
-    `content_versions`, `link_index`. Reads return rich `Todo`
-    objects with `tags`, `drawingIds`, `attachmentIds` joined in.
+- **Since v37 the database holds no task data.** The `todos`, `tags`
+  and `todos_fts` tables were dropped; SQLite now only stores
+  conversation state. A task is a directory under `todos/` plus one
+  `todo.json`.
+- FTS5 is gone. `TaskSearch` (`src/main/files/task-search.ts`)
+  matches title / tag / metadata in memory and reads the body from
+  disk only when a snippet is needed — there is no persistent index
+  that could drift from the files.
+- Repositories:
+  - `TaskRepo` (`src/main/files/task-repo.ts`) — the task
+    repository. Reads and writes `todo.json`; returns rich `Todo`
+    objects with `tags`, `drawingIds`, `attachmentIds` folded in.
+    `src/main/db/todo-repo.ts` is only a thin facade over it.
   - `TagService` (`src/main/tags/tag-service.ts`) — owns the tag
-    catalog (name / color / retiredAt). Since v35 the catalog lives in
-    the config file; the per-task associations stay in the `tags`
-    table. Provides `list` / `activeCatalog` /
-    `ensureFromTagsTable` / `activateUsedNames` / `rename` /
-    `merge` / `previewCleanup` / `applyCleanup` / `reactivate`.
-  - `ConversationRepo` — wraps `ai_conversations` (DSH session
-    history) and `ai_messages`.
-- File projections live in `src/main/files/`:
-  - `MarkdownStore` — owns `progress.md` and per-task `note_md`
-    bodies; writes are wrapped in a transaction with `todos.body`
-    and `content_versions`.
+    catalog (name / color / retiredAt) in the config file; since v37
+    the per-task associations live in `todo.json` too. Provides
+    `list` / `activeCatalog` / `ensureFromTagsTable` /
+    `activateUsedNames` / `rename` / `merge` / `previewCleanup` /
+    `applyCleanup` / `reactivate`.
+  - `ConversationRepo` — wraps the `conversations` table (DSH
+    session history).
+- File stores live in `src/main/files/`:
+  - `TaskMetaStore` — owns `todo.json` (task fields, tag
+    associations, links, attachments, progress timeline, document
+    UUID list) and the id → directory index built by scanning
+    `todos/*/todo.json`.
+  - `MarkdownStore` — owns `progress.md` bodies.
   - `DrawingStore` — owns `{drawingId}.excalidraw` JSON scenes
     and `thumbs/{drawingId}.thumb.png`.
-  - `DocumentStore` — owns `task_documents` and
-    `document_versions`; this is the v9+ rich-document index that
-    supersedes the older `MarkdownStore`-only body model.
-  - `InboxStore` — owns `inbox_attachments` rows and the on-disk
-    file bytes under `{storage_dir}/attachments/`.
-  - `TaskDirectoryStore` — owns `todos.storage_dir`; this is the
-    single resolver every file store reaches through to locate a
-    task's directory. Stable per-id; rename only happens after a
-    successful filesystem rename (see ADR on directory stability in
-    AGENTS.md).
+  - `DocumentStore` — file-is-document: the directory listing is
+    the index; each file keeps its own version records.
+  - `InboxStore` — owns the attachment records in `todo.json` and
+    the file bytes under `{taskDir}/attachments/`.
+  - `TaskDirectoryStore` — the resolver every file store reaches
+    through to locate a task's directory. Since v37 it reads the
+    association from `todo.json` (via `TaskMetaStore`), not from a
+    database column.
 - Storage paths come from `src/shared/constants.ts`
   (`ROOT_DIR_NAME`, `DB_FILENAME`, `TODOS_SUBDIR`, etc.) plus
   `src/main/files/paths.ts` for slug rules.
@@ -341,10 +346,9 @@ app currently creates; it shares the same preload script and the same
 
 **Known issues.**
 
-- `TaskDirectoryStore.findLegacyDir` walks the FS for v1 layout
-  names on first resolution. On a very large legacy install this
-  is the slowest non-DB step in `TodoRepo.create` / `update`.
-- `progress_log` rows can accumulate quickly; there is no
+- The task index is rebuilt by scanning `todos/*/todo.json` at
+  boot. On a very large install this is the slowest non-DB step.
+- The progress timeline in `todo.json` can grow; there is no
   automated compaction beyond the per-write burst-merge window.
 
 **Target state.**
@@ -901,9 +905,9 @@ user action to on-disk projection — runs through:
    `src/main/files/markdown.ts` to write the initial
    `progress.md`.
 7. The handler calls `writeTodoJson(resolveTaskDir(todo.id), …)` to
-   drop `todo.json` into the per-task directory. The directory was
-   resolved through `TaskDirectoryStore.resolve(todo.id)` which
-   claims a stable name and persists it as `todos.storage_dir`.
+   refresh `todo.json` in the per-task directory. The directory was
+   resolved through `TaskDirectoryStore.resolve(todo.id)`, which
+   reads the association from `todo.json`.
 8. The handler broadcasts `app:data-changed { scope: 'todos' }` to
    every `BrowserWindow`. The renderer's `data-bus` bumps the
    `'todos'` counter; `useTodos` re-fetches; the new task appears.

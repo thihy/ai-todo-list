@@ -2,7 +2,7 @@
 // Post-refactor: writes to {todosDir}/{slug}/progress.md.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ulid } from 'ulid';
@@ -13,14 +13,12 @@ let dir: string;
 let md: MarkdownStore;
 let todosDir: string;
 let resolveTaskDir: (id: string) => string;
-let mirrored: Array<{ id: string; body: string }>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'todo-list-md-'));
   todosDir = join(dir, 'todos');
   resolveTaskDir = (id: string) => paths.todoDir(todosDir, 'test', id);
-  mirrored = [];
-  md = new MarkdownStore(todosDir, resolveTaskDir, (id, body) => { mirrored.push({ id, body }); });
+  md = new MarkdownStore(todosDir, resolveTaskDir);
 });
 
 afterEach(() => {
@@ -44,9 +42,13 @@ describe('MarkdownStore', () => {
     expect(() => md.writeBody('todo1', 'c', first.version)).toThrow('version_conflict');
   });
 
-  it('mirrors the body for the search index', () => {
+  it('keeps no second copy of the body — the file is the only truth', () => {
     md.writeBody('todo1', '# 正文', undefined);
-    expect(mirrored.at(-1)).toEqual({ id: 'todo1', body: '# 正文' });
+    const taskDir = md.filePathFor('todo1' as never);
+    const entries = readdirSync(taskDir);
+    // 只有正文文件 —— 没有数据库镜像，也没有索引文件。
+    expect(entries).toEqual(['progress.md']);
+    expect(readFileSync(join(taskDir, 'progress.md'), 'utf8')).toContain('# 正文');
   });
 
   it('keeps the version records inside the file when the body is rewritten', () => {

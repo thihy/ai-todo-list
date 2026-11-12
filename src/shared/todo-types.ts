@@ -127,7 +127,7 @@ export interface TodoPatch {
    *  an archived task back to the active list. */
   archivedAt?: number | null;
   /** Progress percent 0–100. Setting it via todo.update writes the column
-   *  AND appends a note-less progress_log row when the value changes, so the
+   *  AND appends a note-less timeline entry when the value changes, so the
    *  audit timeline stays complete even for AI/batch mutations. For the
    *  user-facing "record progress with a note" path, prefer progress.log. */
   progress?: number;

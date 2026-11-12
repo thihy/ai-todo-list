@@ -1,12 +1,10 @@
 // InboxStore tests: attach / attachBlob / list / read (→ dataUrl) / remove /
-// rename (companion task_documents.title + inline image alt sweep).
+// rename (inline image alt sweep).
 // Locks the contract that the renderer never sees an absolute path — only a
 // data: URL — and that attachments are keyed by todoId.
 //
-// Per-task layout (post-refactor): files live under
-// {todosDir}/{slug}/attachments/. We pre-compute the taskDir via
-// paths.uniqueTodoDir (no mkdir) so test assertions and store calls share
-// the same path string.
+// Per-task layout: files live under {todosDir}/{slug}/attachments/, and the
+// attachment records live in the task's todo.json (v36+).
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
@@ -32,14 +30,12 @@ describe('InboxStore per-task layout', () => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-inbox-'));
     handle = openDb(join(dir, 'db.sqlite'));
     todosDir = join(dir, 'todos');
-    const directories = new TaskDirectoryStore(handle.db, todosDir);
-    // 目录解析走 TaskDirectoryStore（只查 DB）—— 不能走 repo.get()，
-    // 那会绕回附件列表形成死循环。
+    taskMeta = new TaskMetaStore(todosDir);
+    const directories = new TaskDirectoryStore(todosDir, taskMeta);
+    // 目录解析走 TaskDirectoryStore —— 不能走 repo.get()，那会绕回附件列表
+    // 形成死循环。
     const resolveTaskDir = (id: string): string => directories.resolve(id);
-    taskMeta = new TaskMetaStore(todosDir, resolveTaskDir);
-    repo = new TodoRepo(handle.db, undefined, {
-      attachmentIds: (id) => taskMeta.read(id).attachments.map((item) => item.id),
-    });
+    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
     inbox = new InboxStore(
       taskMeta,
       join(dir, 'attachments'),
@@ -53,7 +49,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('attach copies a file into {taskDir}/attachments/ and list returns it keyed by todoId', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const taskDir = paths.uniqueTodoDir(todosDir, paths.slugify(t.title), t.id);
     const src = join(dir, 'note.txt');
     writeFileSync(src, 'hello attachments', 'utf8');
@@ -70,7 +66,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('attachBlob decodes a base64 data URL into {taskDir}/attachments/', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const taskDir = paths.uniqueTodoDir(todosDir, paths.slugify(t.title), t.id);
     const b64 = Buffer.from('pixel-data').toString('base64');
     const dataUrl = `data:image/png;base64,${b64}`;
@@ -86,8 +82,8 @@ describe('InboxStore per-task layout', () => {
     expect(read.dataUrl).not.toContain(dir); // no absolute path leaks
   });
 
-  it('todo.attachmentIds is populated from inbox_attachments (no longer [])', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+  it('todo.attachmentIds is populated from the task file (no longer [])', () => {
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'a.txt');
     writeFileSync(src, 'a', 'utf8');
     inbox.attach(t.id, src, 'text/plain');
@@ -95,8 +91,8 @@ describe('InboxStore per-task layout', () => {
     expect(fetched!.attachmentIds).toHaveLength(1);
   });
 
-  it('remove deletes the file and the row', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+  it('remove deletes the file and the record', () => {
+    const t = repo.create({ title: 'T' });
     const taskDir = paths.uniqueTodoDir(todosDir, paths.slugify(t.title), t.id);
     const src = join(dir, 'a.txt');
     writeFileSync(src, 'a', 'utf8');
@@ -121,8 +117,7 @@ describe('InboxStore per-task layout', () => {
   // --- rename: 改附件名 → 扫同一任务所有 .md 的正文替换
   //     ![old](attachment://<id>) 的 alt 文本 ---
 
-  /** Helper: 造一个任务目录 + 往 document_versions 里塞一条 content version。
-   *  schema v21 之后文档就是文件，版本按 (todoId, fileName) 存。 */
+  /** Helper: 造一个任务目录 + 写一个文档文件。 */
   function seedProgressDoc(todoId: string, fileName: string, content: string): void {
     const task = repo.get(todoId)!;
     const taskDir = paths.uniqueTodoDir(todosDir, paths.slugify(task.title), todoId);
@@ -130,8 +125,8 @@ describe('InboxStore per-task layout', () => {
     writeFileSync(join(taskDir, fileName), content);
   }
 
-  it('rename：磁盘文件 {ulid}-{old}.{ext} 改名为 {ulid}-{new}.{ext}，inbox_attachments.file_path 跟上', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+  it('rename：磁盘文件 {ulid}-{old}.{ext} 改名为 {ulid}-{new}.{ext}，附件记录跟上', () => {
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'pic.png');
     writeFileSync(src, 'pixel', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -151,8 +146,8 @@ describe('InboxStore per-task layout', () => {
     expect(reloaded.filePath).toContain(att.id);
   });
 
-  it('rename：附件只改自己那一行的 file_path，没有 companion document 行（schema v21）', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+  it('rename：附件只改自己那一条记录，没有 companion document 行（schema v21）', () => {
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'a.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -170,6 +165,7 @@ describe('InboxStore per-task layout', () => {
     const base = basename(reloaded.filePath);
     expect(base.startsWith(`${att.id}-`)).toBe(true);
     expect(base.endsWith('.png')).toBe(true);
+
     expect(base).toContain('截图-设计稿');
     expect(reloaded.filePath).not.toBe(oldPath);
     // ulid 前缀保持 —— InboxStore.read 还要靠它定位文件。
@@ -188,7 +184,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('rename：中文新名原样落进正文 alt（磁盘名才走 sanitizeName）', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'p.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -208,7 +204,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('rename：扫到 progress/note_md 文档的 ![old](attachment://<id>) → callback 拿到新 alt 的版本', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'p.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -236,7 +232,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('rename：扫的是任务下所有 .md（不止 progress.md），每个文件各回调一次', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'p.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -254,7 +250,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('rename：新名字包含 markdown 元字符 [ / ( 时仍安全（占位两段替换避免二次破坏）', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'p.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -280,7 +276,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('rename：空字符串抛 attachment_name_empty', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'p.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -289,7 +285,7 @@ describe('InboxStore per-task layout', () => {
   });
 
   it('rename：没进任何 progress / note_md 文档时 callback 不被调用', () => {
-    const t = repo.create({ title: 'T' }, 'x');
+    const t = repo.create({ title: 'T' });
     const src = join(dir, 'p.png');
     writeFileSync(src, 'p', 'utf8');
     const att = inbox.attach(t.id, src, 'image/png');
@@ -298,7 +294,7 @@ describe('InboxStore per-task layout', () => {
       calls++;
     });
     expect(calls).toBe(0);
-    // 磁盘文件 + task_documents.title 还是要更新（如果存在 companion row）
+    // 磁盘文件 + 附件记录还是要更新。
     expect(inbox.get(att.id)!.filePath).toContain('-renamed.');
   });
 });

@@ -121,7 +121,15 @@ describe('former application transcript import', () => {
       expect(repo.get('orphan')).toMatchObject({ id: 'orphan', title: '旧的请求', createdAt: 100 });
       expect(repo.get('known')).toMatchObject({ title: '自己命名', createdAt: 200 });
       expect(repo.get('broken')).toBeUndefined(); expect(failed).toHaveBeenCalledOnce();
-      expect((handle.db.prepare('SELECT COUNT(*) AS n FROM todos').get() as { n: number }).n).toBe(0);
+      // v37 起任务住在文件里 —— 数据库里连 `todos` 表都没有了，
+      // 「导入历史会话绝不重放建任务」这条保证由文件层兜着。
+      expect(
+        handle.db
+          .prepare<[], { name: string }>(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'todos'",
+          )
+          .all(),
+      ).toEqual([]);
       expect(await restoreHistoricalConversations(storage().legacy, repo, failed)).toBe(0);
     } finally { handle.close(); }
   });

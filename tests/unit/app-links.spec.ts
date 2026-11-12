@@ -11,7 +11,6 @@ import { LinkAppStore } from '../../src/main/settings/link-app-store';
 import { SettingsStore } from '../../src/main/settings/store';
 import { LinkStore } from '../../src/main/files/documents';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
-import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -129,16 +128,16 @@ describe('application configuration and instance persistence', () => {
       repo.used(app.id);
       expect(repo.list()[0]!.pinned).toBe(true);
       expect(repo.list()[0]!.lastUsedAt).toBeGreaterThan(0);
-      const todos = new TodoRepo(handle.db);
+      const todosDir = join(dir, 'todos');
+      const taskMeta = new TaskMetaStore(todosDir);
+      const todos = new TodoRepo(undefined, undefined, { store: taskMeta });
       const todo = todos.create({ title: '链接任务' });
       const snapshot = repo.snapshot({
         appId: app.id,
         templateId: app.templates[0]!.id,
         parameters: { vault: 'A', file: 'B' },
       });
-      const todosDir = join(dir, 'todos');
-      const directories = new TaskDirectoryStore(handle.db, todosDir);
-      const links = new LinkStore(new TaskMetaStore(todosDir, (id) => directories.resolve(id)));
+      const links = new LinkStore(taskMeta);
       const url = renderAppLink(snapshot.template, snapshot.app.scheme, snapshot.parameters);
       const instance = links.add(todo.id, url, '原连接', null, snapshot);
       app.templates[0]!.name = '新的模板名称';

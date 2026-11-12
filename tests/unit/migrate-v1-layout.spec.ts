@@ -29,6 +29,7 @@ import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { migrateV1Layout } from '../../src/main/files/migrate-v1-layout';
 import * as paths from '../../src/main/files/paths';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 
 interface Fixture {
   rootDir: string;
@@ -38,6 +39,7 @@ interface Fixture {
   attachmentsDir: string;
   handle: ReturnType<typeof openDb>;
   repo: TodoRepo;
+  taskMeta: TaskMetaStore;
 }
 
 function makeFixture(): Fixture {
@@ -50,8 +52,9 @@ function makeFixture(): Fixture {
   mkdirSync(drawingsDir, { recursive: true });
   mkdirSync(attachmentsDir, { recursive: true });
   const handle = openDb(join(rootDir, 'db.sqlite'));
-  const repo = new TodoRepo(handle.db);
-  return { rootDir, dataDir, todosDir, drawingsDir, attachmentsDir, handle, repo };
+  const taskMeta = new TaskMetaStore(todosDir);
+  const repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+  return { rootDir, dataDir, todosDir, drawingsDir, attachmentsDir, handle, repo, taskMeta };
 }
 
 describe('migrateV1Layout', () => {
@@ -67,7 +70,7 @@ describe('migrateV1Layout', () => {
 
   it('migrates flat {todosDir}/{ulid}.md → {todosDir}/{ulid6-slug}/progress.md', async () => {
     // v1 fixture: a task with a body file written as `{ulid}.md`.
-    const todo = f.repo.create({ title: '工作笔记' }, 'x');
+    const todo = f.repo.create({ title: '工作笔记' });
     const legacyBodyPath = join(f.todosDir, `${todo.id}.md`);
     writeFileSync(legacyBodyPath, '<p>hello v1</p>', 'utf8');
 
@@ -77,6 +80,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
 
     expect(result.migrated).toBeGreaterThanOrEqual(1);
@@ -87,7 +91,7 @@ describe('migrateV1Layout', () => {
   });
 
   it('writes todo.json from the DB row', async () => {
-    const todo = f.repo.create({ title: 'Snap' }, 'x');
+    const todo = f.repo.create({ title: 'Snap' });
     writeFileSync(join(f.todosDir, `${todo.id}.md`), 'body', 'utf8');
 
     await migrateV1Layout({
@@ -96,6 +100,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
 
     const taskDir = paths.todoDir(f.todosDir, 'Snap', todo.id);
@@ -105,7 +110,7 @@ describe('migrateV1Layout', () => {
   });
 
   it('moves drawings/{todoId}/{drawingId}.excalidraw into per-task dir', async () => {
-    const todo = f.repo.create({ title: '画图' }, 'x');
+    const todo = f.repo.create({ title: '画图' });
     // Seed a drawing row so the sweep can resolve its title.
     const legacy = join(f.drawingsDir, todo.id, 'draw1.excalidraw');
     mkdirSync(join(f.drawingsDir, todo.id), { recursive: true });
@@ -117,6 +122,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
 
     expect(existsSync(legacy)).toBe(false);
@@ -126,7 +132,7 @@ describe('migrateV1Layout', () => {
   });
 
   it('moves thumbs into {taskDir}/thumbs/', async () => {
-    const todo = f.repo.create({ title: 'ThumbTask' }, 'x');
+    const todo = f.repo.create({ title: 'ThumbTask' });
     const legacyThumb = join(f.drawingsDir, todo.id, 'draw1.thumb.png');
     mkdirSync(join(f.drawingsDir, todo.id), { recursive: true });
     writeFileSync(legacyThumb, 'png-bytes', 'utf8');
@@ -137,6 +143,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
 
     expect(existsSync(legacyThumb)).toBe(false);
@@ -145,7 +152,7 @@ describe('migrateV1Layout', () => {
   });
 
   it('skips the flat attachment sweep once inbox_attachments is retired (v36)', async () => {
-    f.repo.create({ title: 'Attach' }, 'x');
+    f.repo.create({ title: 'Attach' });
     const legacyAtt = join(f.attachmentsDir, '01abcdef-note.txt');
     writeFileSync(legacyAtt, 'att-data', 'utf8');
 
@@ -155,6 +162,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
 
     // v36 起附件记录住在任务的 todo.json 里 —— 没有表就查不出「这个文件属于
@@ -163,7 +171,7 @@ describe('migrateV1Layout', () => {
   });
 
   it('writes the marker file so re-runs are no-ops', async () => {
-    const todo = f.repo.create({ title: 'Once' }, 'x');
+    const todo = f.repo.create({ title: 'Once' });
     writeFileSync(join(f.todosDir, `${todo.id}.md`), 'body', 'utf8');
 
     const first = await migrateV1Layout({
@@ -172,6 +180,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
     expect(first.didWork).toBe(true);
 
@@ -181,6 +190,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
     expect(second.migrated).toBe(0);
     expect(second.didWork).toBe(false);
@@ -193,6 +203,7 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
     expect(result.migrated).toBe(0);
     expect(result.didWork).toBe(false);
@@ -200,12 +211,11 @@ describe('migrateV1Layout', () => {
     expect(existsSync(join(f.dataDir, '.layout-migration-v1'))).toBe(true);
   });
 
-  it('skips a task when todo.json already exists at the target dir', async () => {
-    const todo = f.repo.create({ title: 'PreMig' }, 'x');
-    // Pre-create the destination dir + todo.json so the sweep sees it as
-    // already-migrated.
+  it('skips a task whose body was already migrated into the task dir', async () => {
+    const todo = f.repo.create({ title: 'PreMig' });
+    // 正文已经在任务目录里了 —— 这一步只搬正文，不该把它盖掉。
     const targetDir = paths.todoDir(f.todosDir, 'PreMig', todo.id);
-    writeFileSync(paths.todoJsonPath(targetDir), '{"id":"x"}', 'utf8');
+    writeFileSync(paths.progressFile(targetDir), '本地正文', 'utf8');
     writeFileSync(join(f.todosDir, `${todo.id}.md`), 'body', 'utf8');
 
     const result = await migrateV1Layout({
@@ -214,9 +224,10 @@ describe('migrateV1Layout', () => {
       drawingsDir: f.drawingsDir,
       attachmentsDir: f.attachmentsDir,
       db: f.handle.db,
+      taskMeta: f.taskMeta,
     });
     expect(result.skipped).toBeGreaterThanOrEqual(1);
-    // The pre-existing todo.json must not have been clobbered.
-    expect(readFileSync(paths.todoJsonPath(targetDir), 'utf8')).toBe('{"id":"x"}');
+    // 本地正文没被动过。
+    expect(readFileSync(paths.progressFile(targetDir), 'utf8')).toBe('本地正文');
   });
 });

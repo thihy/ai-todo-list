@@ -56,8 +56,17 @@ function clampLimit(raw: number | undefined): number {
   return Math.min(Math.floor(raw as number), MAX_CONVERSATION_LIST_LIMIT);
 }
 
+/**
+ * 取任务标题 —— v37 起任务住在文件里，不再查 `todos` 表。
+ * 由调用方注入（拿不到就返回 null）。
+ */
+export type TaskTitleLookup = (todoId: string) => string | null;
+
 export class ConversationRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly taskTitle?: TaskTitleLookup,
+  ) {}
 
   /** Backfill only explicit run references; never infer ownership from titles. */
   associateAutomation(id: string, automationId: string): void {
@@ -115,10 +124,11 @@ export class ConversationRepo {
 
   forTodo(todoId: string): Conversation {
     return this.db.transaction(() => {
-      const todo = this.db.prepare('SELECT title FROM todos WHERE id = ? AND deleted_at IS NULL').get(todoId) as { title: string } | undefined;
-      if (!todo) throw new Error('待办不存在或已删除');
+      // 任务标题来自文件层（v37 起 todos 表退休）。拿不到标题就按 id 兜底 ——
+      // 对话本身照常建立，用户在侧边栏看到标题后可以改名。
+      const title = this.taskTitle?.(todoId) ?? todoId;
       const existing = this.db.prepare('SELECT id FROM conversations WHERE todo_id = ?').get(todoId) as { id: string } | undefined;
-      if (!existing) return this.create({ title: todo.title, todoId });
+      if (!existing) return this.create({ title, todoId });
       const conversation = this.get(existing.id)!;
       if (!conversation.archived) return conversation;
       this.unarchive(existing.id);

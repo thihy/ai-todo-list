@@ -183,7 +183,8 @@ protocol.registerSchemesAsPrivileged([
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
   },
   {
-    // attachment://<id> serves an inbox_attachments row's file bytes. Lets the
+    // attachment://<id> serves the attachment file bytes recorded in the task's
+    // todo.json. Lets the
     // WYSIWYG progress doc embed <img src="attachment://<id>"> without inlining
     // base64 and without ever exposing the main-process absolute path.
     scheme: 'attachment',
@@ -320,26 +321,48 @@ function bootstrap(): void {
       logger.warn(`tag-catalog: legacy import failed: ${(err as Error).message}`);
     }
 
-    // TagService owns the tag catalog (config.json) + the rename / merge /
-    // cleanup flow. The TodoRepo hook below ensures any tag name attached to
-    // a task (incl. ones AI tools created) lands in the catalog without a
-    // separate settings-page round-trip.
-    const tags = new TagService(handle.db, settings);
+    // v37 迁移把任务数据（todos 表 + tags 表）导出成了归档 JSON
+    // （见 src/main/db/task-rows-migration.ts）。这里把它们并进各任务
+    // 的 todo.json —— 任务从此只存在于文件里。
+    //
+    // 顺序：先并任务本体（建目录 + 写 todo.json），再并 v36 的子数据
+    // （链接 / 附件 / 进展时间线）。反过来不行 —— 子数据要落进已经
+    // 存在的任务目录。
+    const { importLegacyTaskRows, readLegacyTaskArchive, legacyTaskArchivePath } = await import(
+      './db/task-rows-migration'
+    );
 
-    // 任务目录 + 任务元数据文件。v36 起任务子数据（链接 / 附件 / 进展
-    // 时间线）住在任务目录的 todo.json 里，所以目录解析器要先建好。
-    const { TaskDirectoryStore } = await import('./files/task-directories');
-    const taskDirectories = new TaskDirectoryStore(handle.db, todosDir);
-    // Per-task dir lookup. The relative directory name is persisted in DB;
-    // all document stores therefore agree on one directory even after a
-    // title change or a failed filesystem rename.
-    const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
-    const taskMeta = new TaskMetaStore(todosDir, resolveTaskDir);
+    // 任务状态存储。v37 起它既是子数据的容器，也是任务↔目录
+    // 关联的权威来源（关联存在文件里，不再是数据库列）。
+    const taskMeta = new TaskMetaStore(todosDir);
     const progressLog = new FileProgressLog(taskMeta, newId);
 
+    try {
+      const legacyTasks = readLegacyTaskArchive(rootDir);
+      if (legacyTasks.length) {
+        const moved = importLegacyTaskRows(taskMeta, legacyTasks);
+        logger.info(`tasks: migrated ${moved} task(s) from SQLite into todo.json`);
+        rmSync(legacyTaskArchivePath(rootDir), { force: true });
+      }
+    } catch (err) {
+      logger.warn(`tasks: legacy import failed: ${(err as Error).message}`);
+    }
+
+    // TagService owns the tag catalog (config.json) + the rename / merge /
+    // cleanup flow. The repo hook below ensures any tag name attached to
+    // a task (incl. ones AI tools created) lands in the catalog without a
+    // separate settings-page round-trip.
+    const tags = new TagService(settings, taskMeta);
+
+    // 任务目录解析器。v37 起关联在文件里，目录改名不会让关联
+    // 失效（关联跟着 todo.json 走）。
+    const { TaskDirectoryStore } = await import('./files/task-directories');
+    const taskDirectories = new TaskDirectoryStore(todosDir, taskMeta);
+    const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
+
     const repo = new TodoRepo(handle.db, (names) => tags.activateUsedNames(names), {
+      store: taskMeta,
       progressLog,
-      attachmentIds: (id: ULID) => taskMeta.read(id).attachments.map((item) => item.id),
     });
 
     // v36 迁移把任务子数据（链接 / 附件 / 进展时间线）导出成了归档 JSON
@@ -372,7 +395,11 @@ function bootstrap(): void {
       if (todo.kind === 'group') return failResult('group_untracked', '分组不参与待办跟踪');
       return okResult(await compact.popupTaskMenu(todo));
     });
-    const conversations = new ConversationRepo(handle.db);
+    // 会话标题里的任务名来自文件层（v37 起 todos 表退休）。
+    const conversations = new ConversationRepo(handle.db, (id) => {
+      const todo = repo.get(id as ULID);
+      return todo && todo.deletedAt === null ? todo.title : null;
+    });
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();
     app.on('before-quit', stopAutomations);
@@ -394,17 +421,16 @@ function bootstrap(): void {
     mark('tag-catalog-seeded');
 
     startupState.setCorePhase('file-stores');
-    // 正文镜像（搜索片段用）由数据库层写：文件层不碰 SQLite，正文和历史都在
-    // 文件与 Git 里。
-    const mirrorBody = (id: ULID, body: string): void => { repo.mirrorBody(id, body); };
-    const md = new MarkdownStore(todosDir, resolveTaskDir, mirrorBody);
+    // 正文只存在文件里 —— 搜索在查询时回文件读片段（见 files/task-search.ts），
+    // 不再有数据库侧的正文镜像。
+    const md = new MarkdownStore(todosDir, resolveTaskDir);
     // 任务目录的文件扫描索引：整个进程**只建一个**。DocumentStore 用它派生
     // 文档列表 + 分配不撞名的文件名，DrawingStore 写完文件后靠它清缓存 ——
     // 多个实例会让「分配名字」和「扫描目录」看到两份不同的状态，
     // 于是刚分配出来的名字可能被自己撞掉。
     const taskFiles = new TaskFileIndex();
     const drawings = new DrawingStore(drawingsDir, resolveTaskDir, taskFiles);
-    const docs = new DocumentStore(taskFiles, resolveTaskDir, mirrorBody);
+    const docs = new DocumentStore(taskFiles, resolveTaskDir);
     const links = new LinkStore(taskMeta);
     const inbox = new InboxStore(taskMeta, attachmentsDir, todosDir, resolveTaskDir);
     mark('file-stores-constructed');
@@ -442,7 +468,7 @@ function bootstrap(): void {
     startupState.setCorePhase('ipc');
     installRouter();
     registerStartupHandler(retryHooks);
-    registerTodoHandlers(repo, md, handle.db, todosDir, resolveTaskDir, taskDirectories, taskMeta);
+    registerTodoHandlers(repo, md, todosDir, resolveTaskDir, taskDirectories, taskMeta);
     registerContentHandlers(md, drawings, repo);
     // AI 绘图（B 版）：画布握手 + apply 派发。与 content.* 分开放是因为它
     // 持有跨调用的 in-flight 状态（谁在等画布就绪、谁在等回执），和内容
@@ -458,7 +484,7 @@ function bootstrap(): void {
     registerInboxHandlers(inbox, docs, resolveTaskDir, todosDir);
     registerTagHandlers(tags);
 
-    // attachment://<id> → serve the inbox_attachments file bytes. Registered
+    // attachment://<id> → serve the attachment file bytes recorded in todo.json. Registered
     // after the inbox store exists so the handler closure can capture it.
     protocol.handle('attachment', async (req) => {
       try {
@@ -486,8 +512,37 @@ function bootstrap(): void {
     registerSettingsHandlers(settings, handle, rootDir);
     const pet = new PetService({ getEndpoint: () => resolveEndpoint(settings.get()), repo, md, drawings,
       conversations, db: handle.db, attachmentsDir, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
-    registerDiagnosticsHandlers(settings, handle.db);
-    registerHealthHandlers(handle.db);
+    // 诊断包与健康检查都读任务数据 —— v37 起任务住在文件里，
+    // 由仓储提供视角，不再查库。
+    const taskCounts = () => {
+      const todos = repo.list();
+      const byStatus: Record<string, number> = {};
+      for (const todo of todos) {
+        if (todo.kind === 'group') continue;
+        byStatus[todo.status] = (byStatus[todo.status] ?? 0) + 1;
+      }
+      return { total: todos.length, byStatus };
+    };
+    registerDiagnosticsHandlers(settings, handle.db, taskCounts());
+    registerHealthHandlers(() =>
+      repo.list().map((todo) => ({
+        id: todo.id,
+        title: todo.title,
+        status: todo.status,
+        priority: todo.priority,
+        kind: todo.kind ?? 'task',
+        dueAt: todo.dueAt,
+        updatedAt: todo.updatedAt,
+        createdAt: todo.createdAt,
+        doneAt: todo.doneAt,
+        progress: todo.progress,
+        parentId: todo.parentId,
+        plannedFor: todo.plannedFor,
+        archivedAt: todo.archivedAt,
+        deletedAt: todo.deletedAt,
+        bodyLength: 0,
+      })),
+    );
 
     registerUpdaterHandlers();
     // REL-01 MVP-1: backup creation only (restore + delete are scoped
@@ -501,6 +556,7 @@ function bootstrap(): void {
       db: handle.db,
       configPath: settings.getConfigPath(),
       tagCount: settings.getTagCatalog().length,
+      todoCount: repo.list().length,
     });
     registerAppHandlers(rootDir, () => main);
     registerCaptureHandlers(repo, md);
@@ -618,7 +674,8 @@ function bootstrap(): void {
     // is idempotent). file stores above still see the existing on-disk
     // layout; subsequent file ops simply see whatever migrateV1Layout
     // produced. New task dirs created mid-sweep are not at risk because
-    // TaskDirectoryStore uses the DB row, not the FS walk.
+    // TaskDirectoryStore resolves the association from todo.json, so a task
+    // created mid-sweep is not at risk.
     try {
       const { migrateV1Layout } = await import('./files/migrate-v1-layout');
       void migrateV1Layout({
@@ -627,6 +684,7 @@ function bootstrap(): void {
         drawingsDir,
         attachmentsDir,
         db: handle.db,
+        taskMeta,
       }).then(() => {
         logger.info(`startup[maintenance]: migrateV1Layout done @ ${Date.now() - bootStart}ms`);
       }).catch((err) => {

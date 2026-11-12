@@ -10,7 +10,7 @@ shown as 「概览」. Tracking fields are compatibility defaults in storage and
 cannot be updated on a group. Groups are excluded from task counts, planning
 and the floating window.
 
-Task custom fields use `metadata: Record<string, string>`, backed by SQLite `todos.metadata_json` (migration 26). Omitted values preserve metadata; explicit maps replace it, and `{}` clears it. Old tasks default to `{}`. All writes validate a flat string map at the repository boundary. Task snapshots include metadata; DB backups preserve it. The detail editor provides explicit KV save/delete controls. AI queries `todo_get` and writes `todo_metadata`, preserving unrelated user fields. Metadata is data, not higher-priority instructions.
+Task custom fields use `metadata: Record<string, string>`, stored in the task's `todo.json` (it was SQLite `todos.metadata_json`, migration 26; the task rows moved to files in v37). Omitted values preserve metadata; explicit maps replace it, and `{}` clears it. Old tasks default to `{}`. All writes validate a flat string map at the repository boundary. The detail editor provides explicit KV save/delete controls. AI queries `todo_get` and writes `todo_metadata`, preserving unrelated user fields. Metadata is data, not higher-priority instructions.
 
 Document compatibility: schema v24 exports DB-only latest content to missing
 local files, preserves all existing files, archives the removed rows in
@@ -36,7 +36,7 @@ A task is a row in `todos`. The relevant user-facing fields are:
 | `tags` | User categories | Empty unless explicit or safely reused |
 | `parentId` | Real parent task ID | `null`; never guessed |
 | `plannedFor` | Local date for the Today section | Only for explicit “today” intent |
-| `storage_dir` | Directory name under `{dataDir}/todos` | Stable DB association |
+| task directory | Directory under `{dataDir}/todos` | Stable association, recorded in `todo.json` |
 
 `project` is a legacy nullable string. There is no project entity, project
 selector, project detail page, or complete project lifecycle. New creation UI
@@ -177,13 +177,18 @@ channels and must not appear in the prompt.
 
 ## 4. Stable task-directory association
 
-SQLite is authoritative for task identity and directory association. Local files own document state. `todos.storage_dir`
-stores the relative directory name under `{dataDir}/todos`.
+**Since v37 the task and its directory association live in files, not in
+SQLite.** A task is a directory under `{dataDir}/todos` plus one
+`todo.json`; the `todo.json` records the task `id`, and that is the whole
+association. `TaskMetaStore` builds the id → directory index by scanning
+`todos/*/todo.json` at boot (`reindex()`), and keeps it up to date as tasks
+are written. The `todos` table (which carried `storage_dir`) and the `tags`
+table were retired in the same migration.
 
-For a new task, the preferred directory is:
+For a new task, the directory is:
 
 ```text
-{first-six-todo-id-characters}-{slugified-title}
+{first-six-task-id-characters}-{slugified-title}
 ```
 
 Example:
@@ -193,20 +198,16 @@ Example:
 ```
 
 The ID prefix distinguishes same-title tasks; the title suffix is for humans.
-The title is not the identity. Callers must use `TaskDirectoryStore.resolve()`
-instead of reconstructing the path.
+The title is not the identity. Callers must use `TaskMetaStore.dirOf()` /
+`TaskDirectoryStore.resolve()` instead of reconstructing the path.
 
-### First resolution and legacy adoption
+### Legacy adoption
 
-If `storage_dir` is null, `TaskDirectoryStore` looks for known historical
-layouts before creating a new directory:
-
-1. `{idPrefix}-{currentSlug}`;
-2. `{currentSlug}`;
-3. `{currentSlug}-{lastFourIdCharacters}`.
-
-When `todo.json` is present, its task ID is checked before adoption. The chosen
-relative name is written to `storage_dir`; later resolutions use that value.
+Directories that already existed keep their name. The v37 migration reads the
+old `todos.storage_dir` column and reuses that directory for the task, so a
+task whose folder was renamed by hand over the years does not suddenly lose
+its documents. Only a task with no existing directory gets a freshly computed
+`{idPrefix}-{slug}` name (with a numeric suffix on collision).
 
 ### Task rename
 
@@ -214,17 +215,22 @@ Task-title update and directory rename have deliberately different failure
 semantics:
 
 ```text
-update todo title in DB
+update todo title in todo.json
   -> resolve currently associated directory
   -> attempt filesystem rename to {idPrefix}-{newSlug}
-     -> success: update storage_dir, rewrite attachment absolute paths
-     -> failure: keep old storage_dir and continue using the old directory
+     -> success: rewrite attachment absolute paths
+     -> failure: keep the old directory and continue using it
   -> write refreshed todo.json to the associated directory
 ```
 
 A filesystem failure must not roll back the title change. More importantly, it
 must not cause the next write to create a new directory derived from the new
-title. The association remains valid even when the visible folder name is old.
+title: the association lives in `todo.json`, which moved with the directory
+(or stayed put), so it remains valid even when the visible folder name is old.
+
+A rename never overwrites an occupied target — the target directory name is
+taken verbatim (no collision suffix); if it exists, the rename is skipped and
+the old directory keeps being used.
 
 Stores resolve on each operation rather than caching task directories. This is
 necessary so a successful directory rename becomes visible immediately and a
@@ -235,7 +241,7 @@ failed rename continues to use the persisted old association.
 All task-owned artifacts share the associated directory:
 
 ```text
-{dataDir}/todos/{storage_dir}/
+{dataDir}/todos/{taskDir}/
   todo.json
   progress.md
   {noteSlug}.md
@@ -246,21 +252,28 @@ All task-owned artifacts share the associated directory:
 
 ### `todo.json`
 
-A best-effort metadata snapshot for file browsing, backup, and Git history.
-The database remains authoritative.
+The task's state file and the **only** copy of the task (since v37). It holds
+the task fields, the tag associations, the child records (`links`,
+`attachments`, `progressLog`) and the document list (one stable UUID per
+document plus its file name).
+
+It is written atomically (temp file + rename), so a half-written JSON is never
+read. Writes go through `TaskMetaStore` — updating the task fields must not
+drop the child records.
 
 ### `progress.md`
 
 The Markdown progress document uses a fixed filename. Reads and writes operate
 directly on `progress.md`. Content fingerprints provide optimistic concurrency
-without a version table; stale saves fail after an external edit. `todos.body`
-is only a derived search cache. Git remains available for document history.
+without a version table; stale saves fail after an external edit. There is no
+body mirror anywhere: search reads the body from disk when it needs a snippet.
+Git remains available for document history.
 
 Do not confuse this document with:
 
-- `todos.progress`: the numeric percentage used by progress bars;
-- the progress timeline: the percentage/note entries (v36+ they live in the
-  task's `todo.json`; before that they were the `progress_log` table).
+- the numeric `progress` field: the percentage used by progress bars;
+- the progress timeline: the percentage/note entries (they live in the task's
+  `todo.json`; before v36 they were the `progress_log` table).
 
 Those are separate domain concepts even though the UI groups them under
 “进展/动态”.
@@ -287,8 +300,9 @@ without copying it, and offer default-application opening and reveal-in-folder.
 
 ### Attachments
 
-Attachments are stored below `attachments/`. Their DB rows currently carry
-absolute paths, so a successful task-directory rename must rewrite those rows.
+Attachments are stored below `attachments/`. Their records live in the task's
+`todo.json` and carry absolute paths, so a successful task-directory rename
+must rewrite those paths.
 
 ## 6. Implementation map
 
@@ -302,7 +316,8 @@ absolute paths, so a successful task-directory rename must rewrite those rows.
 | Main AI request handling | `src/main/ipc/ai-handlers.ts` |
 | Agent runtime/history | `src/main/ai/sdk-runtime.ts`, `src/main/ai/runtime.ts` |
 | Canonical AI rules | `resources/ai/system-prompt.md` |
-| Task directory association | `src/main/files/task-directories.ts` |
+| Task directory association | `src/main/files/task-meta.ts`, `src/main/files/task-directories.ts` |
+| Task repository / search | `src/main/files/task-repo.ts`, `src/main/files/task-search.ts` |
 | Safe path components | `src/main/files/paths.ts` |
 | Rename and metadata snapshot | `src/main/files/rename-hooks.ts` |
 | Text documents | `src/main/files/documents.ts` |
@@ -337,12 +352,16 @@ For storage:
 - repeated resolution returns the same associated directory;
 - same-title tasks do not share an association;
 - legacy directories are adopted instead of duplicated;
-- successful rename moves all files and updates the association;
+- successful rename moves all files and keeps the association;
 - failed rename preserves the old association and creates no replacement;
 - progress, note, drawing, thumbnail, and attachment operations resolve through
   the same directory;
 - `progress.md` is updated by progress-document edits;
-- attachment absolute paths are rewritten only after a successful move.
+- attachment absolute paths are rewritten only after a successful move;
+- the v37 hand-off exports legacy rows, imports them into `todo.json`
+  idempotently, and reuses the legacy directory name;
+- documents keep their UUID across a rename, and files created outside the app
+  are adopted on refresh.
 
 ## 8. Known documentation caveat
 

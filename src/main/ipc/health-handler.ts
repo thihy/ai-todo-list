@@ -12,12 +12,18 @@
 import { okResult, failResult, register } from './router';
 import { runHealthRules, type HealthIssue } from '../health/rules';
 import { logger } from '../logger';
-import type Database from 'better-sqlite3';
+import type { HealthTaskView } from '../health/rules';
 
-export function registerHealthHandlers(db: Database.Database): void {
+/**
+ * 任务视角的数据源 —— 由调用方注入（v37 起任务数据住在文件里，
+ * 健康规则不再自己查数据库）。
+ */
+export type HealthTaskSource = () => HealthTaskView[];
+
+export function registerHealthHandlers(tasks: HealthTaskSource): void {
   register('app.health.check', () => {
     try {
-      const issues = runHealthRules(db);
+      const issues = runHealthRules(tasks());
       return Promise.resolve(okResult({ issues, checkedAt: Date.now() }));
     } catch (err) {
       logger.error(`health.check failed: ${(err as Error).message}`);

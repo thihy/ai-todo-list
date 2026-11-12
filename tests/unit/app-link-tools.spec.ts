@@ -41,15 +41,15 @@ describe('application tools exposed through the real SDK adapter', () => {
     ).details as any;
   beforeEach(() => {
     handle = openDb(':memory:');
-    repo = new TodoRepo(handle.db);
+    const todosDir = join(mkdtempSync(join(tmpdir(), 'app-link-tools-todos-')), 'todos');
+    taskMeta = new TaskMetaStore(todosDir);
+    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
     // 应用链接配置在配置文件里 —— AI 工具和设置界面必须共用同一个 store。
     settingsDir = mkdtempSync(join(tmpdir(), 'app-link-tools-'));
     settings = new SettingsStore(settingsDir);
     allowed = true;
     vi.clearAllMocks();
-    const todosDir = join(mkdtempSync(join(tmpdir(), 'app-link-tools-todos-')), 'todos');
-    const directories = new TaskDirectoryStore(handle.db, todosDir);
-    taskMeta = new TaskMetaStore(todosDir, (id) => directories.resolve(id));
+    const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
     const deps = {
       db: handle.db,

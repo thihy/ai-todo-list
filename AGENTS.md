@@ -7,11 +7,13 @@ or on-disk storage. Detailed contracts live in
 
 ## Product vocabulary
 
-- **Task / Todo**: the user-owned work item stored in `todos`.
+- **Task / Todo**: the user-owned work item. Since v37 it is **a directory
+  plus one `todo.json`** — not a database row.
 - **Subtask**: a normal task whose `parentId` points to another real task.
 - **Today**: `plannedFor === local YYYY-MM-DD`; it is independent of `dueAt`.
 - **Progress document**: Markdown content stored as `progress.md`. Do not
-  confuse it with numeric `todos.progress` or `progress_log` timeline entries.
+  confuse it with the numeric `progress` field or the `progressLog` timeline
+  entries in `todo.json`.
 - **Note**: a Markdown task document (`note_md`).
 - **Drawing**: an Excalidraw JSON document.
 - **Project**: a legacy nullable string in the data model, not a supported
@@ -20,18 +22,28 @@ or on-disk storage. Detailed contracts live in
 
 ## Non-negotiable invariants
 
-1. SQLite owns task metadata and stable task-directory associations. Local files
-   own document existence, names and current content. Do not recreate document
-   or drawing state tables (`document_versions` and `drawings` were removed in v24).
-2. A task has exactly one stable directory association in `todos.storage_dir`.
-3. New directory names start with the first six characters of the todo ID:
-   `{todoId[0:6]}-{slugifiedTitle}`.
-4. Never recompute a task directory from its current title on every access.
-5. A title rename may best-effort rename the directory. Update `storage_dir`
-   only after the filesystem rename succeeds. On failure, keep using the old
-   associated directory; never create a replacement directory.
+1. **Task data lives in files, not in SQLite.** A task is a directory plus one
+   `todo.json`; the `todos` / `tags` / `todos_fts` tables were retired in
+   v37. SQLite now holds only non-task state (`conversations`). Local files
+   own document existence, names and current content. Do not recreate task,
+   document or drawing state tables (`document_versions` and `drawings` were
+   removed in v24).
+2. The task↔directory association lives **in the file itself**: `todo.json`
+   records the task `id`. The index is a scan of `todos/*/todo.json`
+   (`TaskMetaStore.reindex`), not a database column. Never recompute a task
+   directory from its current title.
+3. New directory names start with the first six characters of the task ID:
+   `{taskId[0:6]}-{slugifiedTitle}`. Legacy directories keep the name they
+   already had — the v37 migration reuses `todos.storage_dir` from the old
+   database instead of moving a task to a freshly computed directory.
+4. A title rename may best-effort rename the directory. The association lives
+   in `todo.json`, so it survives the move untouched; on failure the old
+   directory keeps being used and no replacement is created.
+5. Every document has a stable UUID recorded in `todo.json`. Renaming a file
+   changes only its `fileName`; the UUID never changes. Files the user
+   created outside the app are adopted (given a UUID) on boot or on refresh.
 6. Progress, notes, drawings, thumbnails, and attachments for a task must all
-   resolve through the same `TaskDirectoryStore` association.
+   resolve through the same `TaskMetaStore` association.
 7. AI-create intent must be explicit (`intent: 'create-task'`). Do not infer it
    from which component appears to have sent a plain string.
 8. Form creation calls `todo.create` directly and does not invoke the AI.
@@ -47,7 +59,7 @@ or on-disk storage. Detailed contracts live in
 {dataDir}/
   todos.db
   todos/
-    {storage_dir}/
+    {taskDir}/
       todo.json
       progress.md
       {noteSlug}.md
@@ -58,14 +70,19 @@ or on-disk storage. Detailed contracts live in
 
 Important implementation points:
 
-- Stable association: `src/main/files/task-directories.ts`
+- Stable association + task state file: `src/main/files/task-meta.ts`
+  (`TaskMetaStore`)
+- Directory resolver: `src/main/files/task-directories.ts`
+  (`TaskDirectoryStore`)
+- Task repository: `src/main/files/task-repo.ts` (`TaskRepo`)
+- Search: `src/main/files/task-search.ts` (`TaskSearch`, replaces FTS5)
 - Path-safe names: `src/main/files/paths.ts`
 - Rename behavior: `src/main/files/rename-hooks.ts`
-- Task metadata file: `src/main/files/task-meta.ts`
 - Text-document projection: `src/main/files/documents.ts`
 - Drawing projection: `src/main/files/drawings.ts`
 - Attachment projection: `src/main/files/inbox.ts`
 - Schema and migrations: `src/main/db/schema.ts`
+- Task row migration (v37): `src/main/db/task-rows-migration.ts`
 
 A document file carries its own version records: Markdown keeps them in a
 trailing comment block, drawings in a top-level `versions` field. A record
@@ -93,14 +110,20 @@ Only `.md` and `.excalidraw` are documents. Import copies these file types into
 the task directory without overwriting existing files; local file links store a
 `file:` URL and never copy the referenced source.
 
-`todo.json` is the task's own metadata file (v36+). Besides the task-field
-snapshot it carries the task's child records: `links`, `attachments` and
-`progressLog` (they were the `todo_links`, `inbox_attachments` and
-`progress_log` tables). They are task data, so they move with the task
-directory and travel with a backup. `TaskMetaStore` owns the file: it reads
-and writes it atomically (temp file + rename) and keeps an id → task index so
-a link / attachment / progress entry can be found by id. Writing the task-field
-snapshot must not drop those records — use `writeSnapshot`, never a raw
+`todo.json` is the task's own state file — since v37 it is the **only**
+copy of the task. It carries:
+
+- the task fields (`id`, `kind`, `title`, `status`, `priority`, `tags`,
+  `dueAt`, `plannedFor`, `progress`, `parentId`, timestamps, `metadata`);
+- the task's child records: `links`, `attachments` and `progressLog` (they
+  were the `todo_links`, `inbox_attachments` and `progress_log` tables);
+- the `documents` list — one stable UUID per document plus its file name.
+
+They are task data, so they move with the task directory and travel with a
+backup. `TaskMetaStore` owns the file: it reads and writes it atomically
+(temp file + rename) and keeps an id → task index so a link / attachment /
+progress entry can be found by id. Writing the task fields must not drop the
+child records — use `mergeTaskSnapshot` / `store.update`, never a raw
 overwrite. The progress timeline keeps its 5-minute burst-merge rule
 (`mergeProgressEntry`).
 
@@ -121,10 +144,11 @@ so user configuration survives a restore.
 The tag **catalog** (name + colour + retired timestamp) moved the same way in
 v35: it is `PersistedSettings.tags`, written through
 `SettingsStore.getTagCatalog()` / `setTagCatalog()`, and served by
-`src/main/tags/tag-service.ts`. The per-task tag **associations** are task data
-and stay in the `tags` table until the `todos` table itself moves to
-`todo.json`. A catalog edit writes the config file first and then the
-associations; if the database step fails, the config file is rolled back.
+`src/main/tags/tag-service.ts`. The per-task tag **associations** are task
+data and moved into `todo.json` in v37 (the `tags` table is retired) — they
+travel with the task directory. A catalog edit writes the config file first
+and then the associations; if the association step fails, the config file is
+rolled back.
 
 ## Task creation paths
 
@@ -212,8 +236,10 @@ When changing a contract, update all relevant layers:
 | AI-create envelope | `src/shared/task-creation.ts`, AI handler/runtime, history decoding, tests |
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
-| Storage path | `TaskDirectoryStore` and every file store; never add a separate title resolver |
-| Task metadata | `src/main/files/task-meta.ts` (`todo.json`), `src/main/db/task-children-migration.ts` (v36 handoff) |
+| Storage path | `TaskMetaStore` / `TaskDirectoryStore` and every file store; never add a separate title resolver |
+| Task metadata | `src/main/files/task-meta.ts` (`todo.json`), `src/main/db/task-children-migration.ts` (v36 handoff), `src/main/db/task-rows-migration.ts` (v37 handoff) |
+| Task repository | `src/main/files/task-repo.ts`; `src/main/db/todo-repo.ts` is only a thin facade over it |
+| Task search | `src/main/files/task-search.ts` (no FTS index; body hits are read from disk on demand) |
 | User config | `src/main/settings/store.ts` (`PersistedSettings`) + `src/main/settings/link-app-store.ts` + `src/main/tags/tag-service.ts`; never reintroduce a config table |
 | Document versions | `src/main/files/document-versions.ts`, `src/shared/document-versions.ts`, `src/main/ipc/document-handlers.ts`, `src/renderer/components/DocumentVersions.tsx`, `tests/unit/document-versions.spec.ts` |
 
@@ -252,7 +278,11 @@ pnpm build
 ```
 
 Storage changes should cover stable repeated resolution, legacy adoption,
-successful rename, failed rename, and all document kinds. AI-create changes
+successful rename, failed rename, and all document kinds. Task-data changes
+(v37) should also cover the v37 hand-off: legacy rows exported to
+`migration-backups/tasks-v37.json`, tasks imported into `todo.json`,
+idempotent re-import, and the legacy directory name being reused.
+AI-create changes
 should cover envelope round trips, literal user text, local-date handling,
 history replay, ordinary-chat isolation, and collapsed-panel request delivery.
 Intent-triage changes are prompt-only: run

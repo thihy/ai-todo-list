@@ -2,8 +2,8 @@
 //
 //   {dataDir}/todos/{slug}/progress.md      ← 正文 + 末尾的版本记录块
 //
-// 这一层不依赖 SQLite：正文在文件里，历史在 Git 里。搜索用的正文镜像由 DB 层
-// 通过 mirrorBody 回调同步 —— 文件存储只管文件，数据库只管任务元数据。
+// 这一层不依赖 SQLite：正文在文件里，历史在 Git 里。搜索在查询时回文件读片段
+// （见 files/task-search.ts），不需要任何正文镜像。
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { relative, sep } from 'node:path';
@@ -18,8 +18,6 @@ export class MarkdownStore {
     /** Resolve the per-task directory for a given TODO id. Injected at
      *  construction time so this store stays file-only. */
     private resolveTaskDir: (id: ULID) => string,
-    /** 正文落盘后同步 FTS 镜像（搜索片段用）。镜像归数据库层，文件层不碰 SQLite。 */
-    private mirrorBody?: (id: ULID, body: string) => void,
   ) {
     mkdirSync(todosDir, { recursive: true });
   }
@@ -65,7 +63,6 @@ export class MarkdownStore {
     mkdirSync(taskDir, { recursive: true });
     writeFileSync(path, joinVersions(PROGRESS_FILE_NAME, body, versions), 'utf8');
     const updatedAt = Date.now();
-    this.mirrorBody?.(id, body);
     return { version: fileVersion(body), updatedAt };
   }
 }

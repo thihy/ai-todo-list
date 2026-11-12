@@ -34,40 +34,25 @@ export function buildDiagnosticsBundle(opts: {
    *  TodoRepo's private fields. The diagnostics layer only needs
    *  COUNT(*) queries, no domain logic. */
   db: Database.Database;
+  /** 任务计数（v37 起任务住在文件里，不再查库）。 */
+  taskCounts?: { total: number; byStatus: Partial<Record<TodoStatus, number>> };
   /** Function returning bytes-of-dir (null if path doesn't exist).
    *  Injected so we can keep this module free of recursive-walk
    *  dependencies; production passes `dirSize` from files/. */
   dirSize?: (p: string) => number | null;
 }): DiagnosticsBundle {
-  const { settings, db } = opts;
+  const { settings } = opts;
   const dirSize = opts.dirSize ?? defaultDirSize;
 
   const dataDir = settings.getDataDir();
 
   // ---- counts ----------------------------------------------------------
-  const countsRow = db
-    .prepare<[], { c: number }>("SELECT COUNT(*) as c FROM todos WHERE deleted_at IS NULL")
-    .get();
-  const totalTasks = countsRow?.c ?? 0;
-  // Per-status counts. We hardcode the enum rather than rely on a SQL
-  // join so a future migration that introduces a new status doesn't
-  // silently drop the count.
-  const statusList: readonly TodoStatus[] = ['next', 'doing', 'done', 'cancelled', 'blocked'];
-  const byStatus: Partial<Record<TodoStatus | '__other', number>> = {};
-  for (const s of statusList) {
-    const row = db
-      .prepare<[TodoStatus], { c: number }>('SELECT COUNT(*) as c FROM todos WHERE deleted_at IS NULL AND status = ?')
-      .get(s);
-    byStatus[s] = row?.c ?? 0;
-  }
-  // Catch-all so a future status enum doesn't silently become "0".
-  const placeholders = statusList.map(() => '?').join(',');
-  const otherRow = db
-    .prepare<TodoStatus[], { c: number }>(
-      `SELECT COUNT(*) as c FROM todos WHERE deleted_at IS NULL AND status NOT IN (${placeholders})`,
-    )
-    .get(...statusList);
-  byStatus.__other = otherRow?.c ?? 0;
+  // 任务计数 —— v37 起任务住在文件里，由调用方数好传进来。
+  const taskCounts = opts.taskCounts ?? { total: 0, byStatus: {} };
+  const totalTasks = taskCounts.total;
+  const byStatus: Partial<Record<TodoStatus | '__other', number>> = {
+    ...taskCounts.byStatus,
+  };
 
   // ---- startup snapshot ------------------------------------------------
   // startupState.snapshot() returns the live state, including any

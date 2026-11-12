@@ -11,16 +11,19 @@ import { buildDiagnosticsBundle, serializeBundle } from '../diagnostics/bundle';
 import { logger } from '../logger';
 import type { SettingsStore } from '../settings/store';
 import type Database from 'better-sqlite3';
+import type { TodoStatus } from '../../shared/todo-types';
 import { dialog, BrowserWindow } from 'electron';
 import { writeFileSync } from 'node:fs';
 
 export function registerDiagnosticsHandlers(
   settings: SettingsStore,
   db: Database.Database,
+  /** 任务计数 —— v37 起任务住在文件里，由调用方数好传进来。 */
+  taskCounts?: { total: number; byStatus: Partial<Record<TodoStatus, number>> },
 ): void {
   register('app.diagnostics.export', () => {
     try {
-      const bundle = buildDiagnosticsBundle({ settings, db });
+      const bundle = buildDiagnosticsBundle({ settings, db, taskCounts });
       const json = serializeBundle(bundle);
       return Promise.resolve(okResult({ bundle, json }));
     } catch (err) {

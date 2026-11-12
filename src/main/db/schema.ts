@@ -9,6 +9,7 @@ import { migrateFileDocuments } from './file-documents-migration';
 import { exportLegacyTagCatalog } from './tag-legacy';
 import { exportLegacyTaskChildren } from './task-children-migration';
 import { exportLegacyLinkApps } from './link-app-legacy';
+import { exportLegacyTaskRows } from './task-rows-migration';
 
 export const SCHEMA_VERSION = 24;
 
@@ -965,6 +966,59 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
   //      然后删表。
   //   2. bootstrap 阶段读归档，解析任务目录，并进 todo.json，成功后删归档。
   { version: 36, sql: '', run: db => exportLegacyTaskChildren(db) },
+  // v37: 任务数据（todos 表 + tags 表）从 SQLite 搬进任务目录的 todo.json。
+  //
+  // 任务此后再没有「数据库行」这个形态 —— 一条任务 = 一个任务目录 + 一份
+  // todo.json（字段 + 标签 + 链接 + 附件 + 进展时间线 + 文档 UUID 清单）。
+  //
+  // 迁移分两步（理由同 v34 / v35 / v36）：
+  //   1. 这里把两张表导出成 `migration-backups/tasks-v37.json`，然后删表
+  //      （连带 todos_fts —— 它的正文镜像已经随任务搬进文件）。
+  //   2. bootstrap 阶段读归档，解析/创建任务目录，并进 todo.json，成功后删归档。
+  //
+  // 注意：删掉 todos 表之后，`conversations.todo_id` 的外键目标就没了 ——
+  // conversations 表在下面一并重建，去掉那个外键（列保留，它只是个 id）。
+  { version: 37, sql: '', run: db => {
+    exportLegacyTaskRows(db);
+    // conversations.todo_id 原本 REFERENCES todos(id) ON DELETE SET NULL。
+    // todos 表退休后这个外键无处可指 —— 重建 conversations，去掉外键，
+    // 列本身保留（它存的只是一个任务 id，删任务时由应用层清理）。
+    const columns = db.prepare('PRAGMA table_info(conversations)').all() as Array<{
+      name: string;
+      notnull: number;
+      dflt_value: string | null;
+    }>;
+    const hasTodoId = columns.some((column) => column.name === 'todo_id');
+    if (!hasTodoId) return;
+    const todoIdColumn = columns.find((column) => column.name === 'todo_id')!;
+    const declaration = todoIdColumn.notnull
+      ? `todo_id TEXT NOT NULL DEFAULT ''`
+      : `todo_id TEXT DEFAULT NULL`;
+    db.exec(`
+      CREATE TABLE conversations_new (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        permission_preset TEXT,
+        automation_id TEXT,
+        ${declaration}
+      );
+      INSERT INTO conversations_new (id, title, created_at, updated_at, archived,
+                                    permission_preset, automation_id, todo_id)
+      SELECT id, title, created_at, updated_at, archived,
+             permission_preset, automation_id, todo_id
+      FROM conversations;
+      DROP TABLE conversations;
+      ALTER TABLE conversations_new RENAME TO conversations;
+      CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_conversations_archived ON conversations(archived);
+      CREATE INDEX IF NOT EXISTS idx_conversations_automation ON conversations(automation_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_todo ON conversations(todo_id)
+        WHERE todo_id IS NOT NULL AND todo_id <> '';
+    `);
+  } },
 ];
 
 // Some previously shipped databases reached v22 while retaining the v20

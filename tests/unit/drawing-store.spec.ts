@@ -1,28 +1,30 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '../../src/main/db/schema';
 import { TodoRepo } from '../../src/main/db/todo-repo';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { DrawingStore } from '../../src/main/files/drawings';
 import { TaskFileIndex } from '../../src/main/files/task-files';
+import { TaskMetaStore } from '../../src/main/files/task-meta';
 
 describe('filesystem drawings', () => {
- let dir: string; let handle: ReturnType<typeof openDb>; let repo: TodoRepo;
+ let dir: string; let repo: TodoRepo; let todosDir: string;
  let directories: TaskDirectoryStore; let store: DrawingStore; let files: TaskFileIndex;
  beforeEach(() => {
    dir = mkdtempSync(join(tmpdir(), 'drawing-files-'));
-   handle = openDb(join(dir, 'todos.db'));
-   repo = new TodoRepo(handle.db);
-   directories = new TaskDirectoryStore(handle.db, join(dir, 'todos'));
+   todosDir = join(dir, 'todos');
+   const taskMeta = new TaskMetaStore(todosDir);
+   repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+   directories = new TaskDirectoryStore(todosDir, taskMeta);
    files = new TaskFileIndex();
    store = new DrawingStore(join(dir, 'drawings'), (id) => directories.resolve(id), files);
  });
- afterEach(() => { handle.close(); rmSync(dir, { recursive: true, force: true }); });
+ afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
  it('discovers copied files and always reads disk, including external edits and removals', () => {
    const task = repo.create({ title: '图' });
    const path = directories.resolve(task.id);
+
    writeFileSync(join(path, '架构 图.excalidraw'), '{"elements":[]}');
    const [drawing] = store.list(task.id);
    expect(drawing!.fileName).toBe('架构 图.excalidraw');

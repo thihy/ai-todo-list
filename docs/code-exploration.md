@@ -191,13 +191,12 @@ rg -n "AIProvider|providerRouteFor" src/main/dsh
 ### 5.3 Stable task-directory resolution
 
 ```text
-TodoRepo.create / update / read
+TaskRepo.create / update / read
+  → taskMeta.dirOf(todoId)                               # src/main/files/task-meta.ts
+      ├─ id → dir index built by scanning todos/*/todo.json   (TaskMetaStore.reindex)
+      └─ todo.json carries the id → the association lives in the file
   → taskDirectories.resolve(todoId)                      # src/main/files/task-directories.ts
-      ├─ SELECT title, storage_dir FROM todos WHERE id = ?
-      ├─ storage_dir ?  return join(todosDir, basename(storage_dir))
-      └─ else  storage_dir = findLegacyDir(...) ?? preferredName(todoId, title)
-              └─ UPDATE todos SET storage_dir = ? WHERE id = ?
-  → return join(todosDir, dirName); mkdirSync({ recursive: true })
+      └─ return the associated dir; mkdirSync({ recursive: true })
   → MarkdownStore / DrawingStore / InboxStore / DocumentStore
     all consume the SAME path via resolveTaskDir (DI'd in src/main/index.ts)
 ```
@@ -207,7 +206,7 @@ directory from the current title. AGENTS.md invariant #4.
 
 ```bash
 rg -n "TaskDirectoryStore|taskDirectories\\.resolve" src/main
-rg -n "preferredName|findLegacyDir" src/main/files/task-directories.ts
+rg -n "dirOf|reindex|preferredDirName" src/main/files/task-meta.ts
 rg -n "resolveTaskDir" src/main/index.ts
 ```
 

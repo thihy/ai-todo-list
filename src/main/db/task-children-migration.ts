@@ -203,29 +203,34 @@ export function importLegacyTaskChildren(
 ): number {
   let imported = 0;
   for (const [todoId, children] of Object.entries(tasks)) {
-    store.update(todoId as ULID, (meta) => {
-      const linkIds = new Set(meta.links.map((link) => link.id));
-      for (const link of children.links) {
-        if (linkIds.has(link.id)) continue;
-        linkIds.add(link.id);
-        meta.links.push(link);
-        imported += 1;
-      }
-      const attachmentIds = new Set(meta.attachments.map((item) => item.id));
-      for (const attachment of children.attachments) {
-        if (attachmentIds.has(attachment.id)) continue;
-        attachmentIds.add(attachment.id);
-        meta.attachments.push(attachment);
-        imported += 1;
-      }
-      const progressIds = new Set(meta.progressLog.map((entry) => entry.id));
-      for (const entry of children.progressLog) {
-        if (progressIds.has(entry.id)) continue;
-        progressIds.add(entry.id);
-        meta.progressLog.push(entry);
-        imported += 1;
-      }
-    });
+    try {
+      store.update(todoId as ULID, (meta) => {
+        const linkIds = new Set(meta.links.map((link) => link.id));
+        for (const link of children.links) {
+          if (linkIds.has(link.id)) continue;
+          linkIds.add(link.id);
+          meta.links.push(link);
+          imported += 1;
+        }
+        const attachmentIds = new Set(meta.attachments.map((item) => item.id));
+        for (const attachment of children.attachments) {
+          if (attachmentIds.has(attachment.id)) continue;
+          attachmentIds.add(attachment.id);
+          meta.attachments.push(attachment);
+          imported += 1;
+        }
+        const progressIds = new Set(meta.progressLog.map((entry) => entry.id));
+        for (const entry of children.progressLog) {
+          if (progressIds.has(entry.id)) continue;
+          progressIds.add(entry.id);
+          meta.progressLog.push(entry);
+          imported += 1;
+        }
+      });
+    } catch {
+      // 这个任务在文件层不存在（孤儿记录）—— 跳过，别让一条孤儿拖垮整批。
+      continue;
+    }
   }
   return imported;
 }
