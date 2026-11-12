@@ -10,9 +10,15 @@
 //
 // 为什么不用 electron-builder 的自动上传：GitCode 不是 S3 兼容存储，
 // PUT 不了。所以这里「本地构建 + 手工上传」，格式与历史 release 一致。
+//
+// 上传走 GitCode 官方文档的两步式（不是 multipart）：
+//   1. GET /repos/{owner}/{repo}/releases/{tag}/upload_url?file_name=<名>
+//      → 返回预签名对象存储 URL 与必须原样带上的 header 映射
+//   2. PUT <预签名 URL>，body 是文件字节，header 原样带上
+//      （其中 x-obs-callback 会让对象存储在写完后回调 GitCode 完成挂载）
+// 文档：https://gitcode-api.readthedocs.io/en/1.3.3/rest_api/repos/release.html
 
 import { readFile, stat } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -21,12 +27,13 @@ const API = 'https://api.gitcode.com/api/v5';
 const DEFAULT_REPO = 'ai-sea/ai-todo-list';
 
 function parseArgs(argv) {
-  const args = { tag: '', notes: '', assets: [], repo: DEFAULT_REPO };
+  const args = { tag: '', notes: '', assets: [], repo: DEFAULT_REPO, prerelease: false };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (flag === '--tag') args.tag = argv[++i] ?? '';
     else if (flag === '--notes') args.notes = argv[++i] ?? '';
     else if (flag === '--repo') args.repo = argv[++i] ?? args.repo;
+    else if (flag === '--prerelease') args.prerelease = true;
     else if (flag === '--assets') {
       while (argv[i + 1] && !argv[i + 1].startsWith('--')) args.assets.push(argv[++i]);
     }
@@ -58,63 +65,80 @@ async function api(token, route, init = {}) {
 
 async function findRelease(token, repo, tag) {
   try {
-    return await api(token, `/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`);
+    return await api(token, `/repos/${repo}/releases/${encodeURIComponent(tag)}`);
   } catch {
     return null;
   }
 }
 
-async function uploadAsset(token, repo, releaseId, filePath) {
+async function ensureRelease(token, repo, tag, notes, prerelease) {
+  const releaseStatus = prerelease ? 'pre' : 'latest';
+  const existing = await findRelease(token, repo, tag);
+  if (!existing) {
+    const created = await api(token, `/repos/${repo}/releases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tag_name: tag,
+        name: tag,
+        body: notes,
+        prerelease,
+        target_commitish: 'main',
+        release_status: releaseStatus,
+      }),
+    });
+    process.stdout.write(`created release ${tag} (status=${releaseStatus})\n`);
+    return created;
+  }
+  const updated = await api(token, `/repos/${repo}/releases/${encodeURIComponent(tag)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      tag_name: tag,
+      name: tag,
+      body: notes,
+      release_status: releaseStatus,
+    }),
+  });
+  process.stdout.write(`updated release ${tag} (status=${releaseStatus})\n`);
+  return updated;
+}
+
+async function uploadAsset(token, repo, tag, filePath) {
   const name = path.basename(filePath);
   const info = await stat(filePath);
+  const target = await api(
+    token,
+    `/repos/${repo}/releases/${encodeURIComponent(tag)}/upload_url?file_name=${encodeURIComponent(name)}`,
+  );
+  if (!target?.url) throw new Error(`no upload url returned for ${name}`);
   const bytes = await readFile(filePath);
-  const form = new FormData();
-  form.append('file', new Blob([bytes]), name);
-  form.append('name', name);
-  const result = await api(token, `/repos/${repo}/releases/${releaseId}/attach_files`, {
-    method: 'POST',
-    body: form,
-  });
+  const headers = { ...(target.headers ?? {}) };
+  const response = await fetch(target.url, { method: 'PUT', headers, body: bytes });
+  if (!response.ok) {
+    throw new Error(`PUT ${name} → ${response.status} ${(await response.text()).slice(0, 300)}`);
+  }
   process.stdout.write(`uploaded ${name} (${info.size} bytes)\n`);
-  return result;
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.tag) {
-    process.stderr.write('usage: publish-gitcode-release.mjs --tag v<version> [--notes file] [--assets file...]\n');
+    process.stderr.write('usage: publish-gitcode-release.mjs --tag v<version> [--notes file] [--assets file...] [--prerelease]\n');
     process.exit(1);
   }
   const token = await resolveToken();
-  let release = await findRelease(token, args.repo, args.tag);
-  if (!release) {
-    const body = args.notes ? await readFile(args.notes, 'utf8') : '';
-    release = await api(token, `/repos/${args.repo}/releases`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tag_name: args.tag,
-        name: args.tag,
-        body,
-        prerelease: true,
-        target_commitish: 'main',
-      }),
-    });
-    process.stdout.write(`created release ${args.tag}\n`);
-  } else {
-    process.stdout.write(`release ${args.tag} already exists — uploading assets only\n`);
-  }
-  const releaseId = release.id ?? release.release_id;
-  if (!releaseId) throw new Error('release id missing from API response');
+  const notes = args.notes ? await readFile(args.notes, 'utf8') : '';
+  await ensureRelease(token, args.repo, args.tag, notes, args.prerelease);
   for (const asset of args.assets) {
-    await uploadAsset(token, args.repo, releaseId, asset);
+    await uploadAsset(token, args.repo, args.tag, asset);
   }
-  const verified = await api(token, `/repos/${args.repo}/releases/tags/${encodeURIComponent(args.tag)}`);
-  const names = (verified.assets ?? []).map(asset => `${asset.name} (${asset.size} bytes)`);
-  process.stdout.write(`assets on ${args.tag}:\n${names.map(line => `  - ${line}`).join('\n')}\n`);
+  const verified = await api(token, `/repos/${args.repo}/releases/${encodeURIComponent(args.tag)}`);
+  const names = (verified.assets ?? []).map(asset => `  - ${asset.name}`);
+  process.stdout.write(`assets on ${args.tag}:\n${names.join('\n')}\n`);
 }
 
 main().catch((error) => {
   process.stderr.write(`error: ${error.stack || error.message}\n`);
   process.exit(1);
-}
+});
