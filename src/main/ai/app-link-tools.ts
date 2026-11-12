@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { APP_LINK_PRESETS, renderAppLink, validateApplication } from '../../shared/app-links';
 import { LinkAppStore } from '../settings/link-app-store';
 import { LinkStore } from '../files/documents';
-import { newId } from '../db/schema';
+import { newId } from '../ids';
 import type { DomainToolDeps, DomainToolExecution } from './domain-types';
 
 const text = (description: string, required = true) => ({ type: 'string', description, required });

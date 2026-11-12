@@ -53,7 +53,7 @@ function makeFixture(): Fixture {
   mkdirSync(attachmentsDir, { recursive: true });
   const handle = openDb(join(rootDir, 'db.sqlite'));
   const taskMeta = new TaskMetaStore(todosDir);
-  const repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+  const repo = new TodoRepo(undefined, { store: taskMeta });
   return { rootDir, dataDir, todosDir, drawingsDir, attachmentsDir, handle, repo, taskMeta };
 }
 

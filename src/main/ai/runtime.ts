@@ -1,6 +1,6 @@
 // Application AI runtime contract, policy and history projection.
 export { answerUserQuestion, answerUserApproval, drainPendingForConversation, handleUserQuestionRequest, __pendingSnapshotForTest, __seedPendingQuestionForTest, __seedPendingApprovalForTest } from '../ai/interactions';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { logger } from '../logger';
 import type { ResolvedEndpoint } from '../ai/endpoints';
 import type { AIContextSnapshot } from '../../shared/ai-context';
@@ -9,7 +9,7 @@ import type { TodoRepo } from '../db/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import type { DrawingCanvasHost } from '../drawing/canvas-host';
-import type { ConversationRepo } from '../db/conversation-repo';
+import type { ConversationStore } from '../files/conversation-store';
 import type { SettingsStore } from '../settings/store';
 import { recoverToolResultValue } from '@shared/tool-presentation';
 import { isWithinWorkspace, extractStringPath } from './path-guard';
@@ -28,10 +28,10 @@ export interface AIRuntimeDeps {
   md: MarkdownStore;
   drawings: DrawingStore;
 
-  conversations: ConversationRepo;
-  /** 原始 better-sqlite3 handle（AI 工具面用）。附件记录 v36 起住在任务的
-   *  todo.json 里，不再写库。 */
-  db: Database.Database;
+  conversations: ConversationStore;
+  /** 遗留的 better-sqlite3 handle。1.1.0 起对话与任务都不写库了，
+   *  只有迁移老库时才会短暂存在 —— 可选。 */
+  db?: Database.Database;
   /** 附件 / 粘贴图片落盘的目录，首次使用自动 mkdir -p */
   attachmentsDir: string;
   /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
@@ -197,6 +197,20 @@ export async function handlePreExecute(
   if (argsMatchWorkspaceMutation(toolName, args)) {
     logger.warn(`tools/pre-execute deny ${toolName}: workspace mutation blocked`);
     return { kind: 'deny', reason: WORKSPACE_MUTATION_DENY_REASON };
+  }
+  // 对话目录（列表元数据 + 记录）是应用的数据，不是助手的草稿区。
+  // 助手可以读自己的历史，但不能改写对话的身份与时间线。
+  if (toolName === 'write' || toolName === 'edit') {
+    const workspace = deps.settings.get().aiWorkspaceDir ?? deps.workspace;
+    const requested = extractStringPath(args, ['file_path', 'path']);
+    if (workspace && typeof requested === 'string') {
+      const conversationsRoot = join(workspace, 'conversations');
+      if (isWithinWorkspace(conversationsRoot, requested)) {
+        const reason = '对话记录由应用维护，助手不能直接改写';
+        logger.warn(`tools/pre-execute deny ${toolName}: ${reason}`);
+        return { kind: 'deny', reason };
+      }
+    }
   }
   if (READ_CLASS_TOOLS.has(toolName)) {
     const access = deps.settings.get();

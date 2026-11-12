@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import type { TodoRepo } from '../db/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
-import type { ConversationRepo } from '../db/conversation-repo';
+import type { ConversationStore } from '../files/conversation-store';
 import type { SettingsStore } from '../settings/store';
 import type { DrawingCanvasHost } from '../drawing/canvas-host';
 import type { ResolvedEndpoint } from './endpoints';
@@ -13,9 +13,10 @@ export interface DomainToolDeps {
   repo: TodoRepo;
   md: MarkdownStore;
   drawings: DrawingStore;
-  conversations: ConversationRepo;
+  conversations: ConversationStore;
   settings: SettingsStore;
-  db: Database.Database;
+  /** 遗留库句柄 —— 1.1.0 起不再需要（见 AIRuntimeDeps）。 */
+  db?: Database.Database;
   attachmentsDir: string;
   /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
   taskMeta: TaskMetaStore;

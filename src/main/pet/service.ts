@@ -1,22 +1,25 @@
 import { BrowserWindow, screen } from 'electron';
-import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { PetAgent, type Execution, type Message, type Notice, type Report } from 'pet-agent';
-import { SqliteRepository } from 'pet-agent/storage';
+import { FileRepository } from 'pet-agent/storage';
 import { createMainTools, createWorkerTools } from 'pet-agent/pi';
 import type { AIRuntime, AIRuntimeDeps } from '../ai/runtime';
 import { register, okResult } from '../ipc/router';
 import { registerInteractionHandlers } from '../ipc/interaction-handlers';
-import type { PetSnapshot, PetChatMessage, PetCharacter } from '../../shared/pet-types';
+import type { PetSnapshot, PetChatMessage } from '../../shared/pet-types';
 import { logger } from '../logger';
+import {
+  emptyPetHostState,
+  petDir,
+  readPetHostState,
+  writePetHostState,
+  type PetHostState,
+} from './pet-store';
 
-interface HostState {
-  enabled: boolean; character: PetCharacter; panelOpen: boolean; motion: boolean;
-  conversationId: string; workers: Record<string, string>; messages: PetChatMessage[];
-  notices: string[]; bounds?: { x: number; y: number };
-}
+/** 宿主状态住在 pet-agent/host.json —— 1.1.0 起不再有 pet.sqlite。 */
+type HostState = PetHostState;
 const MAIN_PROMPT = `你是用户的桌宠主 Agent，小猫或小狗是你的外观。保持自然、简洁的连续对话。
 简短请求直接回答；用户明确交办的长工作使用 pet_work_accept 后继续服务用户，不等待执行器。
 pet_work_accept 创建的是内部执行工作，不是用户 Todo。普通聊天创建用户 Todo 仍必须遵守用户确认规则。
@@ -33,10 +36,9 @@ const REQUESTABLE_TOOLS = ['write', 'edit', 'pwsh', 'bash', 'todo_create', 'todo
 
 /** Desktop host owns media/window/chat; pet-agent owns durable work coordination. */
 export class PetService {
-  private db: Database.Database;
   private host: HostState;
   private agent: PetAgent;
-  private repository: SqliteRepository;
+  private repository: FileRepository;
   private runtime?: Promise<AIRuntime>;
   private executions = new Map<string, Execution>();
   private win: BrowserWindow | null = null;
@@ -44,18 +46,13 @@ export class PetService {
   private dragTimer?: ReturnType<typeof setInterval>;
   private broadcastTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
-  constructor(private deps: AIRuntimeDeps, rootDir: string) {
-    const dir = join(rootDir, 'pet-agent'); mkdirSync(dir, { recursive: true });
-    this.db = new Database(join(dir, 'pet.sqlite'));
-    this.db.pragma('journal_mode = WAL');
-    this.db.exec('CREATE TABLE IF NOT EXISTS pet_host (id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL)');
-    const saved = this.db.prepare('SELECT json FROM pet_host WHERE id=1').get() as { json: string } | undefined;
-    this.host = saved ? JSON.parse(saved.json) : { enabled: false, character: 'cat', panelOpen: false, motion: true,
-      conversationId: '', workers: {}, messages: [], notices: [] };
+  constructor(private deps: AIRuntimeDeps, private rootDir: string) {
+    const dir = petDir(this.rootDir); mkdirSync(dir, { recursive: true });
+    this.host = readPetHostState(dir) ?? emptyPetHostState();
     // Interrupted streamed replies stay visible and can be retried rather than masquerading as complete.
     for (const message of this.host.messages) if (message.pending) { message.pending = false; message.role = 'error'; message.text += '\n上次回复被中断，请重新发送。'; }
     if (this.host.enabled || this.host.conversationId) this.ensureMain();
-    this.repository = new SqliteRepository(this.db);
+    this.repository = new FileRepository(join(dir, 'state.json'));
     this.agent = new PetAgent({ repository: this.repository, concurrency: 2,
       policy: {
         accept: async request => {
@@ -97,7 +94,7 @@ export class PetService {
       this.host.conversationId = this.deps.conversations.create({ title: '桌宠 · 连续对话' }).id;
     }
   }
-  private persist(): void { this.db.prepare('INSERT INTO pet_host(id,json) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(JSON.stringify(this.host)); }
+  private persist(): void { writePetHostState(petDir(this.rootDir), this.host); }
   private configured(): boolean {
     const endpoint = this.deps.getEndpoint();
     return !!endpoint && (!!endpoint.apiKey || this.deps.settings.get().provider === 'ollama');
@@ -273,6 +270,6 @@ export class PetService {
     this.closed = true;
     try { await this.agent.close(); if (this.runtime) await (await this.runtime).dispose(); }
     catch (error) { logger.warn(`Pet shutdown: ${(error as Error).message}`); }
-    finally { this.persist(); this.win?.destroy(); this.db.close(); }
+    finally { this.persist(); this.win?.destroy(); }
   }
 }

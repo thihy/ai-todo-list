@@ -3,7 +3,7 @@ import { AutomationScheduler } from './scheduler';
 import { register, okResult, failResult } from '../ipc/router';
 import { startupState } from '../startup-state';
 import { logger } from '../logger';
-import type { ConversationRepo } from '../db/conversation-repo';
+import type { ConversationStore } from '../files/conversation-store';
 import { BrowserWindow } from 'electron';
 
 let currentScheduler: AutomationScheduler | undefined;
@@ -12,7 +12,7 @@ export function getAutomationScheduler(): AutomationScheduler {
   return currentScheduler;
 }
 
-export function registerAutomations(rootDir: string, conversations: ConversationRepo): () => void {
+export function registerAutomations(rootDir: string, conversations: ConversationStore): () => void {
   let scheduler: AutomationScheduler | undefined;
   let loadError = '自动化尚未初始化';
   try {

@@ -1,10 +1,10 @@
-import type { ConversationRepo } from '../db/conversation-repo';
+import type { ConversationStore } from '../files/conversation-store';
 import type { LegacyTranscriptStore } from './legacy-transcripts';
 import { foldHistory } from './runtime';
 
 /** Backfill only verified on-disk conversation identities, leaving tasks untouched. */
 export async function restoreHistoricalConversations(store: LegacyTranscriptStore,
-  conversations: Pick<ConversationRepo, 'get' | 'restoreFromHistory'>,
+  conversations: Pick<ConversationStore, 'get' | 'restoreFromHistory'>,
   failed: (id: string, error: unknown) => void,
 ): Promise<number> {
   let restored = 0;

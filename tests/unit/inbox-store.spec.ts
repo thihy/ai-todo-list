@@ -35,7 +35,7 @@ describe('InboxStore per-task layout', () => {
     // 目录解析走 TaskDirectoryStore —— 不能走 repo.get()，那会绕回附件列表
     // 形成死循环。
     const resolveTaskDir = (id: string): string => directories.resolve(id);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     inbox = new InboxStore(
       taskMeta,
       join(dir, 'attachments'),

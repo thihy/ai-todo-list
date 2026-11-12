@@ -3,6 +3,7 @@ import { join, basename } from 'node:path';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { LegacyTranscriptStore, legacyMessages } from './legacy-transcripts';
 import { PiSessionStore } from './pi-session-store';
+import { conversationDir, conversationSessionsDir, conversationsRoot } from '../files/conversation-store';
 
 /** Serializes initialization and publishes a complete native JSONL import atomically. */
 export class SdkSessionStorage {
@@ -10,13 +11,18 @@ export class SdkSessionStorage {
   private deleting = new Set<string>();
   readonly legacy: LegacyTranscriptStore;
   private previous: PiSessionStore;
-  constructor(private root: string, private workspace: string, private images: Parameters<typeof legacyMessages>[2]) {
-    this.legacy = new LegacyTranscriptStore(join(root, '..', 'dsh-sessions'));
-    this.previous = new PiSessionStore(join(root, '..', 'pi-sessions'));
+  constructor(private workspace: string, dataDir: string, private images: Parameters<typeof legacyMessages>[2]) {
+    this.legacy = new LegacyTranscriptStore(join(dataDir, 'dsh-sessions'));
+    this.previous = new PiSessionStore(join(dataDir, 'pi-sessions'));
   }
-  directory(id: string): string {
+  /** 一条对话的目录 —— 与 conversation.json 同级，记录与元数据同属一个对话。 */
+  conversationDirectory(id: string): string {
     if (!id) throw new Error('Empty conversation id');
-    return join(this.root, 'sessions', Buffer.from(id).toString('base64url'));
+    return conversationDir(this.workspace, id);
+  }
+  /** 对话记录（SDK 会话文件）目录。 */
+  directory(id: string): string {
+    return conversationSessionsDir(this.workspace, id);
   }
   get(id: string): Promise<SessionManager> {
     if (this.deleting.has(id)) return Promise.reject(new Error('会话正在删除'));
@@ -42,7 +48,7 @@ export class SdkSessionStorage {
     if (!legacy && current) return current;
     if (!legacy && !earlier.length) return SessionManager.create(this.workspace, dir);
 
-    const imports = join(this.root, 'imports'); await mkdir(imports, { recursive: true });
+    const imports = join(conversationsRoot(this.workspace), '.imports'); await mkdir(imports, { recursive: true });
     const stage = await mkdtemp(join(imports, 'session-'));
     try {
       const manager = SessionManager.create(this.workspace, stage);

@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { app } from 'electron';
 import type Database from 'better-sqlite3';
 import type { BackupManifest } from '../../shared/ipc-schema';
-import { SCHEMA_VERSION } from '../db/schema';
+import { SCHEMA_VERSION } from '../db/schema-version';
 import { CONFIG_FILENAME } from '../../shared/constants';
 import { logger } from '../logger';
 
@@ -18,8 +18,11 @@ export interface CreateBackupOptions {
   tagCount?: number;
   /** 存活任务数 —— v37 起任务住在文件里，由调用方数好传进来。 */
   todoCount?: number;
-  /** better-sqlite3 handle for the live DB. Used via `.backup(destPath)`. */
-  db: Database.Database;
+  /** better-sqlite3 handle for the live DB. Used via `.backup(destPath)`.
+   *  1.1.0 起新装没有库 —— 可选，没有就跳过库段。 */
+  db?: Database.Database;
+  /** AI 工作区目录 —— 对话列表与对话记录住在里面，备份必须带上。 */
+  aiWorkspaceDir?: string;
   /** Absolute path to the directory the user picked via the folder picker.
    *  The backup is written into a uniquely-named subfolder inside it. */
   destDir: string;
@@ -63,11 +66,25 @@ export function backupFolderName(now: Date = new Date()): string {
  *  constant — that way the manifest reflects what's actually IN the DB
  *  (a future code upgrade could ship migrations that the current process
  *  hasn't run yet, but the DB on disk is at the older version). */
-function readSchemaVersion(db: Database.Database): number {
+function readSchemaVersion(db?: Database.Database): number {
+  if (!db) return SCHEMA_VERSION;
   const row = db
     .prepare<[], { v: number | null }>('SELECT MAX(version) AS v FROM schema_meta')
     .get();
   return row?.v ?? 0;
+}
+
+/** 数一数工作区里有多少条对话（每个对话目录一份 conversation.json）。 */
+function countConversations(workspaceDir?: string): number {
+  if (!workspaceDir) return 0;
+  const root = join(workspaceDir, 'conversations');
+  try {
+    return readdirSync(root, { withFileTypes: true }).filter(
+      (entry) => entry.isDirectory() && !entry.name.startsWith('.'),
+    ).length;
+  } catch {
+    return 0;
+  }
 }
 
 /** Build a `BackupManifest` from SQLite metadata + filesystem stat.
@@ -75,18 +92,20 @@ function readSchemaVersion(db: Database.Database): number {
  *  section sizes already computed by the copy loop. */
 export function buildManifest(opts: {
   rootDir: string;
-  db: Database.Database;
-  sections: { db: number; todos: number; drawings: number; attachments: number; config: number };
-  includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean };
+  db?: Database.Database;
+  /** AI 工作区目录（对话列表 + 对话记录）。 */
+  aiWorkspaceDir?: string;
+  sections: { db: number; todos: number; drawings: number; attachments: number; config: number; aiWorkspace: number };
+  includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean; aiWorkspace: boolean };
   /** 标签目录条数。v35 起目录住在 config.json 里，不再是数据库中的一张表。 */
   tagCount?: number;
   /** 存活任务数。v37 起任务住在文件里，清单要如实报告 —— 由调用方数。 */
   todoCount?: number;
 }): BackupManifest {
   const todoCount = opts.todoCount ?? 0;
-  const convRow = opts.db
-    .prepare<[], { c: number }>('SELECT COUNT(*) AS c FROM conversations')
-    .get();
+  // 对话数来自磁盘 —— 1.1.0 起对话住在工作区的 conversation.json 里，
+  // 数据库已经没有这张表了。
+  const conversationCount = countConversations(opts.aiWorkspaceDir);
   // 标签目录条数来自配置文件（config.json），不再查数据库 —— v35 起
   // `tag_catalog` 表已经退休。
   const tagCount = opts.tagCount ?? 0;
@@ -102,7 +121,7 @@ export function buildManifest(opts: {
     sourceDataDirName: basename(opts.rootDir),
     counts: {
       todos: todoCount,
-      conversations: convRow?.c ?? 0,
+      conversations: conversationCount,
       tags: tagCount,
       inboxAttachments: inboxCount,
     },
@@ -111,6 +130,8 @@ export function buildManifest(opts: {
       drawings: opts.includeSections.drawings,
       attachments: opts.includeSections.attachments,
       config: opts.includeSections.config,
+      // 对话工作区（列表 + 记录）。1.1.0 起对话数据只在这里。
+      aiWorkspace: opts.includeSections.aiWorkspace,
       // Explicit literal — the field is a discriminator for restore to
       // know whether session logs need to be replayed vs recreated
       // empty. MVP-1 always skips them, but the field stays in the
@@ -123,12 +144,14 @@ export function buildManifest(opts: {
       drawings: opts.sections.drawings,
       attachments: opts.sections.attachments,
       config: opts.sections.config,
+      aiWorkspace: opts.sections.aiWorkspace,
       total:
         opts.sections.db +
         opts.sections.todos +
         opts.sections.drawings +
         opts.sections.attachments +
-        opts.sections.config,
+        opts.sections.config +
+        opts.sections.aiWorkspace,
     },
   };
 }
@@ -214,8 +237,11 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
     //    Handles WAL correctly: all committed tx are included, in-flight
     //    tx either complete or are skipped, no torn writes.
     const dbDest = join(backupPath, 'todos.db');
-    await db.backup(dbDest);
-    const dbSize = statSync(dbDest).size;
+    let dbSize = 0;
+    if (opts.db) {
+      await opts.db.backup(dbDest);
+      dbSize = statSync(dbDest).size;
+    }
 
     // 2) Durable file projections. Each is copied only if it exists
     //    (a fresh install may legitimately have no `attachments/`).
@@ -231,6 +257,16 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       join(rootDir, ATTACHMENTS_SUBDIR),
       join(backupPath, ATTACHMENTS_SUBDIR),
     );
+
+    // AI 工作区里的对话（列表 + 记录）。1.1.0 起对话只住在这里 ——
+    // 不带走它就等于备份丢了全部聊天历史。
+    const workspaceDir = opts.aiWorkspaceDir;
+    const aiWorkspaceBytes = workspaceDir
+      ? copySectionIfExists(
+          join(workspaceDir, 'conversations'),
+          join(backupPath, 'ai-workspace', 'conversations'),
+        )
+      : 0;
 
     // 3) 用户配置（config.json）。它不在数据目录里，但装着应用链接
     // 配置等用户数据 —— 不带走就等于备份没有这部分内容。
@@ -250,11 +286,13 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       drawings: existsSync(join(rootDir, DRAWINGS_SUBDIR)),
       attachments: existsSync(join(rootDir, ATTACHMENTS_SUBDIR)),
       config: configBytes > 0,
+      aiWorkspace: aiWorkspaceBytes > 0,
     };
 
     const manifest = buildManifest({
       rootDir,
       db,
+      aiWorkspaceDir: workspaceDir,
       tagCount: opts.tagCount,
       todoCount: opts.todoCount,
       sections: {
@@ -263,6 +301,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
         drawings: drawingsBytes,
         attachments: attachmentsBytes,
         config: configBytes,
+        aiWorkspace: aiWorkspaceBytes,
       },
       includeSections,
     });

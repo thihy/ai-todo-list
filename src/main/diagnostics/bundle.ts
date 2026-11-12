@@ -15,7 +15,7 @@
 import { app } from 'electron';
 import { statSync, existsSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
-import { SCHEMA_VERSION } from '../db/schema';
+import { SCHEMA_VERSION } from '../db/schema-version';
 import { startupState } from '../startup-state';
 import { logPath, logger } from '../logger';
 import type { SettingsStore } from '../settings/store';
@@ -30,10 +30,8 @@ const LOG_TAIL_LINES = 200;
  *  statSync for the data dirs which is local FS only. */
 export function buildDiagnosticsBundle(opts: {
   settings: SettingsStore;
-  /** The DB handle — passed explicitly so we don't reach through
-   *  TodoRepo's private fields. The diagnostics layer only needs
-   *  COUNT(*) queries, no domain logic. */
-  db: Database.Database;
+  /** 遗留库句柄 —— 1.1.0 起新装没有库，诊断包照常生成。 */
+  db?: Database.Database;
   /** 任务计数（v37 起任务住在文件里，不再查库）。 */
   taskCounts?: { total: number; byStatus: Partial<Record<TodoStatus, number>> };
   /** Function returning bytes-of-dir (null if path doesn't exist).
@@ -95,6 +93,7 @@ export function buildDiagnosticsBundle(opts: {
     taskCounts: { total: totalTasks, byStatus },
     dataSizes: {
       dbBytes: dirSize(join(dataDir, 'todos.db')),
+      aiWorkspaceBytes: dirSize(join(settings.getAIWorkspaceDir(), 'conversations')),
       todosBytes: dirSize(join(dataDir, 'todos')),
       drawingsBytes: dirSize(join(dataDir, 'drawings')),
       attachmentsBytes: dirSize(join(dataDir, 'attachments')),

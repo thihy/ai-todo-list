@@ -14,7 +14,7 @@ describe('task string KV metadata', () => {
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'task-kv-'));
     todosDir = join(directory, 'todos');
-    repo = new TodoRepo(undefined, undefined, { store: new TaskMetaStore(todosDir) });
+    repo = new TodoRepo(undefined, { store: new TaskMetaStore(todosDir) });
   });
 
   afterEach(() => {
@@ -27,7 +27,7 @@ describe('task string KV metadata', () => {
     expect(todo.metadata).toEqual(metadata);
     repo.update(todo.id, { title: '新标题' });
     // 重开一个 store —— 元数据是从 todo.json 里读出来的。
-    repo = new TodoRepo(undefined, undefined, { store: new TaskMetaStore(todosDir) });
+    repo = new TodoRepo(undefined, { store: new TaskMetaStore(todosDir) });
     expect(repo.list().find((row) => row.id === todo.id)?.metadata).toEqual(metadata);
     expect(repo.update(todo.id, { metadata: { 来源: '自定义' } }).metadata).toEqual({ 来源: '自定义' });
     expect(repo.update(todo.id, { metadata: {} }).metadata).toEqual({});

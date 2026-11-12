@@ -25,7 +25,7 @@ export function createTaskRepo(
 ): TaskRepoFixture {
   const taskMeta = new TaskMetaStore(todosDir);
   const resolveTaskDir = (id: string): string => taskMeta.requireDir(id as never);
-  const repo = new TodoRepo(undefined, onTagsAttached, { store: taskMeta });
+  const repo = new TodoRepo(onTagsAttached, { store: taskMeta });
   return { repo, taskMeta, todosDir, resolveTaskDir };
 }
 

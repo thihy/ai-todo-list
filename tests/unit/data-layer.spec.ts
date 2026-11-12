@@ -41,7 +41,7 @@ describe('TodoRepo + MarkdownStore', () => {
     todosDir = join(dir, 'todos');
     handle = openDb(join(dir, 'db.sqlite'));
     taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     md = new MarkdownStore(todosDir, (id) => taskMeta.requireDir(id));
   });
   afterEach(() => {

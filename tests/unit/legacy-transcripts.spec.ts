@@ -11,8 +11,7 @@ import { CanvasImageStore } from '../../src/main/ai/image-store';
 import { foldHistory } from '../../src/main/ai/runtime';
 import { piHistoryEvents } from '../../src/main/ai/pi-events';
 import { restoreHistoricalConversations } from '../../src/main/ai/restore-conversations';
-import { ConversationRepo } from '../../src/main/db/conversation-repo';
-import { openDb } from '../../src/main/db/schema';
+import { ConversationStore } from '../../src/main/files/conversation-store';
 
 let root: string, workspace: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'legacy-import-')); workspace = join(root, 'workspace'); await mkdir(workspace); });
@@ -31,7 +30,8 @@ async function source(id: string, version: number, events: unknown[], compressed
   return path;
 }
 function storage() {
-  return new SdkSessionStorage(join(root, 'pi-sdk'), workspace, new CanvasImageStore(join(root, 'pi-sdk', 'images'), [join(root, 'dsh_attachments', 'attachments', 'v1')]));
+  // 1.1.0：会话记录与图片都住在工作区里（旧的 pi-sdk 目录只作为历史来源）。
+  return new SdkSessionStorage(workspace, root, new CanvasImageStore(join(workspace, 'images'), [join(root, 'dsh_attachments', 'attachments', 'v1')]));
 }
 const visible = (manager: SessionManager) => foldHistory(importedEvents(manager.getEntries(), piHistoryEvents));
 
@@ -112,26 +112,18 @@ describe('former application transcript import', () => {
     await source('known', 3, [user(), assistant()], true);
     await source('orphan', 3, [user('[todo-list:create-task:v1] {"intent":"create-task","localDate":"2025-01-02","text":"旧的请求"}'), assistant()], true);
     const broken = await source('broken', 0, [user()]); await writeFile(broken, 'broken');
-    const handle = openDb(join(root, 'db.sqlite'));
+    const repo = new ConversationStore(workspace);
     try {
-      const repo = new ConversationRepo(handle.db);
       repo.restoreFromHistory({ id: 'known', title: '自己命名', createdAt: 200 });
       const failed = vi.fn();
       expect(await restoreHistoricalConversations(storage().legacy, repo, failed)).toBe(1);
       expect(repo.get('orphan')).toMatchObject({ id: 'orphan', title: '旧的请求', createdAt: 100 });
       expect(repo.get('known')).toMatchObject({ title: '自己命名', createdAt: 200 });
       expect(repo.get('broken')).toBeUndefined(); expect(failed).toHaveBeenCalledOnce();
-      // v37 起任务住在文件里 —— 数据库里连 `todos` 表都没有了，
-      // 「导入历史会话绝不重放建任务」这条保证由文件层兜着。
-      expect(
-        handle.db
-          .prepare<[], { name: string }>(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'todos'",
-          )
-          .all(),
-      ).toEqual([]);
+      // 1.1.0 起对话列表住在工作区的 conversation.json 里 —— 导入历史会话
+      // 只写对话身份，绝不重放建任务。
       expect(await restoreHistoricalConversations(storage().legacy, repo, failed)).toBe(0);
-    } finally { handle.close(); }
+    } finally { /* 文件存储无需关闭 */ }
   });
   it('waits for a concurrent import before deletion and prevents an orphaned native log', async () => {
     const path = await source('delete-race', 3, [user(), assistant()], true);

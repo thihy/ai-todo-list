@@ -25,7 +25,7 @@ let todosDir: string;
     dir = mkdtempSync(join(tmpdir(), 'todo-list-prio-'));
     todosDir = join(dir, 'todos');
     handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(undefined, undefined, { store: new TaskMetaStore(todosDir) });
+    repo = new TodoRepo(undefined, { store: new TaskMetaStore(todosDir) });
   });
   afterEach(() => {
     handle.close();

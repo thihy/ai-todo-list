@@ -981,6 +981,8 @@ export interface BackupManifest {
      *  不在数据库里。备份必须带上它，否则还原后配置全丢。 */
     config: boolean;
     aiSessions: false;
+    /** AI 工作区里的对话（列表 + 记录）。1.1.0 起对话只住在这里。 */
+    aiWorkspace: boolean;
   };
   /** Total bytes written per section. Sum = total backup size. */
   sizes: {
@@ -989,6 +991,7 @@ export interface BackupManifest {
     drawings: number;
     attachments: number;
     config: number;
+    aiWorkspace: number;
     total: number;
   };
 }
@@ -1049,6 +1052,8 @@ export interface DiagnosticsBundle {
     drawingsBytes: number | null;
     attachmentsBytes: number | null;
     aiSessionsBytes: number | null;
+    /** AI 工作区里的对话（列表 + 记录）占用。1.1.0 起对话只住在这里。 */
+    aiWorkspaceBytes: number | null;
   };
   sdkBridgeEnabled: boolean;
   recentLogs: string[];

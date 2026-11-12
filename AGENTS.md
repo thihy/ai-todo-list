@@ -22,12 +22,21 @@ or on-disk storage. Detailed contracts live in
 
 ## Non-negotiable invariants
 
-1. **Task data lives in files, not in SQLite.** A task is a directory plus one
+1. **All data lives in files, not in SQLite.** A task is a directory plus one
    `todo.json`; the `todos` / `tags` / `todos_fts` tables were retired in
-   v37. SQLite now holds only non-task state (`conversations`). Local files
-   own document existence, names and current content. Do not recreate task,
-   document or drawing state tables (`document_versions` and `drawings` were
-   removed in v24).
+   v37, and the last remaining table (`conversations`) was retired in v38
+   (1.1.0). A fresh install no longer creates a database file at all; an
+   existing one is migrated once and then deleted. Local files own document
+   existence, names and current content. Do not recreate task, document,
+   drawing or conversation state tables (`document_versions` and `drawings`
+   were removed in v24).
+1b. **AI conversations live in the workspace.** A conversation is a directory
+   under `<workspace>/conversations/<base64url(id)>/` holding
+   `conversation.json` (the list metadata) plus `sessions/*.jsonl` (the
+   transcript). The workspace is `<dataDir>/ai-workspace` unless the user
+   configured another path; the legacy `dsh_workspace` directory is renamed
+   on upgrade. The AI may read its own history but must never write into
+   `<workspace>/conversations/`.
 2. The task↔directory association lives **in the file itself**: `todo.json`
    records the task `id`. The index is a scan of `todos/*/todo.json`
    (`TaskMetaStore.reindex`), not a database column. Never recompute a task
@@ -57,7 +66,6 @@ or on-disk storage. Detailed contracts live in
 
 ```text
 {dataDir}/
-  todos.db
   todos/
     {taskDir}/
       todo.json
@@ -66,6 +74,16 @@ or on-disk storage. Detailed contracts live in
       {drawingSlug}.excalidraw
       thumbs/{drawingId}.thumb.png
       attachments/{attachmentId}-{filename}
+  ai-workspace/                     # AI 工作区（可被用户改到别处）
+    conversations/
+      {base64url(conversationId)}/
+        conversation.json           # 对话列表元数据
+        sessions/*.jsonl            # 对话记录
+    images/                         # 内容寻址图片
+    inbox/                          # AI 输入框附件
+  pet-agent/
+    host.json                       # 桌宠宿主状态
+    state.json                      # 桌宠协调状态
 ```
 
 Important implementation points:
@@ -83,6 +101,12 @@ Important implementation points:
 - Attachment projection: `src/main/files/inbox.ts`
 - Schema and migrations: `src/main/db/schema.ts`
 - Task row migration (v37): `src/main/db/task-rows-migration.ts`
+- Conversation storage (v38 / 1.1.0): `src/main/files/conversation-store.ts`
+  (`ConversationStore`)
+- Conversation legacy migration: `src/main/db/conversation-legacy.ts`
+- Workspace resolution + legacy rename: `src/main/ai/workspace.ts`
+- Legacy AI storage migration: `src/main/ai/ai-storage-migration.ts`
+- Pet state files: `src/main/pet/pet-store.ts`
 
 A document file carries its own version records: Markdown keeps them in a
 trailing comment block, drawings in a top-level `versions` field. A record

@@ -43,7 +43,8 @@ export interface MigrationOpts {
   drawingsDir: string;
   /** Legacy flat attachments root. Migration moves files OUT of here. */
   attachmentsDir: string;
-  db: Database.Database;
+  /** 遗留库句柄 —— 1.1.0 起新装没有库；老库也只用于查 v36 前的附件归属。 */
+  db?: Database.Database;
   /** 任务元数据存储（v37 起）—— 用来查「这个任务有没有已经在文件里」。
    *  没有它时按 id 前六位 + 标题 slug 新建目录。 */
   taskMeta?: TaskMetaStore;
@@ -206,8 +207,7 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
   // 退休 —— 没有它就查不出「这个文件属于哪个任务」，这一步只能跳过。
   try {
     const hasAttachmentTable = Boolean(
-      opts.db
-        .prepare<[], { name: string }>(
+      opts.db?.prepare<[], { name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'inbox_attachments'",
         )
         .get(),
@@ -220,7 +220,7 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
         const oldPath = join(opts.attachmentsDir, f);
         // Look up which task owns this attachment.
         const row = opts.db
-          .prepare<[string], { todo_id: string }>('SELECT todo_id FROM inbox_attachments WHERE file_path = ?')
+          ?.prepare<[string], { todo_id: string }>('SELECT todo_id FROM inbox_attachments WHERE file_path = ?')
           .get(oldPath);
         if (!row) {
           // Orphaned file: leave it; the next sweep won't find it either.
@@ -230,7 +230,7 @@ export async function migrateV1Layout(opts: MigrationOpts): Promise<MigrationRes
         const newPath = paths.attachmentFile(todoDir, f);
         try {
           renameSync(oldPath, newPath);
-          opts.db.prepare('UPDATE inbox_attachments SET file_path = ? WHERE file_path = ?').run(newPath, oldPath);
+          opts.db?.prepare('UPDATE inbox_attachments SET file_path = ? WHERE file_path = ?').run(newPath, oldPath);
           result.migrated++;
           result.didWork = true;
         } catch (err) {

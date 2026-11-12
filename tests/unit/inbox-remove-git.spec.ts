@@ -47,7 +47,7 @@ describe('inbox.remove Git history', () => {
     todosDir = join(root, 'todos');
     db = openDb(join(root, 'todos.db'));
     const taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
     inbox = new InboxStore(taskMeta, join(root, 'legacy-attachments'), todosDir, (id) => directories.resolve(id));
     broadcast = vi.fn();

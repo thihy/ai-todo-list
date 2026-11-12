@@ -1,6 +1,8 @@
 # ADR-001: SQLite is the source of truth; files are projections
 
-- **Status:** Accepted, then **superseded for task data** (v37). Partly implemented.
+- **Status:** Accepted, then **superseded for task data** (v37) and
+  **superseded in full** (v38 / 1.1.0 — the last table, `conversations`,
+  moved to the AI workspace; a fresh install no longer creates a database).
 - **Date:** 2025-08 (initial); refreshed 2026-09 (v17 tag catalog migration);
   task data moved to files in v37.
 

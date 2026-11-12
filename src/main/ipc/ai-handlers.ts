@@ -13,7 +13,7 @@ import { logger } from '../logger';
 import type { AIStreamEvent } from '../../shared/ai-types';
 import type { DataScope } from '../../shared/todo-list-api';
 import type { TodoRepo } from '../db/todo-repo';
-import type { ConversationRepo } from '../db/conversation-repo';
+import type { ConversationStore } from '../files/conversation-store';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import * as composerInbox from '../ai/composer-inbox';
@@ -25,12 +25,11 @@ interface HandlerDeps {
   aiService: AIService;
   settings: SettingsStore;
   repo: TodoRepo;
-  conversations: ConversationRepo;
+  conversations: ConversationStore;
   md: MarkdownStore;
   drawings: DrawingStore;
-  /** Raw better-sqlite3 handle — used by the AI tool surface. 附件记录 v36 起
-   *  住在任务的 todo.json 里（mirrors inbox.attach IPC）。 */
-  db: Database.Database;
+  /** 遗留库句柄 —— 1.1.0 起对话与任务都不写库了，可选。 */
+  db?: Database.Database;
   /** Absolute path to the directory where inbox attachments are copied
    *  on disk; used by the AI tool surface for inbox.attach / attachBlob. */
   attachmentsDir: string;

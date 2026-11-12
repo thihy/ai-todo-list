@@ -144,7 +144,7 @@ describe('v36 retires the task child tables', () => {
       const todosDir = join(dir, 'todos');
       try {
         const taskMeta = new TaskMetaStore(todosDir);
-        const repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+        const repo = new TodoRepo(undefined, { store: taskMeta });
         const todo = repo.create({ title: '任务' });
 
         // 快照写入（任务字段）后再写子数据 —— 两者必须都在 todo.json 里。

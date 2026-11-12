@@ -43,7 +43,7 @@ describe('application tools exposed through the real SDK adapter', () => {
     handle = openDb(':memory:');
     const todosDir = join(mkdtempSync(join(tmpdir(), 'app-link-tools-todos-')), 'todos');
     taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     // 应用链接配置在配置文件里 —— AI 工具和设置界面必须共用同一个 store。
     settingsDir = mkdtempSync(join(tmpdir(), 'app-link-tools-'));
     settings = new SettingsStore(settingsDir);

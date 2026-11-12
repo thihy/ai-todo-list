@@ -10,8 +10,9 @@ import { exportLegacyTagCatalog } from './tag-legacy';
 import { exportLegacyTaskChildren } from './task-children-migration';
 import { exportLegacyLinkApps } from './link-app-legacy';
 import { exportLegacyTaskRows } from './task-rows-migration';
+import { exportLegacyConversations } from './conversation-legacy';
 
-export const SCHEMA_VERSION = 24;
+export { SCHEMA_VERSION } from './schema-version';
 
 const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Database.Database) => void }> = [
   {
@@ -1018,6 +1019,19 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; run?: (db: Datab
       CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_todo ON conversations(todo_id)
         WHERE todo_id IS NOT NULL AND todo_id <> '';
     `);
+  } },
+  // v38：对话列表从 SQLite 搬进 ai-workspace 的 conversation.json。
+  //
+  // 这是最后一张业务表 —— 搬完之后库里只剩 schema_meta，整个库文件可以在
+  // bootstrap 阶段删掉。1.1.0 起新装根本不会创建库文件（见 src/main/index.ts：
+  // 只有检测到遗留 db.sqlite 才会打开它）。
+  //
+  // 两阶段迁移同 v34 / v35 / v36 / v37：
+  //   1. 这里把 conversations 表导出成
+  //      `migration-backups/conversations-v38.json`，然后删表。
+  //   2. bootstrap 阶段读归档 → 写进工作区 → 删归档。
+  { version: 38, sql: '', run: db => {
+    exportLegacyConversations(db);
   } },
 ];
 

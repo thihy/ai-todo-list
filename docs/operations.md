@@ -46,9 +46,8 @@ Inside the data directory:
 
 ```
 .todo-list/
-├── db.sqlite                  SQLite database (WAL + shm files alongside)
-├── db.sqlite-wal              write-ahead log
-├── db.sqlite-shm              shared memory index
+├── db.sqlite                  1.1.0 起不再有：数据全部住在文件里。
+│                              升级时若发现旧库，迁移完会被删除。
 ├── config.json                NOT HERE — config lives in userData. (Legacy
 │                              mention below.)
 ├── todos/
@@ -59,6 +58,12 @@ Inside the data directory:
 │       ├── {drawingSlug}.excalidraw
 │       ├── thumbs/{drawingId}.thumb.png
 │       └── attachments/{attachmentId}-{filename}
+├── ai-workspace/              AI 工作区（对话列表 + 对话记录 + 图片）
+│   ├── conversations/{base64url(id)}/
+│   │   ├── conversation.json   对话列表元数据
+│   │   └── sessions/*.jsonl    对话记录
+│   └── images/                内容寻址图片
+├── pet-agent/                  桌宠状态（host.json / state.json）
 ├── drawings/                  (per-drawing files mirrored for older
 │                              tasks; new tasks use the per-task
 │                              `drawings/` subdir)

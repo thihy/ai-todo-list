@@ -29,7 +29,7 @@ describe('renameTaskDir', () => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-rename-'));
     todosDir = join(dir, 'todos');
     taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
   });
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });

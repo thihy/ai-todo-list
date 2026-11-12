@@ -130,7 +130,7 @@ describe('application configuration and instance persistence', () => {
       expect(repo.list()[0]!.lastUsedAt).toBeGreaterThan(0);
       const todosDir = join(dir, 'todos');
       const taskMeta = new TaskMetaStore(todosDir);
-      const todos = new TodoRepo(undefined, undefined, { store: taskMeta });
+      const todos = new TodoRepo(undefined, { store: taskMeta });
       const todo = todos.create({ title: '链接任务' });
       const snapshot = repo.snapshot({
         appId: app.id,

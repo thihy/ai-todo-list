@@ -17,7 +17,7 @@ describe('TaskDirectoryStore', () => {
     root = mkdtempSync(join(tmpdir(), 'todo-dirs-'));
     todosDir = join(root, 'todos');
     taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     dirs = new TaskDirectoryStore(todosDir, taskMeta);
   });
 

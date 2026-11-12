@@ -42,16 +42,15 @@ describe('SettingsStore', () => {
     const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
     expect(saved).not.toHaveProperty('theme');
   });
-  it('keeps existing workspace files in place while new installations use the application directory', () => {
+  it('renames the legacy workspace directory to ai-workspace on upgrade', () => {
     const dataDir = join(dir, 'data');
     store.patch({ dataDir });
-    expect(store.getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
     const legacy = join(dataDir, 'dsh_workspace'); mkdirSync(legacy, { recursive: true });
-    expect(store.getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
     writeFileSync(join(legacy, 'keep.txt'), 'original');
-    expect(new SettingsStore(dir).getAIWorkspaceDir()).toBe(legacy);
-    expect(readFileSync(join(legacy, 'keep.txt'), 'utf8')).toBe('original');
-    expect(existsSync(join(dataDir, 'ai-workspace'))).toBe(false);
+    // 1.1.0：旧目录被改名成 ai-workspace，用户文件原样带走。
+    expect(new SettingsStore(dir).getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
+    expect(readFileSync(join(dataDir, 'ai-workspace', 'keep.txt'), 'utf8')).toBe('original');
+    expect(existsSync(legacy)).toBe(false);
   });
   it('persists compact size, placement, floating preference and opacity', () => {
     store.patch({ compactWindow: { enabled: false, opacity: .6, alwaysOnTop: false, manualSize: true,

@@ -4,6 +4,16 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-12
+
+### Changed
+
+- 彻底去 SQLite：最后一张业务表（对话列表）随 v38 迁移搬进 AI 工作区，新装不再生成数据库文件，老装升级后旧库文件被删除。本版本仍携带迁移能力，下一版本起不再携带 SQLite 依赖。
+- AI 工作区由 `dsh_workspace` 改名为 `ai-workspace`，升级时自动改名并保留用户文件。
+- 对话列表与对话记录统一住在 `<workspace>/conversations/<id>/`：一份 `conversation.json` 记录列表元数据，`sessions/*.jsonl` 记录对话内容。
+- 桌宠状态由 `pet.sqlite` 改为 `pet-agent/host.json` 与 `pet-agent/state.json`。
+- 备份不再包含数据库文件，改为带上工作区里的对话，并在清单里报告对话条数。
+
 ## [1.0.0-rc29] - 2026-11-04
 
 - AI 助手支持跟随待办切换专属对话，工具栏显示关闭、正在跟随和暂未跟随三种状态。

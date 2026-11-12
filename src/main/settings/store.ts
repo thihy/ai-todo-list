@@ -17,7 +17,7 @@ import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, Lo
 import type { TagCatalogEntry } from '../../shared/todo-types';
 import { linkAppEntrySchema, type LinkAppEntry } from '../../shared/app-links';
 import { validateFileAccessPatch, standardSkillRoot } from '../ai/file-access';
-import { resolveAIWorkspace } from '../ai/workspace';
+import { ensureAIWorkspace } from '../ai/workspace';
 import { normaliseModelTokenLimits, resolveModelTokenLimits, validateModelLimitsMap, type ModelTokenLimits } from '../../shared/model-token-limits';
 import { validateShellExecutionMode, type SandboxNetworkMode, type ShellExecutionMode } from '../../shared/shell-execution';
 
@@ -327,7 +327,8 @@ export class SettingsStore {
     const dataDir = this.getDataDir(), configured = this.cache.aiWorkspaceDir;
     const previous = this.workspaceAssociation;
     if (previous?.dataDir === dataDir && previous.configured === configured) return previous.path;
-    const path = resolveAIWorkspace(dataDir, configured);
+    // 解析时顺带完成旧 `dsh_workspace` → `ai-workspace` 的一次性迁移。
+    const path = ensureAIWorkspace(dataDir, configured).path;
     this.workspaceAssociation = { dataDir, configured, path };
     return path;
   }

@@ -17,7 +17,8 @@ import { writeFileSync } from 'node:fs';
 
 export function registerDiagnosticsHandlers(
   settings: SettingsStore,
-  db: Database.Database,
+  /** 遗留库句柄 —— 1.1.0 起新装没有库。 */
+  db?: Database.Database,
   /** 任务计数 —— v37 起任务住在文件里，由调用方数好传进来。 */
   taskCounts?: { total: number; byStatus: Partial<Record<TodoStatus, number>> },
 ): void {

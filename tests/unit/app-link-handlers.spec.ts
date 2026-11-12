@@ -59,7 +59,7 @@ describe('application link IPC boundaries', () => {
     const taskMeta = new TaskMetaStore(todosDir);
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
-    todoId = new TodoRepo(undefined, undefined, { store: taskMeta }).create({ title: '协议连接' }).id;
+    todoId = new TodoRepo(undefined, { store: taskMeta }).create({ title: '协议连接' }).id;
     registerAppLinkHandlers(repo, links);
     registerDocumentHandlers(new DocumentStore(), links, () => dir, dir, repo);
   });

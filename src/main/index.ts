@@ -7,7 +7,7 @@ import { CompactWindowController } from './compact-window';
 import { PetService } from './pet/service';
 import { registerAutomations } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, statSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { cpSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { userInfo } from 'node:os';
@@ -31,7 +31,8 @@ import { resolveEndpoint } from './ai/endpoints';
 import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
-import { openDb, type DbHandle } from './db/schema';
+import type { DbHandle } from './db/schema';
+import type Database from 'better-sqlite3';
 import { newId } from './ids';
 import { FileProgressLog, TaskMetaStore } from './files/task-meta';
 import {
@@ -42,7 +43,12 @@ import {
 import { TodoRepo } from './db/todo-repo';
 import { TagService, importLegacyTagCatalog } from './tags/tag-service';
 import { readLegacyTagCatalogArchive, legacyTagCatalogArchivePath } from './db/tag-legacy';
-import { ConversationRepo } from './db/conversation-repo';
+import { ConversationStore } from './files/conversation-store';
+import {
+  importLegacyConversationRows,
+  legacyConversationArchivePath,
+  readLegacyConversationArchive,
+} from './db/conversation-legacy';
 import { MarkdownStore } from './files/markdown';
 import { DrawingStore } from './files/drawings';
 import { DocumentStore, LinkStore } from './files/documents';
@@ -283,11 +289,45 @@ function bootstrap(): void {
     mkdirSync(aiWorkspaceDir, { recursive: true });
 
     composerInbox.initComposerInbox(rootDir, aiWorkspaceDir);
+
+    // 1.1.0：把旧的对话记录（<dataDir>/pi-sdk/sessions）与图片搬进工作区。
+    // 先复制后删原件 —— 搬不动就留着，下次启动再试。
+    try {
+      const { migrateLegacyAiStorage } = await import('./ai/ai-storage-migration');
+      const moved = migrateLegacyAiStorage(rootDir, aiWorkspaceDir);
+      if (moved.sessions || moved.images) {
+        logger.info(
+          `ai-storage: moved ${moved.sessions} conversation transcript(s) and ${moved.images} image(s) into ai-workspace`,
+        );
+      }
+    } catch (err) {
+      logger.warn(`ai-storage: migration failed: ${(err as Error).message}`);
+    }
+
+    // 桌宠状态：pet.sqlite → host.json / state.json。
+    try {
+      const { migrateLegacyPetStore } = await import('./pet/pet-store');
+      const petMigration = await migrateLegacyPetStore(rootDir);
+      if (petMigration.migrated) logger.info('pet: migrated legacy pet.sqlite into JSON state files');
+    } catch (err) {
+      logger.warn(`pet: legacy migration failed: ${(err as Error).message}`);
+    }
+
     mark('data-dirs-created');
 
+    // 1.1.0：只有存在遗留数据库时才打开它 —— 新装不再创建库文件。
+    // 老库会被迁移（对话列表 → 工作区），迁移完成后整个库文件被删掉。
     startupState.setCorePhase('db-open');
-    const handle = openDb(dbPath);
-    mark('db-opened');
+    let handle: DbHandle | null = null;
+    if (existsSync(dbPath)) {
+      // 动态加载：只有真的存在遗留库时才把 better-sqlite3 拉进来。
+      const { openDb } = await import('./db/schema');
+      handle = openDb(dbPath);
+      mark('db-opened');
+    }
+    // 遗留库句柄：只在迁移老装时存在。迁移完成后置空 —— 1.1.0 起
+    // 应用运行时不再持有任何数据库连接。
+    let legacyDb: Database.Database | undefined = handle?.db;
 
     // v34 迁移把 `link_applications` 表导出成了归档 JSON（见
     // src/main/db/link-app-legacy.ts）。这里把它并进配置文件 —— 应用链接
@@ -360,7 +400,7 @@ function bootstrap(): void {
     const taskDirectories = new TaskDirectoryStore(todosDir, taskMeta);
     const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
 
-    const repo = new TodoRepo(handle.db, (names) => tags.activateUsedNames(names), {
+    const repo = new TodoRepo((names) => tags.activateUsedNames(names), {
       store: taskMeta,
       progressLog,
     });
@@ -396,10 +436,43 @@ function bootstrap(): void {
       return okResult(await compact.popupTaskMenu(todo));
     });
     // 会话标题里的任务名来自文件层（v37 起 todos 表退休）。
-    const conversations = new ConversationRepo(handle.db, (id) => {
+    // 1.1.0 起会话本身也住在文件里 —— <workspace>/conversations/<id>/conversation.json。
+    const conversations = new ConversationStore(aiWorkspaceDir, (id) => {
       const todo = repo.get(id as ULID);
       return todo && todo.deletedAt === null ? todo.title : null;
     });
+
+    // v38 迁移把对话列表从 SQLite 导出成了归档 JSON（见 db/conversation-legacy.ts）。
+    // 这里把它并进工作区 —— 对话从此只存在于文件里。
+    try {
+      const legacyConversations = readLegacyConversationArchive(rootDir);
+      if (legacyConversations.length) {
+        const moved = importLegacyConversationRows(conversations, legacyConversations);
+        logger.info(`conversations: migrated ${moved} conversation(s) from SQLite into ai-workspace`);
+        rmSync(legacyConversationArchivePath(rootDir), { force: true });
+      }
+    } catch (err) {
+      // 迁移失败不能挡住启动：对话还在归档里，下次启动会重试。
+      logger.warn(`conversations: legacy import failed: ${(err as Error).message}`);
+    }
+
+    // 迁移完成后库里只剩 schema_meta —— 整个库文件可以删了。
+    // 1.1.0 起新装根本不会建库；老装升级后也不再留库。
+    if (handle) {
+      const remaining = handle.db
+        .prepare<[], { name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'schema_meta'",
+        )
+        .all();
+      handle.close();
+      legacyDb = undefined;
+      if (remaining.length === 0) {
+        rmSync(dbPath, { force: true });
+        rmSync(`${dbPath}-wal`, { force: true });
+        rmSync(`${dbPath}-shm`, { force: true });
+        logger.info('database: legacy SQLite file removed (all data lives in files now)');
+      }
+    }
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();
     app.on('before-quit', stopAutomations);
@@ -511,7 +584,7 @@ function bootstrap(): void {
     });
     registerSettingsHandlers(settings, handle, rootDir);
     const pet = new PetService({ getEndpoint: () => resolveEndpoint(settings.get()), repo, md, drawings,
-      conversations, db: handle.db, attachmentsDir, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
+      conversations, attachmentsDir, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
     // 诊断包与健康检查都读任务数据 —— v37 起任务住在文件里，
     // 由仓储提供视角，不再查库。
     const taskCounts = () => {
@@ -523,7 +596,7 @@ function bootstrap(): void {
       }
       return { total: todos.length, byStatus };
     };
-    registerDiagnosticsHandlers(settings, handle.db, taskCounts());
+    registerDiagnosticsHandlers(settings, legacyDb, taskCounts());
     registerHealthHandlers(() =>
       repo.list().map((todo) => ({
         id: todo.id,
@@ -553,7 +626,8 @@ function bootstrap(): void {
     // backup API which handles WAL correctly.
     registerBackupHandlers({
       rootDir,
-      db: handle.db,
+      db: legacyDb,
+      aiWorkspaceDir,
       configPath: settings.getConfigPath(),
       tagCount: settings.getTagCatalog().length,
       todoCount: repo.list().length,
@@ -609,7 +683,7 @@ function bootstrap(): void {
           const aiService = createAIService();
           const { registerAiHandlers, bindAiDeps } = await import('./ipc/ai-handlers');
           registerAiHandlers(aiService);
-          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, db: handle.db, attachmentsDir, taskMeta, rootDir, getMainWindow: () => main });
+          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, attachmentsDir, taskMeta, rootDir, getMainWindow: () => main });
           logger.info(`startup[ai]: Pi SDK handlers registered (${reason}) @ ${Date.now() - aiStart}ms`);
 
           await warmupAIRuntime({
@@ -618,7 +692,6 @@ function bootstrap(): void {
             md,
             drawings,
             conversations,
-            db: handle.db,
             attachmentsDir,
             taskMeta,
             settings,
@@ -683,7 +756,6 @@ function bootstrap(): void {
         todosDir,
         drawingsDir,
         attachmentsDir,
-        db: handle.db,
         taskMeta,
       }).then(() => {
         logger.info(`startup[maintenance]: migrateV1Layout done @ ${Date.now() - bootStart}ms`);
@@ -824,7 +896,7 @@ function bootstrap(): void {
         } finally {
           capture.destroy();
           tray.destroy();
-          handle.close();
+          handle?.close();
         }
       })().catch(error => logger.warn(`shutdown cleanup failed: ${(error as Error).message}`)).finally(() => {
         shutdownComplete = true;
@@ -1049,7 +1121,7 @@ function mimeFromExt(ext: string): string {
 
 function registerSettingsHandlers(
   store: SettingsStore,
-  handle: DbHandle,
+  handle: DbHandle | null,
   oldRootDir: string,
 ): void {
   register('settings.get', () => Promise.resolve(okResult(store.publicView())));
@@ -1204,11 +1276,11 @@ function registerSettingsHandlers(
         // Flush WAL into the main db file and close the handle so the
         // on-disk snapshot is consistent before we copy it.
         try {
-          handle.db.pragma('wal_checkpoint(TRUNCATE)');
+          handle?.db.pragma('wal_checkpoint(TRUNCATE)');
         } catch {
           // best-effort; copy still works on the live file
         }
-        handle.close();
+        handle?.close();
         cpSync(oldRootDir, chosen, {
           recursive: true,
           force: true,
@@ -1219,7 +1291,7 @@ function registerSettingsHandlers(
         // Not copying — the app will load the existing data at `chosen`
         // after relaunch. Close the current handle cleanly so the
         // relaunch reopens at the new path without a stale lock.
-        try { handle.close(); } catch { /* best-effort */ }
+        try { handle?.close(); } catch { /* best-effort */ }
       }
 
       store.patch({ dataDir: chosen });

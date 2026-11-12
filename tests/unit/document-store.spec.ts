@@ -49,7 +49,7 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
     todosDir = join(dir, 'todos');
     handle = openDb(join(dir, 'db.sqlite'));
     taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     // MarkdownStore 只在「桥接旧正文」那条用例里出现：它模拟 v21 之前遗留的
     // content_versions 写法。resolver 不建目录，writeBody 自己会 mkdir。
 
@@ -323,7 +323,7 @@ describe('DocumentStore 扫描缓存', () => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-cache-'));
     todosDir = join(dir, 'todos');
     handle = openDb(join(dir, 'db.sqlite'));
-    repo = new TodoRepo(undefined, undefined, { store: new TaskMetaStore(todosDir) });
+    repo = new TodoRepo(undefined, { store: new TaskMetaStore(todosDir) });
   });
   afterEach(() => {
     handle.close();
@@ -369,7 +369,7 @@ describe('LinkStore CRUD（schema v21）', () => {
     const todosDir = join(dir, 'todos');
     handle = openDb(join(dir, 'db.sqlite'));
     taskMeta = new TaskMetaStore(todosDir);
-    repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+    repo = new TodoRepo(undefined, { store: taskMeta });
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
   });

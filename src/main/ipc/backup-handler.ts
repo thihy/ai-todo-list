@@ -27,8 +27,10 @@ import { logger } from '../logger';
 export function registerBackupHandlers(opts: {
   /** Absolute path to the live data directory. Wired from index.ts. */
   rootDir: string;
-  /** better-sqlite3 handle for the live DB. */
-  db: Database.Database;
+  /** better-sqlite3 handle for the live DB。1.1.0 起新装没有库 —— 可选。 */
+  db?: Database.Database;
+  /** AI 工作区目录（对话列表 + 对话记录）。 */
+  aiWorkspaceDir?: string;
   /** Absolute path to the user config file (config.json). It holds user
    *  configuration that lives outside the database (app-link definitions),
    *  so the backup must carry it. */
@@ -38,7 +40,7 @@ export function registerBackupHandlers(opts: {
   /** 存活任务数 —— v37 起任务住在文件里，由调用方数好传进来。 */
   todoCount?: number;
 }): void {
-  const { rootDir, db, configPath, tagCount, todoCount } = opts;
+  const { rootDir, db, aiWorkspaceDir, configPath, tagCount, todoCount } = opts;
 
   // Native folder picker for the backup destination. Defaults to the
   // user's Documents folder so a non-technical user finds it in their
@@ -61,7 +63,7 @@ export function registerBackupHandlers(opts: {
   // (the handler doesn't need rootDir/db itself, but the parent
   // function signature stays future-proof for restore / delete which
   // will need both).
-  void rootDir; void db;
+  void rootDir; void db; void aiWorkspaceDir;
 
   register('app.backup.create', async (_e, req) => {
     // The renderer must have already opened a native folder picker and
@@ -75,7 +77,7 @@ export function registerBackupHandlers(opts: {
     try {
       // createBackup is async (awaits the SQLite online backup
       // primitive); await it directly and wrap in okResult.
-      const result = await createBackup({ rootDir, db, destDir, configPath, tagCount, todoCount });
+      const result = await createBackup({ rootDir, db, aiWorkspaceDir, destDir, configPath, tagCount, todoCount });
       return okResult(result);
     } catch (err) {
       if (err instanceof BackupError) {

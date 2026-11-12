@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
-import { newId } from '../db/schema';
+import { newId } from '../ids';
 import { COMPOSER_INBOX_SUBDIR } from '../../shared/constants';
-import { resolveAIWorkspace } from './workspace';
+import { ensureAIWorkspace } from './workspace';
 
 export interface InboxedFile {
   /** 绝对路径 = <ai-workspace>/<inbox>/c-<convId>-<ulid>-<basename>。AI 看到的引用就是这串。 */
@@ -30,7 +30,7 @@ let _writeChain: Promise<unknown> = Promise.resolve();
 
 function ensureDirs(rootDir: string, workspace?: string): { inboxDir: string; indexPath: string } {
   if (_inboxDir && _indexPath) return { inboxDir: _inboxDir, indexPath: _indexPath };
-  const inboxDir = join(workspace ?? resolveAIWorkspace(rootDir), COMPOSER_INBOX_SUBDIR);
+  const inboxDir = join(workspace ?? ensureAIWorkspace(rootDir).path, COMPOSER_INBOX_SUBDIR);
   mkdirSync(inboxDir, { recursive: true });
   const indexPath = join(inboxDir, INDEX_FILENAME);
   _inboxDir = inboxDir;

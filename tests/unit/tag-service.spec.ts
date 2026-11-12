@@ -28,7 +28,7 @@ beforeEach(() => {
   todosDir = join(dataDir, 'todos');
   configDir = mkdtempSync(join(tmpdir(), 'todo-tag-svc-cfg-'));
   taskMeta = new TaskMetaStore(todosDir);
-  repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+  repo = new TodoRepo(undefined, { store: taskMeta });
   settings = new SettingsStore(configDir);
   tags = new TagService(settings, taskMeta);
 });

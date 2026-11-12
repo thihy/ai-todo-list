@@ -27,7 +27,8 @@ test('discovers a former conversation, imports it without a model key and delete
     if (!history.ok) throw Error(history.message);
     expect(history.data.turns).toEqual([{ type: 'user', text: '保留旧对话记录', intent: 'create-task' }, { type: 'assistant', text: '这是一段真实的旧会话回答。' }]);
     expect(await readFile(source)).toEqual(original);
-    expect((await readdir(join(handle.dataDir, 'pi-sdk', 'sessions', Buffer.from(id).toString('base64url')))).filter(name => name.endsWith('.jsonl'))).toHaveLength(1);
+    // 1.1.0：导入的会话记录住在工作区的对话目录里。
+    expect((await readdir(join(handle.dataDir, 'ai-workspace', 'conversations', Buffer.from(id).toString('base64url'), 'sessions'))).filter(name => name.endsWith('.jsonl'))).toHaveLength(1);
     await handle.win.reload(); await openAiPane(handle.win);
     const restored = await handle.win.evaluate(id => window.todoList.conversation.history(id), id);
     expect(restored.ok && restored.data.turns).toEqual(history.data.turns);

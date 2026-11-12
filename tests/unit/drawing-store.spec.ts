@@ -15,7 +15,7 @@ describe('filesystem drawings', () => {
    dir = mkdtempSync(join(tmpdir(), 'drawing-files-'));
    todosDir = join(dir, 'todos');
    const taskMeta = new TaskMetaStore(todosDir);
-   repo = new TodoRepo(undefined, undefined, { store: taskMeta });
+   repo = new TodoRepo(undefined, { store: taskMeta });
    directories = new TaskDirectoryStore(todosDir, taskMeta);
    files = new TaskFileIndex();
    store = new DrawingStore(join(dir, 'drawings'), (id) => directories.resolve(id), files);

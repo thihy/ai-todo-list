@@ -71,18 +71,18 @@ app currently creates; it shares the same preload script and the same
    `src/shared/constants.ts`: `ROOT_DIR_NAME = '.todo-list'`,
    `DB_FILENAME = 'db.sqlite'`, `TODOS_SUBDIR = 'todos'`,
    `DRAWINGS_SUBDIR = 'drawings'`, `ATTACHMENTS_SUBDIR = 'inbox-attachments'`.
-6. **Database** — `openDb(dbPath)` from `src/main/db/schema.ts`
-   opens `db.sqlite` in WAL mode, runs all un-applied migrations
-   inline (current `SCHEMA_VERSION = 17`), and returns a `DbHandle`
-   that is shared by every repo.
+6. **Database (legacy only)** — 1.1.0 起只有检测到遗留
+   `db.sqlite` 才会调用 `openDb(dbPath)`（`src/main/db/schema.ts`）跑一遍
+   迁移（v38 会把对话列表导出成归档并删表）。bootstrap 阶段把归档并进
+   AI 工作区后，库文件被删除。新装根本不建库。
 7. **Tag catalog post-migration backfill** — the tag service's
    `ensureFromTagsTable` inserts any task-applied names the catalog
    missed. Since v35 the catalog itself lives in the config file
    (`PersistedSettings.tags`); the old `tag_catalog` table is retired
    and its rows are migrated into the config file at boot.
-8. **Repositories and file stores** — `TodoRepo(handle.db, onTagsAttached)`
+8. **Repositories and file stores** — `TodoRepo(onTagsAttached, deps)`
    (the hook routes every new/updated tag name into the catalog),
-   `TagService(handle.db, settings)`, `ConversationRepo(handle.db)`,
+   `TagService(settings, taskMeta)`, `ConversationStore(workspace)`,
    `TaskDirectoryStore`, `MarkdownStore`, `DrawingStore`,
    `DocumentStore`, `InboxStore`.
 9. **IPC router + handlers** — `installRouter()` registers the single
@@ -318,8 +318,9 @@ app currently creates; it shares the same preload script and the same
     `list` / `activeCatalog` / `ensureFromTagsTable` /
     `activateUsedNames` / `rename` / `merge` / `previewCleanup` /
     `applyCleanup` / `reactivate`.
-  - `ConversationRepo` — wraps the `conversations` table (DSH
-    session history).
+  - `ConversationStore` — owns `<workspace>/conversations/<id>/`
+    (`conversation.json` = list metadata, `sessions/*.jsonl` = the
+    transcript). Replaced the `conversations` table in v38 (1.1.0).
 - File stores live in `src/main/files/`:
   - `TaskMetaStore` — owns `todo.json` (task fields, tag
     associations, links, attachments, progress timeline, document
