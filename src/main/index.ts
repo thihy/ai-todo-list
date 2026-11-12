@@ -32,6 +32,7 @@ import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
 import type { DbHandle } from './db/schema';
+import { retireLegacyTables } from './db/legacy-db-cleanup';
 import type Database from 'better-sqlite3';
 import { newId } from './ids';
 import { FileProgressLog, TaskMetaStore } from './files/task-meta';
@@ -456,22 +457,25 @@ function bootstrap(): void {
       logger.warn(`conversations: legacy import failed: ${(err as Error).message}`);
     }
 
-    // 迁移完成后库里只剩 schema_meta —— 整个库文件可以删了。
+    // 迁移跑完后，库里剩下的表都是「没人读写的死表」（例如 v33 漏掉的
+    // memo_attachments）。把它们退休掉，整个库文件就可以删了。
     // 1.1.0 起新装根本不会建库；老装升级后也不再留库。
     if (handle) {
-      const remaining = handle.db
-        .prepare<[], { name: string }>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'schema_meta'",
-        )
-        .all();
+      const cleanup = retireLegacyTables(handle.db, rootDir);
+      if (cleanup.dropped.length > 0) {
+        logger.info(
+          `database: retired ${cleanup.dropped.length} leftover table(s): ${cleanup.dropped.join(', ')}` +
+            (cleanup.exported.length > 0
+              ? ` (content backed up to ${cleanup.backupPath})`
+              : ''),
+        );
+      }
       handle.close();
       legacyDb = undefined;
-      if (remaining.length === 0) {
-        rmSync(dbPath, { force: true });
-        rmSync(`${dbPath}-wal`, { force: true });
-        rmSync(`${dbPath}-shm`, { force: true });
-        logger.info('database: legacy SQLite file removed (all data lives in files now)');
-      }
+      rmSync(dbPath, { force: true });
+      rmSync(`${dbPath}-wal`, { force: true });
+      rmSync(`${dbPath}-shm`, { force: true });
+      logger.info('database: legacy SQLite file removed (all data lives in files now)');
     }
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();

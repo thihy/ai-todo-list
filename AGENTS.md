@@ -26,7 +26,11 @@ or on-disk storage. Detailed contracts live in
    `todo.json`; the `todos` / `tags` / `todos_fts` tables were retired in
    v37, and the last remaining table (`conversations`) was retired in v38
    (1.1.0). A fresh install no longer creates a database file at all; an
-   existing one is migrated once and then deleted. Local files own document
+   existing one is migrated once and then deleted. Migration cleanup
+   retires every leftover dead table (`src/main/db/legacy-db-cleanup.ts`)
+   before the file is removed — a leftover table (e.g. `memo_attachments`,
+   which v33 missed) would otherwise keep the database alive forever.
+   Local files own document
    existence, names and current content. Do not recreate task, document,
    drawing or conversation state tables (`document_versions` and `drawings`
    were removed in v24).
@@ -104,6 +108,8 @@ Important implementation points:
 - Conversation storage (v38 / 1.1.0): `src/main/files/conversation-store.ts`
   (`ConversationStore`)
 - Conversation legacy migration: `src/main/db/conversation-legacy.ts`
+- Legacy table retirement (before the db file is deleted):
+  `src/main/db/legacy-db-cleanup.ts`
 - Workspace resolution + legacy rename: `src/main/ai/workspace.ts`
 - Legacy AI storage migration: `src/main/ai/ai-storage-migration.ts`
 - Pet state files: `src/main/pet/pet-store.ts`

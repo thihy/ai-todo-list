@@ -14,6 +14,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - 桌宠状态由 `pet.sqlite` 改为 `pet-agent/host.json` 与 `pet-agent/state.json`。
 - 备份不再包含数据库文件，改为带上工作区里的对话，并在清单里报告对话条数。
 
+### Fixed
+
+- 修复老装升级后遗留数据库文件删不掉的问题：v33 退休死表时漏掉的 `memo_attachments` 会让「库里只剩 schema_meta」的判断不成立，库文件因此一直留着，每次启动都重新加载 SQLite。迁移收尾现在会主动退休所有残留死表（有内容的表先导出到 `migration-backups/leftover-tables-v38.json` 再删），随后整个库文件被删除。
+
 ## [1.0.0-rc29] - 2026-11-04
 
 - AI 助手支持跟随待办切换专属对话，工具栏显示关闭、正在跟随和暂未跟随三种状态。
