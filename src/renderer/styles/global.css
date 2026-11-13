@@ -2991,7 +2991,24 @@ a:hover {
 .toast--success { color: var(--accent-success); border-color: color-mix(in srgb, var(--accent-success) 40%, var(--border-default)); }
 .toast--warn     { color: var(--accent-warn);    border-color: color-mix(in srgb, var(--accent-warn) 40%, var(--border-default)); }
 .toast--error    { color: var(--accent-danger);  border-color: color-mix(in srgb, var(--accent-danger) 40%, var(--border-default)); }
-.toast__msg { flex: 1; min-width: 0; }
+/* 消息只占一行：删除任务的标题可能很长，超出部分省略（title 属性保留全文，
+   悬停可见）。ellipsis 需要 overflow + white-space 一起生效。 */
+.toast__msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* 撤销窗口的倒计时（秒）。弱化处理 —— 它是提示，不是主角。 */
+.toast__countdown {
+  flex-shrink: 0;
+  min-width: 22px;
+  text-align: right;
+  color: var(--fg-muted);
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
 .toast__action {
   flex-shrink: 0;
   padding: 2px var(--space-sm);

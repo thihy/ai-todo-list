@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
 //
-// 删除待办后的悬浮提示时长 —— 回归测试。
+// 删除待办后的悬浮提示 —— 回归测试。
 //
 // 背景：删除任务的 toast 原本挂 5 分钟（5 * 60_000）。这个 toast 是**
 // 常驻可见**的浮层，锚在任务列表底部，5 分钟里一直杵着会挡住新行、也让
-// 用户误以为应用卡住了。改成 30s：足够看清"删了哪条"并点「恢复」，超时
-// 后任务仍在「已删除」视图里可找回，所以缩短是安全的。
+// 用户误以为应用卡住了。先改成 30s，再改成 5s + 可见倒计时。
 //
-// 这里锁的是 ttl 的**具体值**：改成别的时长（比如又调回 5 分钟，或短到
-// 来不及点恢复）都会红。
+// 5 秒配倒计时：倒计时把「还剩多久能撤销」讲清楚，用户想撤销时不必抢
+// 时间；超时后任务仍在「已删除」视图里可找回，所以缩短是安全的。
+//
+// 消息只放任务标题：整句「任务已移至回收站：「xxx」」会把 toast 撑成两三
+// 行，标题本身才是这次操作唯一的信息。
+//
+// 这里锁的是 ttl 的**具体值**、倒计时开关与文案形状：改成别的时长、去掉
+// 倒计时、或把消息换回带前缀的整句，都会红。
 
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -84,16 +89,22 @@ async function deleteFirstTask() {
   });
 }
 
-describe('删除待办的 toast 时长', () => {
-  it('ttl 为 30000ms（30 秒）', async () => {
+describe('删除待办的 toast 时长与文案', () => {
+  it('ttl 为 5000ms（5 秒）', async () => {
     await deleteFirstTask();
     expect(pushed).toHaveLength(1);
-    expect(pushed[0].ttl).toBe(30_000);
+    expect(pushed[0].ttl).toBe(5_000);
   });
 
-  it('不再是 5 分钟', async () => {
+  it('不再是 30 秒，也不是 5 分钟', async () => {
     await deleteFirstTask();
+    expect(pushed[0].ttl).not.toBe(30_000);
     expect(pushed[0].ttl).not.toBe(5 * 60_000);
+  });
+
+  it('带可见倒计时 —— 用户能看到还剩多久能撤销', async () => {
+    await deleteFirstTask();
+    expect(pushed[0].countdown).toBe(true);
   });
 
   it('仍带「恢复」动作 —— 缩短时长不能牺牲可撤销性', async () => {
@@ -102,9 +113,9 @@ describe('删除待办的 toast 时长', () => {
     expect(pushed[0].action?.run).toBeTypeOf('function');
   });
 
-  it('消息里包含被删任务标题', async () => {
+  it('消息就是任务标题本身 —— 不带「已移至回收站」之类的冗余前缀', async () => {
     await deleteFirstTask();
-    expect(pushed[0].message).toContain('将被删除的任务');
+    expect(pushed[0].message).toBe('将被删除的任务');
   });
 
   it('ttl 为正数（不会变成 sticky 永不消失）', async () => {

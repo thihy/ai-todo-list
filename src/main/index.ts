@@ -670,25 +670,40 @@ function bootstrap(): void {
 
     // Auto-update
 
-    // Auto-archive: sweep completed and cancelled tasks older than the configured threshold
-    // (archiveAfterDays) into the archived bin so the active list stays
-    // decluttered. Runs once at boot and every hour; reads the threshold
-    // fresh each run so a settings change takes effect without a restart.
-    // 0 = auto-archive disabled (the sweep is a no-op). Idempotent — only
-    // newly-eligible tasks get touched.
-    const runArchiveSweep = (): void => {
-      const days = settings.get().archiveAfterDays;
-      if (!days || days <= 0) return;
-      const cutoff = Date.now() - days * 86_400_000;
+    // Auto-archive: sweep completed and cancelled tasks older than the configured
+    // threshold (archiveAfterMinutes) into the archived bin so the active list
+    // stays decluttered. 0 = auto-archive disabled (the sweep is a no-op).
+    // Idempotent — only newly-eligible tasks get touched.
+    //
+    // The sweep interval tracks the configured threshold so a short threshold
+    // actually takes effect in minutes rather than waiting for the next hourly
+    // tick. The minimum is one minute; a long threshold still gets swept hourly.
+    const ARCHIVE_SWEEP_MIN_INTERVAL_MS = 60_000;
+    const ARCHIVE_SWEEP_MAX_INTERVAL_MS = 3_600_000;
+    const runArchiveSweep = (): number => {
+      const minutes = settings.get().archiveAfterMinutes;
+      if (!minutes || minutes <= 0) return 0;
+      const cutoff = Date.now() - minutes * 60_000;
       const n = repo.archiveStale(cutoff);
       if (n > 0) {
-        logger.info(`startup[maintenance]: auto-archived ${n} completed or cancelled task(s) older than ${days} day(s)`);
+        logger.info(`startup[maintenance]: auto-archived ${n} completed or cancelled task(s) older than ${minutes} minute(s)`);
         broadcastDataChanged('todos');
       }
+      return minutes;
     };
-    runArchiveSweep();
-    const archiveTimer = setInterval(runArchiveSweep, 3_600_000);
-    app.on('before-quit', () => clearInterval(archiveTimer));
+    // One timer that re-arms itself after every tick, so the period always
+    // matches the current threshold (read fresh each tick — a settings change
+    // takes effect without a restart). Only ever ONE timer is alive.
+    let archiveTimer: NodeJS.Timeout | undefined;
+    const tickArchiveSweep = (): void => {
+      const minutes = runArchiveSweep();
+      const interval = minutes > 0
+        ? Math.min(ARCHIVE_SWEEP_MAX_INTERVAL_MS, Math.max(ARCHIVE_SWEEP_MIN_INTERVAL_MS, minutes * 60_000))
+        : ARCHIVE_SWEEP_MAX_INTERVAL_MS;
+      archiveTimer = setTimeout(tickArchiveSweep, interval);
+    };
+    tickArchiveSweep();
+    app.on('before-quit', () => { if (archiveTimer) clearTimeout(archiveTimer); });
 
     // "今天安排些什么？" 定时提醒 —— 每小时 tick 一次，到 dailyPlanReminderTime
     // 且今天还没有任何 planned_for 时弹一条系统通知；点击通知聚焦主窗口并
@@ -1002,7 +1017,7 @@ function registerSettingsHandlers(store: SettingsStore, oldRootDir: string): voi
         ...(typeof req.dataDir === 'string' ? { dataDir: req.dataDir } : {}),
         ...(req.customProviderId !== undefined ? { customProviderId: req.customProviderId } : {}),
         ...(typeof req.userAgent === 'string' ? { userAgent: req.userAgent } : {}),
-        ...(req.archiveAfterDays !== undefined ? { archiveAfterDays: req.archiveAfterDays } : {}),
+        ...(req.archiveAfterMinutes !== undefined ? { archiveAfterMinutes: req.archiveAfterMinutes } : {}),
         // NOTE: `tags` is intentionally NOT written here. The tag
         // catalog lives in the settings config file and is only ever
         // replaced through the tag.* channels; a stray `tags` field on

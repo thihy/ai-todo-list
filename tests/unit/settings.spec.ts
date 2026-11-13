@@ -33,6 +33,32 @@ describe('SettingsStore', () => {
     const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
     expect(saved).not.toHaveProperty('dshWorkspaceDir');
   });
+  it('defaults auto-archive to 60 minutes', () => {
+    const fresh = new SettingsStore(dir);
+    expect(fresh.get().archiveAfterMinutes).toBe(60);
+  });
+  it('accepts a minute-granularity auto-archive threshold', () => {
+    store.patch({ archiveAfterMinutes: 5 });
+    expect(store.get().archiveAfterMinutes).toBe(5);
+    expect(store.publicView().archiveAfterMinutes).toBe(5);
+  });
+  it('treats 0 minutes as "never auto-archive"', () => {
+    store.patch({ archiveAfterMinutes: 0 });
+    expect(store.get().archiveAfterMinutes).toBe(0);
+  });
+  it('converts a legacy archiveAfterDays value into minutes and drops the old key', () => {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ archiveAfterDays: 2 }));
+    const reloaded = new SettingsStore(dir);
+    // 旧配置按天计 —— 2 天 = 2880 分钟，别让用户的原意在升级后丢掉。
+    expect(reloaded.get().archiveAfterMinutes).toBe(2880);
+    reloaded.patch({ streaming: false });
+    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    expect(saved).not.toHaveProperty('archiveAfterDays');
+  });
+  it('prefers an explicit archiveAfterMinutes over the legacy day key', () => {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ archiveAfterMinutes: 15, archiveAfterDays: 2 }));
+    expect(new SettingsStore(dir).get().archiveAfterMinutes).toBe(15);
+  });
   it('drops the retired theme setting instead of keeping the legacy key', () => {
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ theme: 'dark' }));
     const migrated = new SettingsStore(dir);

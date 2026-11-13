@@ -179,7 +179,7 @@ export interface SettingsPatchArgs {
   customProviderId?: string | null;
   /** User-Agent header for LLM provider requests. Empty = adapter default. */
   userAgent?: string;
-  archiveAfterDays?: number;
+  archiveAfterMinutes?: number;
   tags?: TagDef[];
   /** Daily reminder time for the 「今日待办」 push, format `HH:MM` (24h). */
   dailyPlanReminderTime?: string;

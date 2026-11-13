@@ -41,9 +41,9 @@ export interface PersistedSettings {
 
   userAgent: string;
   /** Auto-archive: a completed or cancelled task is archived once its status is older than
-   *  this many days. 0 = never auto-archive (manual archive only). The boot
-   *  sweep + hourly interval in index.ts read this. */
-  archiveAfterDays: number;
+   *  this many minutes. 0 = never auto-archive (manual archive only). The boot
+   *  sweep + periodic interval in index.ts read this. */
+  archiveAfterMinutes: number;
   /** 标签目录 —— 名称 + 用户挑的颜色 + 停用时间戳。
    *  v35 起这里是权威源（以前住在 SQLite 的 `tag_catalog` 表）。
    *  任务身上的标签关联不在这里 —— 那是任务数据。 */
@@ -125,7 +125,7 @@ const DEFAULTS: PersistedSettings = {
   customProviders: [],
   customProviderId: null,
   userAgent: DEFAULT_AI_USER_AGENT,
-  archiveAfterDays: 1,
+  archiveAfterMinutes: 60,
   tags: [],
   linkApplications: [],
   dailyPlanReminderTime: '09:00',
@@ -256,6 +256,17 @@ export class SettingsStore {
       // 让整个配置文件加载失败。
       merged.linkApplications = normaliseLinkApplications(raw.linkApplications);
       // 标签目录：坏项丢掉，其余保留。旧的 {name,color} 格式自动补 retiredAt。
+      // 自动归档：2.0.1 起按分钟配置。旧配置的 archiveAfterDays 换算成分钟
+      // 保留用户的原意（1 天 = 1440 分钟）；没有旧键就用新的默认 60 分钟。
+      // 旧键随后显式删掉 —— `{ ...DEFAULTS, ...raw }` 会把它 spread 回来，
+      // 不删就会一直躺在 config.json 里。
+      const legacyArchiveDays = raw.archiveAfterDays;
+      if (typeof raw.archiveAfterMinutes === 'number' && Number.isFinite(raw.archiveAfterMinutes)) {
+        merged.archiveAfterMinutes = Math.max(0, Math.floor(raw.archiveAfterMinutes));
+      } else if (typeof legacyArchiveDays === 'number' && Number.isFinite(legacyArchiveDays)) {
+        merged.archiveAfterMinutes = Math.max(0, Math.floor(legacyArchiveDays)) * 1440;
+      }
+      delete (merged as Record<string, unknown>).archiveAfterDays;
       merged.tags = normaliseTagCatalog(raw.tags);
       merged.aiEnterAction = raw.aiEnterAction === 'steer' ? 'steer' : 'queue';
       merged.compactWindow = normaliseCompactPreferences(raw.compactWindow);
@@ -377,7 +388,7 @@ export class SettingsStore {
       })),
       customProviderId: v.customProviderId,
       userAgent: v.userAgent,
-      archiveAfterDays: v.archiveAfterDays,
+      archiveAfterMinutes: v.archiveAfterMinutes,
       // 渲染端不消费这个字段（标签走 tag.* 通道），但保留旧形状（没有
       // retiredAt），免得老调用方读到不认识的字段。
       tags: v.tags.map((entry) => ({ name: entry.name, color: entry.color })),

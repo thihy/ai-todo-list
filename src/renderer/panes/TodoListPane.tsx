@@ -167,11 +167,17 @@ export const TodoListPane: React.FC<{
     toastBus.push({ kind: 'success', message: '已恢复任务', ttl: 2500 });
   }, [refresh, toastBus]);
 
-  // Quick-recovery: soft-deleting a task from the active list pops a 30s
-  // toast with a 恢复 action. No confirmation — the delete is immediate
-  // (logical, always undoable). 30s（不是原来的 5 分钟）：这个 toast 挂在
-  // 任务列表底部、是常驻可见的浮层，5 分钟里一直杵着会挡住新行；30s 足够
-  // 用户看清"删了哪条"并点「恢复」，超时后任务仍在「已删除」视图里可找回。
+  // Quick-recovery: soft-deleting a task from the active list pops a 5s
+  // toast with a 撤销 action. No confirmation — the delete is immediate
+  // (logical, always undoable).
+  //
+  // 5 秒 + 可见倒计时：这个 toast 挂在任务列表底部、是常驻可见的浮层，
+  // 杵久了会挡住新行、也让人以为应用卡住。倒计时把「还剩多久能撤销」讲
+  // 清楚 —— 用户想撤销时不必抢时间，超时后任务仍在「已删除」视图里可找回。
+  //
+  // 消息只放任务标题，且只占一行：标题可能很长，整句「任务已移至回收站：
+  // 「xxx」」会把 toast 撑成两三行，多余部分省略。标题本身是这次操作唯一
+  // 的信息，语义由 kind + 撤销按钮承载。
   const onDelete = useCallback(async (id: string) => {
     const todo = data.find((t) => t.id === id);
     const result = await window.todoList.todo.delete(id);
@@ -180,8 +186,9 @@ export const TodoListPane: React.FC<{
     if (todo) {
       toastBus.push({
         kind: 'info',
-        message: `任务已移至回收站：「${todo.title || '(无标题)'}」`,
-        ttl: 30_000,
+        message: todo.title || '(无标题)',
+        ttl: 5_000,
+        countdown: true,
         action: {
           label: '撤销',
           run: () => {

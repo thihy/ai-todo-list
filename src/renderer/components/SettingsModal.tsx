@@ -1064,6 +1064,25 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
           }}
         />
       </Field>
+      {/* 自动归档 —— 2.0.1 起按分钟配置。0 = 不归档。 */}
+      <Field
+        label="自动归档"
+        hint="任务在完成或取消后超过设定分钟数，将自动移入「归档」。默认 60 分钟，设为 0 可关闭自动归档。可在「过滤 → 归档」中查看与恢复。"
+      >
+        <div className="row">
+          <input
+            className="input mono"
+            type="number"
+            min={0}
+            value={data.archiveAfterMinutes}
+            onChange={(e) => {
+              const n = Math.max(0, Math.floor(Number(e.target.value) || 0));
+              void patch({ archiveAfterMinutes: n });
+            }}
+          />
+          <span className="muted" style={{ alignSelf: 'center' }}>分钟</span>
+        </div>
+      </Field>
       {notice && <div className="notice">{notice}</div>}
     </div>
   );

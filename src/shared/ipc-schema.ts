@@ -406,8 +406,8 @@ export interface SettingsSetReq {
   // (Pi SDK 默认值). See llm-adapter.ts — override is via a custom
   // `fetch`, not profile headers (the adapter strips/reserves `user-agent`).
   userAgent?: string;
-  // Auto-archive: archive done tasks older than N days. 0 = never.
-  archiveAfterDays?: number;
+  // Auto-archive: archive done/cancelled tasks older than N minutes. 0 = never.
+  archiveAfterMinutes?: number;
   // Tag catalog (name + colour). Since v35 the catalog lives in the
   // config file (PersistedSettings.tags); this field is accepted for
   // forward-compat callers but the settings store IGNORES writes to it —
@@ -441,7 +441,7 @@ export interface SettingsGetRes extends AISettings {
   standardSkillDir: string;
   captureHotkey: string;
   dataDir: string;
-  archiveAfterDays: number;
+  archiveAfterMinutes: number;
   // Tag catalog — read-only mirror for backward-compat callers. The
   // authoritative catalog lives in the config file; the renderer must
   // read tags via tag.activeCatalog instead.
