@@ -12,11 +12,11 @@ tools. `src/main/ai/runtime.ts` exposes the application interface;
   discovered from the user's unrelated CLI configuration.
 - `sdk-domain-tools.ts` adapts the application's task, document, drawing,
   attachment and automation operations into SDK custom tools.
-- `sdk-drawing-tools.ts` discovers the rc20 live drawing tools through the
-  official MCP client and the authenticated loopback server. Pi's context hook
-  refreshes a pinned editor before each model step using ephemeral messages;
-  canvas snapshots never enter conversation history. Read-only policy, native
-  actions, annotation queues and text-only image diagnostics remain supported.
+- `sdk-drawing-tools.ts` connects to the live drawing tools through the
+  official MCP client and the authenticated loopback server
+  (`src/main/drawing/mcp-server.ts`). Canvas snapshots never enter
+  conversation history. Read-only policy, native actions, annotation queues
+  and text-only image diagnostics remain supported.
 - `interactions.ts` owns Electron approval and question requests, including
   cancellation, timeouts and per-conversation cleanup.
 - `sdk-tools.ts` supplies Pi's filesystem, search and platform shell tools.
@@ -38,19 +38,22 @@ tools. `src/main/ai/runtime.ts` exposes the application interface;
 
 ## Storage
 
-SDK JSONL sessions live in `pi-sdk/sessions/<base64url-conversation-id>`
-adjacent to the configured task-attachment directory. The SDK session
-manager owns message and compaction entries. Earlier application Pi JSON
-transcripts and former v0–v3 JSONL transcripts are imported once, including
-concatenated Zstandard frames. Original logs and attachment references are
-retained until explicit conversation deletion. Existing native history is
-merged with a backup, and corrupt or unsupported logs fail without replacing
-history with an empty session. Orphan logs restore their original sidebar IDs.
+SDK JSONL sessions live in
+`<workspace>/conversations/<base64url-conversation-id>/sessions/`. The SDK
+session manager owns message and compaction entries; `conversation.json` in
+the same directory holds the sidebar metadata. 2.0 reads no legacy session
+directory — there is no import or merge path, and corrupt or unsupported
+logs fail without replacing history with an empty session. Original logs are
+retained until explicit conversation deletion.
 
 Canvas PNG images use application-owned content-addressed storage with
-integrity verification, including former content-addressed attachments.
-Ordinary file/image reads use Pi native tools. Local slash-command messages
-also persist before the first model request; skills use the SDK resource loader.
+integrity verification. Ordinary file/image reads use Pi native tools. Local
+slash-command messages also persist before the first model request; skills use
+the SDK resource loader.
+
+The SDK's own agent directory is `<workspace>/.agent` — it holds internal
+SDK state, not conversation content. Conversation records and images stay
+under `<workspace>/conversations/` and `<workspace>/images/`.
 
 ## Validation
 
@@ -69,14 +72,14 @@ regressions (1 existing placeholder skipped). The Windows unpacked executable
 passed four additional lifecycle/history/command scenarios with real MXC shell
 execution. Live-provider suites requiring API credentials were not run.
 
-## Existing installation compatibility
+## Workspace configuration
 
-Workspace configuration now uses `aiWorkspaceDir`. Existing installations
-adopt the former configured directory or existing `dsh_workspace` in place;
-new installations use `ai-workspace`. The effective association stays stable
-within a running settings instance. Composer attachments use the same root.
-The former key/directory literals are retained solely to read existing user
-data; no former runtime or package is loaded.
+Workspace configuration uses `aiWorkspaceDir`. New installations use
+`ai-workspace` under the data directory; an explicitly configured path wins.
+The effective association stays stable within a running settings instance.
+Composer attachments and content-addressed images use the same root. 2.0
+reads no legacy workspace directory or key — the earlier rename/merge
+migration is gone along with the 1.x upgrade path.
 
 ## Windows shell containment
 
@@ -93,9 +96,10 @@ environment. PowerShell requires Win32k (`ui.disable=false`); clipboard and
 input injection remain disabled. No entire drive is added to read access.
 
 Electron 44.10.1 provides Node 24.22.1, satisfying the SDK's Windows native
-stdio requirement (24.21+). The SDK's DLL/executable resources are copied to
-`resources/ai/mxc/x64` outside `app.asar`; SDK deployment environment overrides
-point there when packaged.
+stdio requirement (24.21+). The MXC DLL/executable resources are packaged
+from `node_modules/@microsoft/mxc-sdk/bin/x64` to `ai/mxc/x64` outside
+`app.asar`; `configured-sandbox.ts` points the native binary directory there
+when the app is packaged.
 
 `tests/unit/windows-shell.spec.ts` launches `resources/probe-mxc.ts` in the
 actual Electron runtime. It checks real outside-file read/write denial,

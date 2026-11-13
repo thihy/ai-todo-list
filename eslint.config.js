@@ -66,7 +66,8 @@ export default tseslint.config(
   },
   {
     // ESLint parses package.json as an ES module, so statement-level rules
-    // misfire on a JSON document. Only the DSH pinning rule below is meaningful.
+    // misfire on a JSON document. Only the Pi SDK pinning rule below is
+    // meaningful.
     files: ['package.json'],
     rules: {
       '@typescript-eslint/no-unused-expressions': 'off',
@@ -74,8 +75,8 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         {
-          selector: "Property[key.value=/^@deepseek-ai\\/dsh-/][value.value=/^(\\*|latest)$/]",
-          message: 'DSH packages must be pinned to a specific RC version, never `*` or `latest`. See openspec/changes/todo-list-desktop/specs/ai-assistant/spec.md.',
+          selector: "Property[key.value=/^@earendil-works\\/pi-/][value.value=/^(\\*|latest)$/]",
+          message: 'Pi SDK packages must be pinned to an exact version, never `*` or `latest`.',
         },
       ],
     },

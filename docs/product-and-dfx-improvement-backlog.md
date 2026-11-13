@@ -168,14 +168,14 @@
 #### 必须阅读
 
 - `src/main/startup-state.ts`
-- `src/main/dsh/container.ts`
-- `src/main/dsh/dsh-runtime.ts`
+- `src/main/ai/runtime.ts`
+- `src/main/ai/sdk-runtime.ts`
 - `src/main/ipc/ai-handlers.ts`
 - `src/shared/ipc-schema.ts`
 - `src/shared/todo-list-api.ts`
 - `src/preload/index.ts`
 - `src/renderer/panes/AIPane.tsx`
-- `src/renderer/dsh/provider-status.ts`
+- `src/renderer/ai/provider-status.ts`
 - `src/renderer/components/SettingsModal.tsx`
 
 #### 实施要点
@@ -215,8 +215,8 @@
 - `src/renderer/panes/StatsPane.tsx`
 - `src/renderer/layout/Sidebar.tsx`
 - `src/main/notification/plan-reminder.ts`
-- `src/main/dsh/dsh-runtime.ts`
-- `resources/dsh/cordis.yml`
+- `src/main/ai/sdk-runtime.ts`
+- `src/main/ai/domain-tools.ts`
 
 #### MVP 范围
 
@@ -293,7 +293,7 @@
 
 普通单任务创建保持快速；多任务、父子任务、含日期或批量变更先展示结构化预览。实际写入继续调用现有 `todo.create/update`，不建立第二套写路径。撤销必须基于真实变更记录，不依赖模型反向猜测。
 
-主要入口：`Composer.tsx`、`AIPane.tsx`、`AiCreateTaskMessage.tsx`、DSH 工具注册、权限分层和 todo handlers。
+主要入口：`Composer.tsx`、`AIPane.tsx`、`AiCreateTaskMessage.tsx`、AI 工具注册、权限分层和 todo handlers。
 
 ### SEARCH-01 搜索结果直接行动与 AI 上下文
 
@@ -329,7 +329,7 @@
 
 按变更原因拆分会话索引、活动会话、AI invocation、人机交互、附件、外部请求队列和展示组件。不得只做机械 JSX 拆文件，也不得在拆分任务中改变用户行为。
 
-主要入口：`src/renderer/panes/AIPane.tsx` 及其现有 hooks、DSH UI 组件。
+主要入口：`src/renderer/panes/AIPane.tsx` 及其现有 hooks、AI 面板 UI 组件。
 
 ## 5. P2/P3 产品候选
 
@@ -382,7 +382,7 @@
 7. AI 创建必须显式携带 `intent: 'create-task'`。
 8. 普通 AI 对话不得因为文本像任务而自动创建任务。
 9. 不得发明 `parentId` 或其他任务 ID。
-10. 新功能优先复用现有 Repo、Store、IPC 和 DSH 工具。
+10. 新功能优先复用现有 Repo、Store、IPC 和 AI 工具。
 11. 新旧路径过渡期只能有一个写入事实来源。
 12. 错误、日志和诊断信息不得泄漏 Key、内部堆栈或用户隐私。
 
@@ -424,7 +424,7 @@ AI 任务额外检查：
 AIPane
   → ai.ask
   → ai-handlers
-  → DSH runtime
+  → AI runtime
   → tool
   → Repo/Store
   → stream/history projection

@@ -19,7 +19,8 @@ import type { DocumentVersion } from '../../shared/document-versions';
 /** Markdown 版本块的起始标记。 */
 export const VERSION_MARKER = '<!-- todo-list-versions';
 
-/** 旧版快照目录（rc35 短暂存在过）。新版本不再写它，遇到就清掉。 */
+/** 旧版快照目录（rc35 短暂存在过）。新版本不再写它，遇到就清掉 ——
+ *  这是 1.x 遗留目录的唯一清理点。 */
 const LEGACY_SNAPSHOT_DIR = '.versions';
 
 export function isDrawingFile(fileName: string): boolean {

@@ -23,11 +23,11 @@ project is young — most of the conventions live in
    `src/renderer/hooks/useTodoListApi.ts`.
 5. Add a unit test for the handler logic where possible.
 
-## Adding a new DSH tool
+## Adding a new AI tool
 
 1. Pick a tier in `src/shared/permission-tiers.ts` (auto / notify-undo / block) and add the tool name to the matching set.
-2. Implement the tool in `registerDomainTools` inside `src/main/dsh/dsh-runtime.ts`.
-3. Add it to the relevant skill in `src/main/dsh/skills.ts`, or create a new skill if it belongs to a new domain.
+2. Implement the tool in `registerDomainTools` inside `src/main/ai/domain-tools.ts`; the Pi SDK wrapper lives in `src/main/ai/sdk-domain-tools.ts`.
+3. Add it to the relevant skill under `resources/ai/skills/`, or create a new skill if it belongs to a new domain.
 4. Document in `openspec/specs/ai-assistant/spec.md`.
 
 ## Style

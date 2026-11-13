@@ -14,7 +14,7 @@ The app persists three different kinds of state:
 
 - the user's work items (todos) and their structured metadata;
 - rich content (progress HTML, notes, drawings, attachments);
-- an offline AI conversation history (DSH sessions).
+- an offline AI conversation history (chat sessions).
 
 A naive design would split these across several file formats and
 treat each as equally authoritative. The product surface — quick

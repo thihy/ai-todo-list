@@ -7,9 +7,9 @@
 
 Cold start has two heavy phases: opening the SQLite database,
 constructing file stores, and registering business IPC handlers
-(needed for *any* user task — core) versus booting DSH, including
-its Cordis plugin composition and session-persistence backend
-(needed only for the AI pane — AI).
+(needed for *any* user task — core) versus booting the AI
+runtime, including its agent session composition and
+session-persistence backend (needed only for the AI pane — AI).
 
 If both must complete before the renderer mounts, an AI-only
 failure (e.g. cordis YAML parse error, missing optional plugin,
@@ -23,13 +23,12 @@ modes.
 - `src/main/startup-state.ts` exposes two independent components,
   each with its own status enum (`pending | loading | ready | failed`),
   phase string, and redacted error message:
-  - **core** — settings → data-dir → db-open → file-stores → ipc →
+  - **core** — settings → data-dir → file-stores → ipc →
     window. `markCoreReady()` is called *after* every business IPC
-    handler is registered, before the deferred AI / SDK /
-    migration work runs.
+    handler is registered, before the deferred AI runtime work runs.
   - **ai** — ai-loading → ai-ready / ai-failed. Driven entirely by
-    `getDshRuntime()` resolving in `src/main/index.ts`'s
-    post-core-ready background work.
+    the AI runtime booting in `src/main/index.ts`'s post-core-ready
+    background work.
 - The renderer subscribes through one IPC channel
   (`app.startup.get`) and one push event (`app:startup`). The
   pattern is *snapshot first, then subscribe* so a transition that
@@ -40,9 +39,9 @@ modes.
   non-blocking banner in the AI pane area; the rest of the UI is
   unaffected.
 - The `__todo_router__` proxy does not know about startup state; it
-  rejects unknown channels as before. There is no special "DSH not
+  rejects unknown channels as before. There is no special "AI not
   yet ready" error code at the IPC layer — `ai.ask` simply rejects
-  with `dsh_unavailable` when `getDshRuntime()` failed.
+  with `ai_not_ready` when the AI runtime failed to boot.
 
 ## Impact
 
@@ -65,7 +64,7 @@ modes.
   banner when `ai.status === 'failed'`. Main exposes
   `app.startup.retry { component: 'ai' }`, which enforces
   single-flight (a module-scope guard in `StartupState`) and
-  re-runs the same DSH boot path the first-time path uses. Core
+  re-runs the same AI boot path the first-time path uses. Core
   is intentionally not retried in-session — a failed `core`
   means the renderer can't even mount; restart is the only
   recovery.

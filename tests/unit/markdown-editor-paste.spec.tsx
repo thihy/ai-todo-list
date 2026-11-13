@@ -18,7 +18,7 @@ import {
   vi,
 } from 'vitest';
 
-// MarkdownText 来自 dsh-client-ui-primitives；mock 成「保留 text +
+// MarkdownText 来自 components/ai-ui；mock 成「保留 text +
 // pathImages.resolve(url) 后的结果」两个字段，方便断言 pathImages 钩子
 // 真的把 attachment://<id> 翻译成了 data: URL。避免在 happy-dom 里拉
 // mermaid / shiki 等运行时。

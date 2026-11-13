@@ -59,9 +59,8 @@ src/
 ├── main/                       Electron main process
 │   ├── index.ts                bootstrap, single-instance lock, IPC wiring
 │   ├── ipc/                    handler modules + router
-│   ├── db/                     legacy SQLite schema + v36/v37/v38 migration helpers (DB retired in 1.1.0)
-│   ├── files/                  Markdown + drawing storage
-│   ├── dsh/                    DSH runtime: eager container handle + lazy dsh-runtime.ts + LLM adapter + skills + pricing + endpoints
+│   ├── files/                  Markdown + drawing storage + conversation store
+│   ├── ai/                     AI runtime: Pi SDK session/runtime + domain tools + sandbox + skills
 │   ├── sdk/                    external TodoListSdk + JSON-RPC bridge
 │   ├── settings/               config.json persistence
 │   ├── shortcuts/              global hotkey + capture window

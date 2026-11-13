@@ -1042,8 +1042,6 @@ export interface DiagnosticsBundle {
   };
   dataSizes: {
     todosBytes: number | null;
-    drawingsBytes: number | null;
-    attachmentsBytes: number | null;
     /** AI 工作区里的对话（列表 + 记录）占用。1.1.0 起对话只住在这里。 */
     aiWorkspaceBytes: number | null;
   };

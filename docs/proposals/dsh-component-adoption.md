@@ -1,5 +1,10 @@
 # DSH component adoption
 
+> **⚠️ 已作废。** 本提案基于已下线的 DSH 运行时，仅作历史留存；
+> 现行实现见 [`docs/pi-runtime.md`](../pi-runtime.md) 与
+> [`docs/architecture.md`](../architecture.md) §6。以下正文原样保留，
+> 描述的是当时的计划，不描述当前代码。
+>
 > **状态：部分实施 / 进行中。** 本文件记录「按组件逐步替换为 DSH UI 原始组件」的实施增量。
 >
 > 验收状态以来源为准；不要把这里的描述当作已完成的功能清单。当前事实以 [`docs/architecture.md`](../architecture.md) §6、ADR-003，以及 PR 提交链为准。

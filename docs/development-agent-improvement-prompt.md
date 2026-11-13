@@ -56,7 +56,8 @@
 - Electron 生命周期和事件监听；
 - React `useEffect`、订阅清理、状态和闭包；
 - `import()` 动态导入；
-- `resources/dsh/cordis.yml` 中的插件、工具和行为约束；
+- AI 运行时的工具注册、权限分层和行为约束（`src/main/ai/`、
+  `src/shared/permission-tiers.ts`）；
 - preload 暴露的 API；
 - CSS class、CSS module 和布局关系；
 - 文件路径、迁移、重命名和清理逻辑。
@@ -81,8 +82,8 @@ AI 相关任务额外核查：
 AIPane
   → ai.ask
   → ai-handlers
-  → DSH runtime
-  → DSH tool
+  → AI runtime
+  → AI tool
   → Repo/Store
   → stream/history projection
   → AIPane
@@ -95,7 +96,7 @@ AIPane
 1. 当前真实实现。
 2. 问题根因。
 3. 入口文件、核心符号和调用链。
-4. 可以复用的组件、Repo、Store、IPC 或 DSH 能力。
+4. 可以复用的组件、Repo、Store、IPC 或 AI 运行时能力。
 5. 预计修改的文件。
 6. 明确不修改的范围。
 7. 数据流、状态流和错误流设计。
@@ -144,7 +145,7 @@ AIPane
 - 不新增重复组件、重复 hooks、重复 IPC facade 或重复存储解析器。
 - 数据结构变化必须完整覆盖 shared type、schema/migration、Repo、IPC、preload 和 UI。
 - IPC 变化必须完整覆盖 registry、请求响应类型、preload、handler、调用方和事件订阅。
-- AI 工具变化必须核查 DSH runtime、权限分层、工具展示和 `cordis.yml` 行为约束。
+- AI 工具变化必须核查 AI 运行时、权限分层、工具展示和系统提示词的行为约束。
 - 文件存储变化必须覆盖稳定重复解析、遗留目录采用、成功重命名、失败重命名和所有文档类型。
 - React effect 必须正确清理监听器、计时器、observer 和异步生命周期。
 - 长任务必须支持取消或明确不可取消；重试必须防止重复并发执行。

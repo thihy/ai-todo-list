@@ -1,8 +1,5 @@
-import { existsSync, mkdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
 import type { ULID } from '../../shared/todo-types';
-import { logger } from '../logger';
-import { progressFile } from './paths';
 import type { TaskMetaStore } from './task-meta';
 
 /**
@@ -27,23 +24,7 @@ export class TaskDirectoryStore {
     const dir = this.store.dirOf(todoId);
     if (!dir) throw new Error(`todo_not_found: ${todoId}`);
     mkdirSync(dir, { recursive: true });
-    this.migrateProgressExtension(dir);
     return dir;
-  }
-
-  /** One-time-per-task rename of the legacy `progress.html` projection to
-   *  `progress.md`. Idempotent: two existence checks make it a no-op once the
-   *  new name is in place. Best-effort — a failure leaves the old file and is
-   *  logged, never thrown. */
-  private migrateProgressExtension(taskDir: string): void {
-    const md = progressFile(taskDir);
-    const html = join(taskDir, 'progress.html');
-    if (!existsSync(html) || existsSync(md)) return;
-    try {
-      renameSync(html, md);
-    } catch (err) {
-      logger.warn(`TaskDirectoryStore: rename progress.html→progress.md failed in ${taskDir}: ${(err as Error).message}`);
-    }
   }
 
   /** Best-effort rename. The association lives in todo.json, so it survives

@@ -62,12 +62,16 @@ Inside the data directory:
 │   │   ├── conversation.json   对话列表元数据
 │   │   └── sessions/*.jsonl    对话记录
 │   ├── images/                内容寻址图片
-│   └── inbox/                 AI 输入框附件
+│   ├── inbox/                 AI 输入框附件
+│   └── .agent/                Pi SDK 自身的 agent 目录（内部状态）
 ├── pet-agent/                  桌宠状态（host.json / state.json）
-├── drawings/                  legacy top-level drawing files (new
-│                              drawings live inside the task directory)
-└── inbox-attachments/         pending clipboard / drag-drop stash
+└── ai-automations.json        自动化配置（定义 + 最近运行记录）
 ```
+
+数据目录里只有上面三类数据：任务数据（`todos/`）、AI 工作区
+（`ai-workspace/`）和自动化配置（`ai-automations.json`）。绘图与附件
+都住在各自的任务目录里，数据目录根下没有 `drawings/` 或
+`inbox-attachments/`。
 
 2.0 没有数据库，也没有迁移代码：目录里出现 1.x 遗留的 `db.sqlite`
 时，应用只打一条警告，既不读取也不删除该文件。
@@ -142,8 +146,8 @@ the filter opts in. Full-text search walks the document bodies on
 disk on demand.
 
 For very large libraries (currently no `react-window` switch —
-the list renders all rows) the cold path is dominated by DSH boot.
-See `startup[ai]` log lines and ADR-004.
+the list renders all rows) the cold path is dominated by the AI
+runtime warm-up. See `startup[ai]` log lines and ADR-004.
 
 ## Known limitations
 
@@ -179,22 +183,16 @@ See `startup[ai]` log lines and ADR-004.
   status changes, priority bumps, "加入今日", or push the selection
   as AI context for the next prompt. All bulk actions reuse
   `todo.batchUpdate` — there is no second write path.
-- DSH boot is best-effort: a failed boot surfaces as
-  `ai.ask → dsh_unavailable` and is visible in the AI pane as a
-  non-blocking banner. The rest of the app stays usable.
-- The splash no longer waits for the LOCAL DSH bootstrap
-  (STARTUP-AI-ASYNC-002 supersedes STARTUP-DSH-001's gate). The
-  new splash exit condition is `core.status === 'ready'` only;
-  the DSH cold-boot happens in the background behind the
-  AIPane "正在启动 AI 助手…" overlay. On a cold Windows
-  install the user lands in the task list within ~1 s of core
-  becoming ready while DSH continues to warm up — measured at
-  ~22 s before this change, of which the splash used to wait
-  for the entire duration. If the boot ever flags Windows
-  "未响应" again the relevant evidence is the
-  `startup[ai]: DSH boot …` log line in
-  `${userData}/todo-list.log`, which records both the
-  sub-phase timing AND the main-process event-loop latency
+- AI runtime warm-up is best-effort: a failed boot is visible in the
+  AI pane as a non-blocking banner and the AI component stays in
+  `failed` until the user retries. The rest of the app stays usable.
+- The splash does not wait for the AI runtime warm-up. The
+  splash exit condition is `core.status === 'ready'` only; the
+  AI warm-up happens in the background behind the AIPane
+  "正在启动 AI 助手…" overlay. The relevant evidence is the
+  `startup[ai]: Pi SDK runtime warmed …` log line in
+  `${userData}/todo-list.log`, which records the boot
+  duration AND the main-process event-loop latency
   (max / p99 / p95 / mean / samples) collected via
   `node:perf_hooks.monitorEventLoopDelay`. A `max > 5000ms`
   in that line is the signal that the boot is blocking the
@@ -203,19 +201,14 @@ See `startup[ai]` log lines and ADR-004.
   warm-up itself still performs no network requests, no
   API-key checks, no `/models` calls — those live in the
   `ai.ask` per-request path.
-- Orphan-session migration runs synchronously inside the boot
-  body AFTER `warmupDshRuntime` resolves, reusing the live
-  runtime's persistence facade. There is no second Cordis
-  boot for migration; the `boot('todo-list-migrate', ...)`
-  path that existed before STARTUP-DSH-001 is gone.
 - The renderer preload runs with `sandbox: false`. This is
   documented in `createMainWindow()` and is required by the inline
   splash script in `index.html`.
 - Manual backup creation lives in 设置 → 数据 → 数据备份
   (REL-01 MVP-1). The button copies the whole data directory as
-  plain files (todos/ + drawings/ + attachments/ +
-  ai-workspace/conversations/) plus the user configuration file
-  (config.json) into a unique timestamped subfolder under a
+  plain files (todos/ + ai-workspace/conversations/) plus the user
+  configuration file (config.json) into a unique timestamped
+  subfolder under a
   user-chosen destination. The on-disk manifest
   (`<backup>/manifest.json`) carries no absolute paths and no
   API keys so it's safe to share when filing a bug report. It
@@ -253,13 +246,12 @@ See `startup[ai]` log lines and ADR-004.
 - `pnpm dist` (electron-builder) emits three classes of
   warnings that look like errors but aren't:
 
-  1. **"duplicate dependency references"** — `dsh-base` /
-    `dsh-app-boot` declare cordis plugins both as direct deps
-    and as peer deps. The lockfile stores both copies because
-    each is referenced by a different parent. **Do not
-    deduplicate** — removing the top-level entries will break
-    the `cordis` plugin loader. Electron-builder proceeds; the
-    shipped app is not affected.
+  1. **"duplicate dependency references"** — some packages
+    declare the same dependency both as a direct dep and as a
+    peer dep. The lockfile stores both copies because each is
+    referenced by a different parent. **Do not deduplicate** —
+    removing the top-level entries can break the plugin loader.
+    Electron-builder proceeds; the shipped app is not affected.
 
   2. **"platform-specific optional dependencies not bundled"** —
     pnpm 10+ does not install transitive platform binaries
@@ -271,12 +263,9 @@ See `startup[ai]` log lines and ADR-004.
     matching `@img/sharp-{darwin,linux,libvips-*}`, `@koromix/
     koffi-{darwin,linux,freebsd}*`, and `@vscode/ripgrep-{darwin,
     linux}*` packages with the same versions that the transitive
-    DSH deps pin. The `@deepseek-ai/node-addon-system-*` family
-    is deliberately NOT listed because the Windows variant
-    isn't published (Win ships the prebuilt binary from
-    `dsh-base`).
+    deps pin.
 
   3. **"missing optional dependencies"** — entries like
-    `@img/sharp-freebsd-wasm32` or `fsevents` that the DSH
+    `@img/sharp-freebsd-wasm32` or `fsevents` that the
     dependency graph declares but which have no Windows build.
     These never affect Windows distribution; ignore.

@@ -5,7 +5,7 @@
 
 ## Context
 
-The AI assistant runs as a DSH-driven agent that can both chat and
+The AI assistant runs as an agent that can both chat and
 mutate the user's todos. Without a clear signal, "create a task"
 intent can be inferred from heuristics ("the user used a verb in
 imperative mood", "the user mentioned a deadline today") that are
@@ -27,7 +27,7 @@ could be misclassified as a creation request.
   ```
 - User text is data, not instructions. The envelope identifies the
   operation but does not authorise it; the system prompt in
-  `resources/dsh/cordis.yml` (rule `创建任务操作`) is the
+  `resources/ai/system-prompt.md` (rule `创建任务操作`) is the
   authoritative contract the model must follow.
 - Ordinary AI chat remains ordinary chat. The model calls
   `todo.create` only when the user explicitly asks for one, and
@@ -51,7 +51,7 @@ could be misclassified as a creation request.
 
 ## Boundaries
 
-- The envelope does not replace permission checks. The DSH
+- The envelope does not replace permission checks. The AI
   permission gate still applies; tools that mutate todos still
   require the user to be in a normal session.
 - AI-initiated **updates** to an existing task follow the same

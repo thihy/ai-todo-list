@@ -12,14 +12,14 @@
 
 ## 1. 当前判断
 
-项目的技术选型可以继续使用：Electron、React、文件存储和 DSH 都符合当前产品形态。主要问题是功能增长后，多个模块同时承担了编排、业务规则、状态管理和展示职责。
+项目的技术选型可以继续使用：Electron、React、文件存储和 Pi coding-agent SDK 都符合当前产品形态。主要问题是功能增长后，多个模块同时承担了编排、业务规则、状态管理和展示职责。
 
 当前重点关注的高复杂度文件包括：
 
 | 文件 | 当前职责 |
 | --- | --- |
 | `src/main/index.ts` | Electron 生命周期、数据层装配、IPC、窗口、AI、SDK、托盘和维护任务 |
-| `src/main/dsh/dsh-runtime.ts` | DSH 启动、Agent、会话、历史投影、工具注册和人机协作 |
+| `src/main/ai/sdk-runtime.ts` | Agent 会话、工具装配、历史投影和人机协作 |
 | `src/renderer/panes/AIPane.tsx` | 会话、流式回答、工具、审批、滚动、输入和展示 |
 | `src/renderer/panes/TodoListPane.tsx` | 数据查询、树结构、任务操作和完整列表展示 |
 | `src/renderer/components/SettingsModal.tsx` | 全部设置领域及其保存状态 |
@@ -47,7 +47,7 @@ platform/
   startup/
 
 integrations/
-  dsh/
+  ai/
     runtime/
     tools/
     projection/
@@ -90,7 +90,7 @@ A 架构基线
 ├── C IPC 契约
 ├── D 统一应用服务与文件投影
 ├── E 渲染端数据层
-└── F AI / DSH 边界
+└── F AI 运行时边界
      └── G AI 界面拆分
 
 D ──> H 标签领域化
@@ -110,13 +110,13 @@ A..I ──> J 文档与运行保障收尾
 
 **范围**
 
-- 重写 `docs/architecture.md` 中已经过时的启动、DSH、存储、窗口安全、Renderer 和 IPC 内容。
+- 重写 `docs/architecture.md` 中已经过时的启动、AI 运行时、存储、窗口安全、Renderer 和 IPC 内容。
 - 保留 `docs/task-creation-and-storage.md` 作为任务存储专项契约，并从主架构文档链接。
 - 将历史提案明确标为历史，不再让其充当当前实现说明。
 - 增加简短 ADR，记录下列决定：
   - 文件是唯一事实来源，不存在数据库（[ADR-008](adr/008-files-are-the-only-source-of-truth.md)）；
   - AI 创建意图必须显式传递；
-  - DSH 通过集成层进入应用；
+  - AI 运行时通过集成层进入应用；
   - Core 与 AI 使用独立启动状态；
   - 标签目录变化不得重写历史任务标签。
 
@@ -305,26 +305,27 @@ core-ready -> ai-loading -> ai-ready
 - 模态框不保存某个具体设置领域的草稿。
 - 新增设置分类不需要修改多个现有分类内部实现。
 
-### ARCH-09 建立稳定的 DSH 集成层
+### ARCH-09 建立稳定的 AI 集成层
 
 **依赖**：ARCH-01、ARCH-04
 
 **目标**
 
-将 DSH 版本变化限制在集成目录内，并优先使用其公共协议和组件。
+将 AI 运行时（Pi coding-agent SDK）的版本变化限制在集成目录内，
+并优先使用其公共协议和组件。
 
 **实施方向**
 
 - 分离 Runtime、Conversation、Tool Registry、Projection 和 Presentation。
-- 定义应用内部稳定的 `AiTurnBlock`，DSH 原始事件只在投影层出现。
+- 定义应用内部稳定的 `AiTurnBlock`，SDK 原始事件只在投影层出现。
 - 工具名称、输入、结果和生命周期由 callId 驱动的统一模型表达。
-- 领域工具负责业务语义，DSH 适配器负责协议转换。
-- 记录本地复制的 DSH 组件来源、版本和差异。
+- 领域工具负责业务语义，SDK 适配器负责协议转换。
+- 记录本地复制的 SDK 组件来源、版本和差异。
 - 能通过公共组件或薄适配实现时，逐步删除本地分叉。
 
 **完成标准**
 
-- DSH 包升级不要求直接修改 `AIPane` 的业务状态。
+- AI 运行时依赖升级不要求直接修改 `AIPane` 的业务状态。
 - 实时消息与历史消息经过同一投影模型。
 - 新增工具无需在多个 Renderer switch 中重复登记展示规则。
 
@@ -352,7 +353,7 @@ core-ready -> ai-loading -> ai-ready
 
 - 会话状态由 reducer 或专门 Store 管理，有明确状态转换。
 - 组件切换不会丢失当前流式轮次、审批或阅读位置。
-- `AIPane` 不直接解析 DSH 原始事件。
+- `AIPane` 不直接解析 SDK 原始事件。
 
 ### ARCH-11 标签领域化
 

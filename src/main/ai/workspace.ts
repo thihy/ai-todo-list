@@ -1,7 +1,7 @@
 // AI 工作区（workspace）路径解析。
 //
-// 2.0 起工作区固定叫 `ai-workspace`（用户显式配置优先）。旧版本的
-// `dsh_workspace` 改名 / 合并迁移随兼容层一起删掉了 —— 2.0 没有从 1.x
+// 工作区目录固定叫 `ai-workspace`（用户显式配置优先）。1.x 时代的
+// 旧目录名与改名 / 合并迁移随兼容层一起删掉了 —— 2.0 没有从 1.x
 // 升级的通道，旧目录不会被读取、也不会被改名。
 
 import { existsSync, mkdirSync } from 'node:fs';

@@ -20,7 +20,9 @@ AI 可调用 `drawing_render`，传入已有的绘图 ID：
 
 PNG 缓存在相同任务目录的 `thumbs/{drawingId}.render.png`，复用
 TaskDirectoryStore 关联。它是可重复生成的渲染结果，不代替 `.excalidraw`
-源文件。原生图片引用由已有 DSH 附件服务持久保存，历史记录可继续引用。
+源文件。导出的图片引用由应用自己的内容寻址图片存储
+（`src/main/ai/image-store.ts`）持久保存在 `<workspace>/images/`，
+历史记录可继续引用。
 
 用户也可以点击画布右下方的 **导出 PNG** 下载整张图片。
 

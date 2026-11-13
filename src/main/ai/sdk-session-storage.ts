@@ -7,8 +7,8 @@ import { conversationDir, conversationSessionsDir } from '../files/conversation-
  * 一条对话的会话文件存储。
  *
  * 2.0 起只有一种位置：<workspace>/conversations/<id>/sessions/*.jsonl。
- * 1.x 的 dsh-sessions / pi-sessions 回退源随兼容层一起删掉了 —— 这里不再
- * 扫描、合并或导入任何旧目录。
+ * 1.x 的旧会话目录回退源随兼容层一起删掉了 —— 这里不再扫描、合并或
+ * 导入任何旧目录。
  */
 export class SdkSessionStorage {
   private pending = new Map<string, Promise<SessionManager>>();

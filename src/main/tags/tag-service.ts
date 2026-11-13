@@ -1,14 +1,11 @@
 // 标签服务 —— 目录（名称 + 颜色 + 停用状态）与任务↔标签关联。
 //
-// v35 之前：目录在 SQLite 的 `tag_catalog` 表，关联在 `tags` 表，两张表都
-// 由 TagRepo 读写。之后：
+//   - 目录（名称 + 颜色 + 停用状态）住在配置文件（config.json）。它是
+//     「用户配置」，跟应用链接配置一样，不属于任务数据。
+//   - 关联是**任务数据**，跟着任务本体住进 todo.json（见 AGENTS.md 的
+//     存储契约）。
 //
-//   - 目录搬进配置文件（config.json）。它是「用户配置」，跟应用链接配置一样，
-//     不属于任务数据。
-//   - 关联是**任务数据**，v37 起跟着任务本体住进 todo.json（见 AGENTS.md 的
-//     存储契约）—— `tags` 表随之退休。
-//
-// 对外方法与旧的 TagRepo 完全一致：list / activeCatalog / importEntries /
+// 对外方法：list / activeCatalog / importEntries /
 // ensureFromTagsTable / activateUsedNames / rename / recolor / merge /
 // reactivate / previewCleanup / applyCleanup。IPC 与渲染层零改动。
 //

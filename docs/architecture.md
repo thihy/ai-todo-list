@@ -65,13 +65,13 @@ app currently creates; it shares the same preload script and the same
 4. **Settings** — `SettingsStore` reads `${userData}/config.json` (a
    stable path independent of `dataDir`) to obtain the data directory
    `${dataDir}`.
-5. **Directory bootstrap** — `${dataDir}`, `${dataDir}/todos`,
-   `${dataDir}/drawings`, `${dataDir}/inbox-attachments` and the AI
+5. **Directory bootstrap** — `${dataDir}`, `${dataDir}/todos` and the AI
    workspace directory are created with `mkdirSync({recursive:true})`.
    Constants come from `src/shared/constants.ts`:
    `ROOT_DIR_NAME = '.todo-list'`, `TODOS_SUBDIR = 'todos'`,
-   `DRAWINGS_SUBDIR = 'drawings'`, `ATTACHMENTS_SUBDIR = 'inbox-attachments'`,
-   `AI_WORKSPACE_SUBDIR = 'ai-workspace'`.
+   `AI_WORKSPACE_SUBDIR = 'ai-workspace'`. Drawings and attachments live
+   inside each task directory, so there are no root-level `drawings/` or
+   `inbox-attachments/` directories.
 6. **No database** — 2.0 ships no database engine, no schema and no
    migration code. Every kind of state lives in files (see §4). If a
    1.x `db.sqlite` is found in the data directory, bootstrap only logs
@@ -102,8 +102,8 @@ app currently creates; it shares the same preload script and the same
 10. **`startupState.markCoreReady()`** — flips the core component to
     `ready`; the renderer's splash observes this through `app:startup`
     events and only then mounts the React app.
-11. **Background work** — DSH runtime (`initDshContainer` +
-    `registerAiHandlers` + `bindAiDeps`), SDK bridge,
+11. **Background work** — AI runtime (`createAIService` +
+    `registerAiHandlers` + `bindAiDeps` + `warmupAIRuntime`), SDK bridge,
     auto-archive sweep, plan reminder,
     capture controller, tray, clipboard watcher, application menu,
     auto-updater — all run as deferred `void (async () => …)()` or
@@ -307,10 +307,11 @@ app currently creates; it shares the same preload script and the same
     todos/{taskDir}/
       todo.json  progress.md  {noteSlug}.md  {drawingSlug}.excalidraw
       thumbs/  attachments/
-    drawings/  inbox-attachments/
     ai-workspace/
       conversations/{base64url(id)}/{conversation.json, sessions/*.jsonl}
-      images/  inbox/
+      images/  inbox/  .agent/
+    pet-agent/{host.json, state.json}
+    ai-automations.json
   ```
 
   User configuration lives in `${userData}/config.json`, outside the
@@ -405,59 +406,109 @@ app currently creates; it shares the same preload script and the same
   to valid-task associations; historical-task associations are never
   rewritten. See ADR on the tag catalog in `docs/adr/`.
 
-## 6. DSH runtime and AI integration
+## 6. AI runtime and Pi SDK integration
 
 **Current state.**
 
-- DSH integration is **real**, not a shim. The previous "fallback
-  shim" design described in older docs has been replaced.
-- `src/main/dsh/container.ts` returns a tiny bootstrap handle
-  (`{ health, models }`) so `ai.health` / `ai.models` work before
-  credentials are resolved. The handle logs `'DSH handle ready
-  (real runtime is lazy on first ai.ask)'`.
-- `src/main/dsh/dsh-runtime.ts` exposes `getDshRuntime(deps)` which
-  lazily `await import('@deepseek-ai/dsh-app-boot')` on the first
-  `ai.ask`. The boot config is `resources/dsh/cordis.yml`; the
-  `DSH_SESSIONS_ROOT` env var is set to
-  `${dataDir}/dsh-sessions` *before* the import because cordis YAML
-  loader evaluates `!js` expressions at parse time.
-- The runtime registers DSH tools, session persistence (JSONL via
-  `dsh-session-persistence-jsonl`), and the human-in-the-loop
-  bridges for `ask_user_question` / `user-approval`. The renderer
-  consumes these as `ai.userQuestion.answer` / `ai.userApproval.answer`
-  IPC calls plus push events `ai:user-question-request`,
-  `ai:user-approval-request`, plus their timeouts.
-- LLM adapter (`src/main/dsh/llm-adapter.ts`) is provider-agnostic.
-  Providers are configured through `src/main/dsh/endpoints.ts`,
-  which honours `'deepseek'`, `'openai'`, `'anthropic'`, `'gemini'`,
-  `'ollama'`, `'shim'` (offline / no-creds), and `'custom'`
-  (user-defined base URL + key). When `shim` is selected,
-  `ai.health` returns `{ ok:false, mode:'shim' }` and `ai.ask`
-  short-circuits.
-- Tool descriptions and parameter shapes are centralised in
-  `dsh-runtime.ts`; the AI behavior contract is in
-  `resources/dsh/cordis.yml`.
+- The AI runtime is the **Pi coding-agent SDK**
+  (`@earendil-works/pi-coding-agent` / `pi-ai` / `pi-agent-core`,
+  version `0.85.1`), running in-process in the Electron main process.
+  There is no external harness container and no separate agent
+  subprocess.
+- `src/main/ai/runtime.ts` is the **contract layer**. It declares the
+  `AIRuntime` interface and `AIRuntimeDeps`, owns the runtime
+  lifecycle (`getAIRuntime()` / `peekAIRuntime()` /
+  `warmupAIRuntime()` / `resetAIRuntimeForRetry()`), the tool
+  pre-execution policy (`handlePreExecute()`,
+  `decideMutatingToolGate()`, `grantSessionTool()` /
+  `revokeSessionTool()`) and the history projection
+  (`foldHistory()`).
+- `src/main/ai/sdk-runtime.ts` is the **implementation**.
+  `createSdkRuntime(deps, options)` builds one `AgentSession` per
+  conversation through `createSdkSession()`
+  (`src/main/ai/sdk-session.ts`). The session's `cwd` is the AI
+  workspace and its `agentDir` is `<workspace>/.agent`; the
+  application system prompt is read from
+  `resources/ai/system-prompt.md`. The provider is registered on the
+  session's `ModelRuntime` under the id `todo-list`.
+- Tool assembly lives in four places:
+  - `src/main/ai/sdk-tools.ts` — Pi's native filesystem, search and
+    platform shell tools;
+  - `src/main/ai/domain-tools.ts` (business semantics) wired through
+    `src/main/ai/sdk-domain-tools.ts` — the application's own tools
+    (`todo_*`, `content_*`, `drawing_*`, `conversation_*`,
+    `inbox_*`, `automation_*`, `skill_*`, `appLink_*`, …);
+  - `src/main/ai/sdk-drawing-tools.ts` — the live drawing tools
+    reached over the authenticated loopback MCP server;
+  - `src/main/ai/sdk-background-tools.ts` — background job tools
+    wrapping Pi's native shell.
+- `src/main/ai/endpoints.ts` resolves the endpoint
+  (`resolveEndpoint()`: deepseek / openai / anthropic / ollama /
+  custom, plus the offline `shim` provider that resolves to `null`)
+  and performs the connectivity probe (`healthCheck()`).
+  `src/main/ai/pi-model.ts` (`createPiModel()`) turns a resolved
+  endpoint into a Pi model.
+- `src/main/ai/pi-events.ts` / `pi-content.ts` / `session-events.ts`
+  project SDK events and session entries into the render-facing event
+  stream. `sessionEvents()` handles exactly two entry kinds: native
+  messages and the application's own compaction notice.
+- `src/main/ai/interactions.ts` owns the human-in-the-loop bridges —
+  `ask_user_question` and the tool approval request — including
+  cancellation, timeouts and per-conversation cleanup.
+- `src/main/ai/auto-review.ts` reviews a proposed tool call with the
+  configured model and returns `allow` / `ask` / `deny`. An invalid
+  or unavailable review degrades to a manual approval request.
+- `src/main/ai/windows-shell.ts` +
+  `src/main/ai/configured-sandbox.ts` implement the Windows shell:
+  Pi's `PowerShellOperations` backed by `@microsoft/mxc-sdk/v1`, with
+  the network denied and the file scope limited to the workspace plus
+  the configured read-only and writable directories.
 
-**Known issues.**
+**Storage.**
 
-- Lazy DSH boot is the dominant cold-start cost after the splash
-  landed. The startup-state AI component (`pending` → `ready` /
-  `failed`) exposes this to the renderer; the renderer shows
-  "AI 正在准备" in the AI pane area without blocking the rest of
-  the UI. A failed DSH boot surfaces as
-  `ai.ask → dsh_unavailable`; task management continues to work.
-- AI init failure does not roll back core-ready. The app stays
-  usable for non-AI flows; the AI pane is disabled until next
-  launch (no auto-retry in the current source).
-- The boot costs are still measured per phase via the
-  `startup[ai]` log lines in `${userData}/todo-list.log`; the
-  optimizer (worker-thread split, native tool offload) is not
-  done.
+- `src/main/ai/sdk-session-storage.ts` (`SdkSessionStorage`) owns the
+  session files: one directory per conversation at
+  `<workspace>/conversations/<base64url(conversationId)>/`, with
+  `sessions/*.jsonl` holding the transcript and `conversation.json`
+  holding the list metadata.
+- `src/main/ai/workspace.ts` resolves the workspace:
+  `resolveAIWorkspace()` / `ensureAIWorkspace()`. Unless the user
+  configured another path, the workspace is `<dataDir>/ai-workspace`.
+- `src/main/ai/composer-inbox.ts` stores AI composer attachments
+  (`copyPathToInbox()` / `writeBlobToInbox()`) under
+  `<workspace>/inbox/`.
+- `src/main/ai/image-store.ts` (`CanvasImageStore`) stores
+  content-addressed images under `<workspace>/images/`.
+- `src/main/ai/file-access.ts` resolves the skill roots
+  (`globalSkillRoots()`: `~/.agents/skills`, `~/.codex/skills`,
+  `~/.claude/skills`, `~/.pi/agent/skills`) and validates the
+  configured directory lists.
+
+**Startup.**
+
+- `src/main/index.ts` boots the AI component in the background:
+  `bootAiAndDispatch()` calls `resetAIRuntimeForRetry()`, registers
+  the AI IPC handlers, then awaits `warmupAIRuntime()` and finally
+  calls `markAiReady()` / `markAiFailed(reason)`.
+- The splash is **not** gated on the AI component. The renderer waits
+  only for `core.status === 'ready'`; the AI status (pending /
+  loading / ready / failed) is rendered inside the AI panel. A failed
+  AI boot is a non-blocking banner — task management keeps working.
+- AI init failure does not roll back core-ready, and the runtime is
+  not booted twice: `getAIRuntime()` keeps a single in-flight promise
+  and `peekAIRuntime()` is the synchronous, non-triggering read used
+  by the IPC handlers to answer `ai_not_ready` while the warm-up is
+  still running.
+- `src/main/ai/boot-probe.ts` wraps the boot with a
+  `node:perf_hooks.monitorEventLoopDelay` histogram (20 ms
+  resolution) and reports the boot duration together with the
+  event-loop summary (`max` / `p99` / `p95` / `mean` /
+  `samples`).
 
 **In-session AI retry (UX-01).**
 
-After a failed DSH boot the renderer can ask main to retry
-without quitting the app. The path is:
+After a failed AI boot the renderer can ask main to retry without
+quitting the app:
 
 1. `AIPane.tsx` subscribes to `app:startup` via
    `useStartupAiState()` (renderer hook in
@@ -470,317 +521,52 @@ without quitting the app. The path is:
    single-flight: concurrent retries return
    `{ accepted: false, reason: 'already_in_flight' }` (or
    `'not_failed'` if the AI component is already ready / loading).
-3. On accepted retry, main calls
+3. On an accepted retry, main calls
    `startupState.tryStartAiRetry()`, which owns the loading
    transition + a single-flight guard
    (`StartupState.aiRetryInFlight`). The closure supplied by
-   `src/main/index.ts` (`bootAiAndDispatch('retry')`) then
-   re-runs the same DSH boot the first-time path runs.
-4. Before re-booting, `resetDshRuntimeForRetry()` (exported
-   from `src/main/dsh/dsh-runtime.ts`) disposes any cached
-   `DshRuntime` and nulls the `runtimePromise` so the next
-   `getDshRuntime()` triggers a fresh boot.
+   `src/main/index.ts` (`bootAiAndDispatch('retry')`) then re-runs
+   the same AI boot the first-time path runs.
+4. Before re-booting, `resetAIRuntimeForRetry()` (exported from
+   `src/main/ai/runtime.ts`) disposes the cached runtime and clears
+   the cached promise so the next `getAIRuntime()` starts fresh.
 5. Boot outcome flows through `markAiReady()` /
-   `markAiFailed(reason)` (unchanged) and is pushed to the
-   renderer as `app:startup`. `finishAiRetry()` clears the
-   single-flight guard.
-6. The renderer hook observes the push event and re-renders
-   without polling. AI pane is fully usable again once the
-   status reaches `ready`.
+   `markAiFailed(reason)` and is pushed to the renderer as
+   `app:startup`. `finishAiRetry()` clears the single-flight guard.
 
-`SettingsModal.tsx` also wires auto-retry: when the AI
-component is currently `failed` and the user saves a model /
-provider / API key / custom provider change, the renderer calls
-`app.startupRetry('ai')` immediately so a corrected
-configuration flips the AI pane back online without the user
-having to bounce to the AI pane.
+`SettingsModal.tsx` also wires auto-retry: when the AI component is
+currently `failed` and the user saves a model / provider / API key /
+custom provider change, the renderer calls
+`app.startupRetry('ai')` immediately so a corrected configuration
+flips the AI panel back online without the user having to bounce to
+the AI panel.
 
 This feature closes the UX gap that previously forced a full
-quit-and-relaunch to recover from `ai.status === 'failed'`. It
-does **not** introduce a new IPC surface for arbitrary config
-changes, does **not** add a second AI boot path, and does
-**not** change the core / ai startup independence — `core`
-remains untouched and task management stays usable throughout
-the retry.
-
-**Splash-gated DSH warm-up (STARTUP-DSH-001).**
-
-Prior to this change, the splash came down as soon as `core`
-became ready. The first user interaction that touched the AI
-panel paid the full Cordis cold-boot cost (dynamic
-`@deepseek-ai/dsh-app-boot` import + cordis.yml parse +
-plugin tree assembly + adapter registration + tools
-registration + session persistence handle acquisition +
-listener installation). On a cold Windows process this could
-push the BrowserWindow into "未响应" before the AI pane
-had any content.
-
-The new gate is:
-
-```text
-core.status === 'ready'
-  AND
-  (ai.status === 'ready' OR ai.status === 'failed')
-```
-
-`ai.failed` is treated as "DSH local boot failed" (cordis.yml
-missing, plugin tree didn't assemble, a critical ctx service
-like `llm` / `tools` / `agents` was absent). It does **not**
-block the splash from coming down: the AIPane renders its own
-"AI 初始化失败" banner and the rest of the app is fully usable.
-Network / API-key / provider failures are surfaced per-request
-inside `ai.ask` and never reach the splash.
-
-The orchestration lives in three places:
-
-1. `src/main/dsh/dsh-runtime.ts` exports
-   `warmupDshRuntime(deps)`. It is a thin wrapper around the
-   existing `getDshRuntime(deps)` singleton that throws a
-   typed `DshBootFailedError` when the boot resolves to `null`
-   (cordis.yml missing / boot returned null). Concurrent
-   callers share the same `runtimePromise` — single-flight
-   remains an invariant of `getDshRuntime`, not of the new
-   wrapper. The runtime also exposes a `persistence` field
-   built from the live `sessionPersistence` ctx service via
-   the new `buildOrphanMigrationFacade(persistenceApi)` helper.
-
-2. `src/main/index.ts` now awaits `warmupDshRuntime` inside
-   the boot body, then runs `migrateOrphanSessions` with the
-   runtime's facade. `markAiReady()` is only called after
-   both succeed. The previous parallel Cordis boot path
-   (`boot('todo-list-migrate', ...)` inside
-   `bootPersistenceOnly()`) is **gone** — orphan migration
-   reuses the formal runtime's persistence, no second plugin
-   tree. Migration failures are logged at warn but do not
-   downgrade `ai` from ready to failed (per the STARTUP-DSH-001
-   step 五 compatibility requirement: migration isn't a hard
-   runtime dependency).
-
-3. `src/renderer/main.tsx` waits for the combined gate
-   above before dynamically importing the App bundle.
-   `mountPromise` (Promise-typed, not boolean) is the
-   single-flight guard — assigned on first entry, awaited on
-   every subsequent snapshot/event so React StrictMode +
-   duplicate startup events cannot trigger two App dynamic
-   imports.
-
-Things the splash does **not** wait for (deliberately):
-
-- `ai.ask` provider discovery / `/models` calls
-- API key validation
-- Conversation list rendering (the workspace scan
-  in `ai.conversation.list` is fast enough to render
-  immediately after mount)
-- Health probe results
-- The first model round-trip
-
-Things the splash **does** wait for:
-
-- Core services and IPC registered (existing)
-- Local DSH Cordis boot completed (NEW)
-- LLM adapter registered (NEW — part of `bootDsh`)
-- Domain tools registered (NEW)
-- Session persistence handle acquired (NEW)
-- Session-title listener registered (NEW)
-- User-question + approval listeners registered (NEW)
-- Singleton `DshRuntime` object constructed (NEW)
-
-This means a successful `ai.ready` guarantees the first
-`ai.ask` does not pay any Cordis-boot cost; it only pays the
-per-request cost of `ensureAgent` (resume-or-create on the
-JSONL backend) + the actual model call.
+quit-and-relaunch to recover from `ai.status === 'failed'`. It does
+**not** introduce a new IPC surface for arbitrary config changes, does
+**not** add a second AI boot path, and does **not** change the core /
+ai startup independence — `core` remains untouched and task
+management stays usable throughout the retry.
 
 **Known issues.**
 
-- The cold-start Cordis boot is still the slowest phase in
-  the trace (~1–3 s on warm cache, more on cold Windows
-  install). The roadmap target is worker-thread split for
-  `bootDsh()` (outside this task's scope).
-- The splash gate cannot distinguish "DSH boot is taking a
-  long time because the dep tree is still loading" from
-  "DSH boot genuinely failed". The 4 s "启动时间较长…"
-  hint is the only signal. A future iteration could
-  surface per-phase progress from `bootDsh()` itself.
-
-**Background DSH warm-up (STARTUP-AI-ASYNC-002).**
-
-STARTUP-DSH-001 was correct in spirit but still kept the splash
-up for the entire 22 s DSH cold-boot window on a cold Windows
-install. The brief measured `startup[ai]: DSH runtime warmed
-(boot) @ 22190ms` — long enough that Windows flagged the
-BrowserWindow as "未响应" while Cordis / dynamic imports
-starved the main-process event loop. STARTUP-AI-ASYNC-002
-decouples the splash from DSH entirely so the user lands in
-the task list immediately and the DSH warm-up happens in the
-background behind an AIPane loading overlay.
-
-The new gate is just:
-
-```text
-splash 退出条件 = core.status === 'ready'
-```
-
-The AI component's status is owned by the AIPane once the
-React tree mounts — pending / loading / ready / failed are all
-rendered inside the AI panel without ever blocking the splash.
-`ai.ready` retains its strict local-DSH-boot semantics from
-STARTUP-DSH-001 (cordis.yml resolved + dsh-app-boot imported
-+ `boot('todo-list', ...)` completed + ctx.llm / tools /
-agents exist + adapter / tools / persistence registered +
-listeners installed + singleton DshRuntime exists); it does
-**not** mean provider reachable, API key valid, or a request
-will succeed.
-
-The implementation adds one IPC channel:
-
-```text
-app.renderer.ready  →  { accepted: boolean }
-```
-
-The renderer's `bootstrap()` mounts the App, then waits for
-**two** `requestAnimationFrame` ticks inside `mountApp()` so
-React's commit-and-paint cycle has flushed before signalling
-back to main. main's handler is idempotent — the first arrival
-schedules `bootAiAndDispatch('boot')`, subsequent arrivals
-(renderer reload, second window, StrictMode double-effect)
-return success without re-booting because the underlying
-`runtimePromise` is shared with the UX-01 retry path.
-
-Three additional defensive pieces keep the deferred boot from
-forking or racing:
-
-1. **`peekDshRuntime()` in `src/main/dsh/dsh-runtime.ts`** —
-   a SYNCHRONOUS, non-triggering read of the cached
-   `DshRuntime` (or `null` if no boot has finished yet). Used
-   by `ai.ask`, `ai.cancel`, and `ai.conversation.history` to
-   short-circuit with `ai_not_ready` while the warm-up is in
-   flight, so a stale StrictMode double-effect / external API
-   caller cannot accidentally kick off a second boot.
-   Implemented as a module-scoped `resolvedRuntime` snapshot
-   that's updated inside `getDshRuntime`'s `.then` handler and
-   cleared by `resetDshRuntimeForRetry`. The `runtimePromise`
-   Promise cannot be inspected mid-flight, hence the
-   side-channel.
-
-2. **AIPane effects gated on `aiStartup.status === 'ready'`**
-   — both `ai.conversation.list` and `ai.conversation.history`
-   effects explicitly early-return while the AI component is
-   pending / loading. When the status flips to `ready`, the
-   effects automatically re-run (each has `aiStartup.status`
-   in its dependency array), so no manual reload is needed.
-   `historyLoaded` is left untouched during the gate so a
-   post-ready run still finds the conversation cold-loaded.
-
-3. **External AI-create requests queue, not drop** — if the
-   `externalSubmit` event arrives while `aiStartup.status` is
-   not 'ready', it is copied into `pendingExternalSubmit` and
-   `onExternalSubmitConsumed` is called immediately so the
-   App-side state clears. A separate branch of the same
-   effect drains the queue the moment the status flips to
-   'ready'. Per the brief's regression-10.14 requirement: no
-   user-typed task-creation request is silently consumed.
-
-The AIPane priority chain for the composer block is now:
-
-```text
-DSH pending/loading → DSH failed → HITL question/approval
-  → current turn busy → provider not configured → normal
-```
-
-While DSH is pending or loading the AIPane body renders a
-single `.aipane__boot` card (centered spinner + "正在启动 AI
-助手…" + secondary copy "任务列表和详情仍可正常使用").
-The new-conversation button and history-dropdown trigger are
-both disabled, and `currentTurns` is gated so the existing
-"这条对话还没有消息" empty state cannot appear during
-boot. The provider-notice (rendered when settings haven't
-been completed) is suppressed in favor of the boot card —
-the user sees the boot state, not a configuration prompt that
-they can't act on yet.
-
-**DSH boot timing + event-loop latency.**
-
-The `src/main/dsh/boot-probe.ts` helper wraps the entire
-`bootDsh` body with a `node:perf_hooks.monitorEventLoopDelay`
-histogram (20 ms resolution). It records four sub-phase
-durations (dynamic import, Cordis `boot()`, post-Cordis
-assembly, total) AND five event-loop summary fields
-(`max`, `p99`, `p95`, `mean`, `samples`) and emits them in a
-single structured log line:
-
-```text
-startup[ai]: DSH boot ok total=22190ms dynImport=12000ms
-  cordis=9000ms assembly=1190ms | eventLoop:
-  samples=1109 max=12.3ms p99=8.5ms p95=5.0ms mean=2.1ms
-```
-
-A 22 s boot with `max=12 ms` and `p99=8 ms` is the
-"uncomfortable but acceptable" outcome — the main thread was
-responsive the whole time, but the user was staring at a
-loading spinner for 22 seconds. A 22 s boot with `max=8000ms`
-is the "blocking" outcome: even after STARTUP-AI-ASYNC-002
-the main thread spent 8 seconds at a time unable to dispatch
-IPC, which would still trigger Windows "未响应" warnings
-during the boot window. We have measured only the first
-scenario in our environments so far; the second scenario
-remains a follow-up that would require either:
-
-- moving the DSH cold-boot into an Electron
-  `utilityProcess` / Node Worker Thread (the long-term fix);
-- or accepting the splash-gate architecture entirely and
-  warning the user about a long first launch (the interim
-  fallback).
-
-The probe path is private to `bootDsh` — no leak into
-per-request paths, no allocation per `ai.ask`. The boot
-summary is logged exactly once per boot (ok / failed /
-skipped are mutually exclusive outcomes).
-
-**Things the splash does NOT wait for (deliberately, under
-STARTUP-AI-ASYNC-002).** Same list as under STARTUP-DSH-001,
-plus:
-
-- Local DSH Cordis boot (used to block under STARTUP-DSH-001)
-- LLM adapter registration
-- Domain tools registration
-- Session persistence handle acquisition
-- Session-title listener registration
-- User-question + approval listener registration
-- Singleton `DshRuntime` object construction
-
-**Known issues.**
-
-- Provider network is probed lazily on the first `ai.ask`.
-  A user who has completed settings but is offline sees
-  "ready" for a few seconds before their first message
-  returns a typed network error. That's acceptable — the
-  alternative (blocking ai.ready on a network probe) would
-  re-introduce the "splash waiting on provider" failure mode.
-- The `app.renderer.ready` handshake relies on the renderer
-  actually mounting and reaching the second RAF. A renderer
-  crash before that point leaves the AI panel stuck in
-  'pending' forever (no splash; no retry). The splash itself
-  has a chunk-load fatal banner that catches the most common
-  crash class; deeper React render errors still surface via
-  the static `window.onerror` hook in `index.html`. The next
-  iteration could add a "force-start AI" fallback in the
-  Settings → AI pane.
-- The boot probe adds a small CPU cost (one histogram
-  interval timer at 20 ms resolution). Negligible — the
-  histogram is `disable()`d at boot completion. We don't
-  enable it for retry boots (they reuse the same helper,
-  which currently opens a fresh histogram on every entry —
-  fine, retry boots are rare).
+- Provider network is probed lazily on the first `ai.ask`. A user
+  who has completed settings but is offline sees "ready" for a few
+  seconds before the first message returns a typed network error.
+- The `app.renderer.ready` signal relies on the renderer actually
+  mounting. A renderer crash before that point leaves the AI panel
+  stuck in 'pending' (no splash, no retry). The splash itself has a
+  chunk-load fatal banner that catches the most common crash class;
+  deeper React render errors still surface via the static
+  `window.onerror` hook in `index.html`.
 
 **Target state.**
 
-- ARCH-03 / F / G in the roadmap — tighter AI / DSH boundary,
-  cleaner component adoption. `docs/proposals/dsh-component-adoption.md`
-  describes a phased migration onto `dsh-client-ui-*` packages.
-  `docs/proposals/aipane-rendering-upgrade.md` is **historical** —
-  it proposes a DSH stream chunk protocol that does not match the
-  current `BlockAssembler` design; do not treat it as a target.
-
+- ARCH-03 / F / G in the roadmap — a tighter AI runtime boundary and
+  cleaner component adoption. The proposals under `docs/proposals/`
+  are **historical** — they describe the previous runtime and do not
+  match the current implementation; do not treat them as a target.
+  `docs/pi-runtime.md` is the focused runtime reference.
 ## 7. Core / AI startup independence
 
 **Current state.**
@@ -1063,11 +849,11 @@ catalog-write failure cannot corrupt the task.
 - `src/main/backup/backup-service.ts → createBackup(opts)` copies
   the user's data directory into a fresh timestamped folder. There is
   no database segment — everything is a plain file copy:
-  - `<destDir>/<backupFolderName(now)>/todos/`, `drawings/`,
-    `attachments/` — recursive copies via `fs.cpSync` with
-    timestamp preservation. Each section is skipped if the source
-    directory doesn't exist (legitimate fresh-install case).
-    Task attachments travel inside `todos/{taskDir}/attachments/`.
+  - `<destDir>/<backupFolderName(now)>/todos/` — a recursive copy via
+    `fs.cpSync` with timestamp preservation. The section is skipped if
+    the source directory doesn't exist (legitimate fresh-install case).
+    Drawings and attachments travel inside the task directory, so the
+    `todos/` section already carries them.
   - `<destDir>/<backupFolderName(now)>/ai-workspace/conversations/`
     — the conversation list metadata and the session transcripts.
   - `<destDir>/<backupFolderName(now)>/config.json` — the user
@@ -1111,9 +897,8 @@ catalog-write failure cannot corrupt the task.
   but no `app.backup.restore` channel exists yet. Users who
   need to roll back must do it manually for now: quit the
   app, move the current data directory aside, copy the backup's
-  `todos/` + `drawings/` + `attachments/` +
-  `ai-workspace/conversations/` back into the data directory,
-  put `config.json` back into `userData`, restart.
+  `todos/` + `ai-workspace/conversations/` back into the data
+  directory, put `config.json` back into `userData`, restart.
 - Delete. No `app.backup.delete`. Users rm -rf the backup
   folder manually. Tracked under REL-01 MVP-2 in the backlog.
 - Auto-scheduled backup. The current build only ships a
@@ -1152,8 +937,8 @@ logged at warn (the user can manually remove it).
   the copy.
 - `cpSync` for the file projections is synchronous and
   blocks the main process for the duration of the copy.
-  A multi-gigabyte `attachments/` dir could freeze the
-  UI for seconds. A future iteration could stream it via
+  A multi-gigabyte `attachments/` tree under `todos/` could freeze
+  the UI for seconds. A future iteration could stream it via
   async `pipeline(source, dest)` chunks.
 - The manifest stores `appVersion` for diagnostics but
   does NOT validate it on restore. A backup from a
@@ -1171,8 +956,9 @@ logged at warn (the user can manually remove it).
 - **Architecture improvement roadmap (forward-looking)** —
   [`docs/architecture-improvement-roadmap.md`](./architecture-improvement-roadmap.md)
   (this is a planning document; do not treat as current state)
-- **Historical proposals** —
-  [`docs/proposals/aipane-rendering-upgrade.md`](./proposals/aipane-rendering-upgrade.md)
-  (superseded),
-  [`docs/proposals/dsh-component-adoption.md`](./proposals/dsh-component-adoption.md)
-  (in-flight, partial adoption)
+- **AI runtime** — [`docs/pi-runtime.md`](./pi-runtime.md) (the
+  focused runtime reference)
+- **AI approval capabilities** —
+  [`docs/pi-approval-capabilities.md`](./pi-approval-capabilities.md)
+- **Historical proposals** — the files under `docs/proposals/`
+  (superseded; they describe the previous runtime)

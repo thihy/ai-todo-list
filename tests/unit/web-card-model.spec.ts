@@ -8,13 +8,13 @@ describe('webCardModelFromMeta', () => {
       { queries: ['AI components'] },
       {
         answer: 'A short answer',
-        sources: [{ url: 'https://example.com/dsh', title: 'AI', snippet: 'Components' }],
+        sources: [{ url: 'https://example.com/docs', title: 'AI', snippet: 'Components' }],
         truncated: false,
       },
     )).toEqual({
       kind: 'search',
       answer: 'A short answer',
-      sources: [{ url: 'https://example.com/dsh', title: 'AI', snippet: 'Components' }],
+      sources: [{ url: 'https://example.com/docs', title: 'AI', snippet: 'Components' }],
       truncated: false,
     });
   });

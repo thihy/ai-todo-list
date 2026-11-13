@@ -55,7 +55,7 @@ vi.mock('../../src/renderer/ai/AssistantTurnContent', async () => {
 
 import { AIPane } from '../../src/renderer/panes/AIPane';
 
-// OPTIONS 跟 resources/dsh/system-prompt.md 里的 name/description 一一对应 ——
+// OPTIONS 跟 resources/ai/system-prompt.md 里的 name/description 一一对应 ——
 // UI 显示的就是这两字段，不是 raw value（key）。同步过来以后测试断言的
 // "Auto" / "完全访问" 这些字符串跟真机一致，回归才会被发现。
 const OPTIONS = [

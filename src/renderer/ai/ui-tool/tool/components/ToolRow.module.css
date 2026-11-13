@@ -46,20 +46,6 @@
   flex-shrink: 0;
 }
 
-/* Cordis lifecycle tools retain their generic row mechanics while carrying a
-   shared product accent and tool-owned action title. */
-.root[data-tool^='cordis_'] .leading,
-.root[data-tool^='cordis_'] .title {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.root[data-tool^='cordis_'] .title {
-  font-weight: 500;
-}
-
-.root[data-tool^='cordis_'] .sep {
-  background: var(--dsw-alias-state-business-primary);
-}
 
 .chevron {
   color: var(--dsw-alias-label-secondary);

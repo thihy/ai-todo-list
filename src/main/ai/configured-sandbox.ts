@@ -1,5 +1,6 @@
 import { app } from 'electron';
 import { stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SettingsStore } from '../settings/store';
 import type { SandboxDiagnostic } from '../../shared/shell-execution';
@@ -9,7 +10,9 @@ import { inspectSandboxDirectory } from './sandbox-local-path';
 
 export function configuredShell(settings: SettingsStore, root: string, workspace: string, allowWrite: () => boolean, diagnostic = false, onIsolationTier?: (tier: string) => void) {
   return createWindowsShellOperations({
-    workspace, tempRoot: join(root, 'pi-sdk', 'shell-temp'),
+    // 沙箱临时目录不是用户数据 —— 放在系统临时目录里，数据目录只留
+    // ai-workspace / todos / 配置文件三类东西。
+    workspace, tempRoot: join(tmpdir(), 'ai-todo-shell-temp'),
     nativeBinaryDir: app.isPackaged ? join(process.resourcesPath, 'ai', 'mxc', process.arch) : undefined,
     executionMode: () => diagnostic ? 'sandbox' : settings.get().shellExecutionMode,
     onIsolationTier,

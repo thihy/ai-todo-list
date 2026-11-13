@@ -1,5 +1,10 @@
 # AIPane 渲染升级方案 — 对齐 DSH 协议层
 
+> **⚠️ 已作废。** 本提案基于已下线的 DSH 运行时，仅作历史留存；
+> 现行实现见 [`docs/pi-runtime.md`](../pi-runtime.md) 与
+> [`docs/architecture.md`](../architecture.md) §6。以下正文原样保留，
+> 描述的是当时的计划，不描述当前代码。
+>
 > **状态：历史方案。** 此文档保留作设计参考，**不再描述当前实现**。
 >
 > 当前事实以 [`docs/architecture.md`](../architecture.md) §6 与 ADR-003 为准。

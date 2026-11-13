@@ -7,7 +7,7 @@
 // 转圈显示"运行中"。
 //
 // 修复路径：监听 `request.signal`(AI 把 calling agent 的 lifecycle signal 透
-// 传到 waterfall request 形状里,见 dsh-tool-ask-user execute → ctx.userQuestions
+// 传到 waterfall request 形状里,见 ask_user_question 工具 → ctx.userQuestions
 // .ask({signal: exec.signal})),abort 时 settle('cancelled') —— 与 approval
 // 监听器的 signal 处理镜像。
 

@@ -44,7 +44,7 @@ export function registerDocumentHandlers(
   // 这里只读写这份账本；某个版本的正文去 Git 历史里取。
   register('document.versionList', (_event, req) => {
     const taskDir = resolveTaskDir(req.todoId);
-    // rc35 短暂存在的旧快照目录，新版本不再写它，顺手清掉。
+    // 1.x 遗留的旧快照目录，新版本不再写它，顺手清掉。
     purgeLegacySnapshots(taskDir);
     // 文件里按时间正序追加，接口按新→旧返回（和 Git 历史一致）：
     // 面板默认预览最新的一条。

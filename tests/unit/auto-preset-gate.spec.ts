@@ -2,15 +2,15 @@
 //
 // The `tools/pre-execute` listener in runtime.ts force-asks for
 // write / edit / bash / pwsh. The auto-mode plugin (mounted from
-// resources/dsh/system-prompt.md) registers its own listener FIRST, so it may
+// resources/ai/system-prompt.md) registers its own listener FIRST, so it may
 // already have returned `allow` — and returning `{ kind: 'ask' }` from our
 // listener then terminates the waterfall and discards the plugin's verdict.
 // Delegating on the `auto` preset is what makes the integration do anything
 // at all, so this branch is the load-bearing part of the whole feature.
 //
-// The listener itself only exists inside `bootDsh()` and needs a real Cordis
-// dependency tree to run (see warmup-runtime.spec.ts). The branch
-// decision is therefore extracted as a pure function and pinned here.
+// The listener only exists once the AI runtime is booted, which needs a real
+// agent session to run (see warmup-runtime.spec.ts). The branch decision is
+// therefore extracted as a pure function and pinned here.
 
 import { describe, expect, it } from 'vitest';
 import { decideMutatingToolGate } from '../../src/main/ai/runtime';

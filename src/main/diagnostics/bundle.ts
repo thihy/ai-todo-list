@@ -91,8 +91,6 @@ export function buildDiagnosticsBundle(opts: {
     dataSizes: {
       aiWorkspaceBytes: dirSize(join(settings.getAIWorkspaceDir(), 'conversations')),
       todosBytes: dirSize(join(dataDir, 'todos')),
-      drawingsBytes: dirSize(join(dataDir, 'drawings')),
-      attachmentsBytes: dirSize(join(dataDir, 'attachments')),
     },
     sdkBridgeEnabled: v.sdkBridge.enabled,
     recentLogs: logTail,

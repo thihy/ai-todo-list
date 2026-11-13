@@ -364,8 +364,6 @@ function bootstrap(): void {
     const inbox = new InboxStore(taskMeta, resolveTaskDir);
     mark('file-stores-constructed');
 
-    // Schema v24 exported legacy DB-only documents. Runtime reads local files directly.
-
     // UX-01 — the IPC handler receives an object so it can dereference
     // `retryAi` on every call. We pre-bind the object with placeholder
     // closures, then mutate the fields after `bootAiAndDispatch` is defined.
@@ -1005,11 +1003,10 @@ function registerSettingsHandlers(store: SettingsStore, oldRootDir: string): voi
         ...(req.customProviderId !== undefined ? { customProviderId: req.customProviderId } : {}),
         ...(typeof req.userAgent === 'string' ? { userAgent: req.userAgent } : {}),
         ...(req.archiveAfterDays !== undefined ? { archiveAfterDays: req.archiveAfterDays } : {}),
-        // NOTE: `tags` is intentionally NOT written here. The v17
-        // catalog migration hoisted the tag directory into the DB;
-        // UI rename / merge / cleanup all flow through tag.* channels.
-        // The legacy userData/config.json entry is preserved on disk
-        // for diagnostic purposes but no longer authoritative.
+        // NOTE: `tags` is intentionally NOT written here. The tag
+        // catalog lives in the settings config file and is only ever
+        // replaced through the tag.* channels; a stray `tags` field on
+        // this patch would silently drop the catalog.
         ...(req.dailyPlanReminderTime !== undefined ? { dailyPlanReminderTime: req.dailyPlanReminderTime } : {}),
         ...(req.lastPlanGuideDate !== undefined ? { lastPlanGuideDate: req.lastPlanGuideDate } : {}),
         ...(req.snoozePlanGuideUntil !== undefined ? { snoozePlanGuideUntil: req.snoozePlanGuideUntil } : {}),

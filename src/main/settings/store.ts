@@ -238,7 +238,8 @@ export class SettingsStore {
       merged.customProviders = merged.customProviders.map((instance: CustomProviderConfig) => ({ ...instance, ...normaliseModelTokenLimits(instance) }));
       merged.aiWorkspaceDir = typeof raw.aiWorkspaceDir === 'string' ? raw.aiWorkspaceDir : null;
       // 旧配置里的脏键要显式删掉 —— `{ ...DEFAULTS, ...raw }` 会把它们原样
-      // spread 回来，并在下次 persist 时又写回磁盘。
+      // spread 回来，并在下次 persist 时又写回磁盘。1.x 的工作区覆盖键
+      // （旧名）不再被读取，2.0 的工作区目录名固定为 ai-workspace。
       delete (merged as Record<string, unknown>).dshWorkspaceDir;
       // 任务配色已固化为应用样式，不再从 config.json 读取。旧配置里残留的
       // 脏键必须显式删掉：`{ ...DEFAULTS, ...raw }` 会把它们原样 spread 回来，
@@ -327,7 +328,6 @@ export class SettingsStore {
     const dataDir = this.getDataDir(), configured = this.cache.aiWorkspaceDir;
     const previous = this.workspaceAssociation;
     if (previous?.dataDir === dataDir && previous.configured === configured) return previous.path;
-    // 解析时顺带完成旧 `dsh_workspace` → `ai-workspace` 的一次性迁移。
     const path = ensureAIWorkspace(dataDir, configured);
     this.workspaceAssociation = { dataDir, configured, path };
     return path;

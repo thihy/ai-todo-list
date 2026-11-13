@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The app is Windows-first (see package.json build.win / resources/dsh),
+        # The app is Windows-first (see package.json build.win / resources/ai),
         # so Windows is the gate that matters. Linux runs the same static checks
         # to catch accidental platform assumptions without slowing the gate.
         os: [windows-latest, ubuntu-latest]
@@ -46,7 +46,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Static checks. `lint` also covers resources/*.mjs and *.cjs, and the
-      # package.json DSH-pinning rule, so run it before the slower steps.
+      # package.json Pi-SDK-pinning rule, so run it before the slower steps.
       - name: Typecheck
         run: pnpm typecheck
 

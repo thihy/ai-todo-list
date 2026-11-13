@@ -69,7 +69,7 @@ Good queries (specific user behaviour or data flow):
 
 ```text
 codegraph context "用户提交 Composer 表单到 todo.create"
-codegraph context "AI ask 通过 DSH runtime 进入 todo 写入"
+codegraph context "AI ask 通过 Pi SDK runtime 进入 todo 写入"
 codegraph context "稳定任务目录在创建 / 重命名时的解析"
 codegraph context "tag 目录 rename 与历史任务关联的边界"
 ```
@@ -86,7 +86,7 @@ For individual symbols use the focused commands:
 ```bash
 codegraph node src/main/files/todo-repo.ts::create
 codegraph callers src/main/tags/tag-service.ts::merge
-codegraph callees src/main/dsh/dsh-runtime.ts::getDshRuntime
+codegraph callees src/main/ai/sdk-runtime.ts::createSdkRuntime
 codegraph impact src/shared/ipc-schema.ts::TagCatalogRow
 ```
 
@@ -99,7 +99,8 @@ CodeGraph indexes **static** call relationships. It cannot see:
 - `app.on('before-quit', ...)` / `'window-all-closed'` lifecycle hooks;
 - `app://` / `attachment://` custom protocol registrations;
 - dynamic `import('...')` chains and `React.lazy(() => import('...'))`;
-- `resources/dsh/cordis.yml` plugin / tool / permission declarations;
+- the AI runtime's tool registry and permission tier declarations
+  (`src/shared/permission-tiers.ts`);
 - CSS class names and CSS module relationships in `src/renderer/styles/`;
 - React effect dependencies, setState-in-callback, and closure capture.
 
@@ -124,8 +125,9 @@ rg -n "setWindowOpenHandler|protocol\." src/main
 rg -n "import\(['\"]\\.\\./" src
 rg -n "React\.lazy" src/renderer
 
-# DSH plugin / tool surface
-rg -n "tools:|permission:" resources/dsh
+# AI tool / permission surface
+rg -n "tierFor|SAFE_TOOLS|NOTIFY_UNDO_TOOLS|DESTRUCTIVE_TOOLS" src/shared/permission-tiers.ts
+rg -n "defineTool\(\{ name:" src/main/ai
 
 # CSS
 rg -n "className=" src/renderer | rg -o 'className="[^"]*"' | sort -u
@@ -174,8 +176,8 @@ src/renderer/panes/AIPane.tsx (user submits with intent: 'create-task')
   → window.todoList.ai.ask({ intent, prompt, images })
   → __todo_router__ → 'ai.ask'
   → src/main/ipc/ai-handlers.ts
-  → getDshRuntime()                                      # src/main/dsh/dsh-runtime.ts (lazy)
-  → DSH agent loop dispatches the 'todo.create' tool
+  → getAIRuntime()                                       # src/main/ai/runtime.ts (single-flight)
+  → Pi agent session dispatches the 'todo_create' tool
   → tool handler → TodoRepo.create(...)                  # same path as §5.1 from this point
   → Streamed tool-result back through ai:stream
 ```
@@ -184,8 +186,8 @@ Static-check the dynamic parts:
 
 ```bash
 rg -n "intent.*create-task|encodeTaskCreationEnvelope" src
-rg -n "todo\\.create" resources/dsh/cordis.yml
-rg -n "AIProvider|providerRouteFor" src/main/dsh
+rg -n "name: 'todo_create'" src/main/ai
+rg -n "resolveEndpoint|createPiModel" src/main/ai
 ```
 
 ### 5.3 Stable task-directory resolution
@@ -258,6 +260,6 @@ incoming     codegraph callers <symbol>
 outgoing     codegraph callees <symbol>
 risk         codegraph impact <symbol>
 tests        codegraph affected <file...>
-static gaps  rg -n "<pattern>" src[/renderer/main|/preload|/shared|/main/dsh|/resources]
+static gaps  rg -n "<pattern>" src[/renderer/main|/preload|/shared]
 fallback     rg + hand-traced call chains, do not invent
 ```

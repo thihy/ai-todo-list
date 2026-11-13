@@ -6,11 +6,11 @@
 
 ## English
 
-> An AI-native desktop TODO list built on top of DeepSeek Harness (DSH) — the agent runtime is the real `@deepseek-ai/dsh-*@0.1.5-rc.2` stack running in-process inside a Cordis container, not a shim. Capture fast, organize freely, write Markdown notes, sketch on Excalidraw, and ask the assistant directly — all inside one Electron app.
+> An AI-native desktop TODO list built on top of the Pi coding-agent SDK — the agent runtime is the real `@earendil-works/pi-coding-agent` stack running in-process in the Electron main process, not a shim. Capture fast, organize freely, write Markdown notes, sketch on Excalidraw, and ask the assistant directly — all inside one Electron app.
 
 ![status](https://img.shields.io/badge/status-RC_1.0.0--rc7-yellow)
 ![electron](https://img.shields.io/badge/electron-33-47848F)
-![dsh](https://img.shields.io/badge/DSH-0.1.5--rc.2-blue)
+![pi](https://img.shields.io/badge/Pi_SDK-0.85.1-blue)
 
 ### Highlights
 
@@ -20,7 +20,7 @@
 - **Subtasks & Today view** — break a TODO into inline subtasks; the Today view splits planned vs. overdue and offers an AI guide for what to do next.
 - **Command palette** — multi-select tasks from the palette and run batch actions (priority, tags, dates, delete) without touching the mouse.
 - **Links with auto-fetched metadata** — paste a URL and the title + meta description are fetched automatically.
-- **AI-native** — built **on top of** DSH, not bolted on. `todo.*`, `content.*`, and `drawing.*` are first-class DSH tools; the agent reads, drafts, and updates your work like a teammate. Three-tier permission (auto / notify+undo / block) decides what it can do without asking. Tool-call input/output can be toggled between JSON and plain text.
+- **AI-native** — built **on top of** the Pi coding-agent SDK, not bolted on. `todo_*`, `content_*`, and `drawing_*` are first-class agent tools; the agent reads, drafts, and updates your work like a teammate. Three-tier permission (auto / notify+undo / block) decides what it can do without asking. Tool-call input/output can be toggled between JSON and plain text.
 - **Task health check** — a report-only health sweep flags stale, orphaned, or inconsistent tasks and suggests fixes; no mutation without your approval.
 - **Privacy-safe diagnostics** — export a diagnostic bundle with secrets redacted, for sharing bug reports.
 - **No telemetry** — your API key, your data, your disk. The JSON-RPC bridge (Unix socket / Windows named pipe) is **off by default** with access protection, and is the only external surface.
@@ -56,7 +56,7 @@ pnpm dist:mac         # DMG (x64 + arm64)
 pnpm dist:linux       # AppImage + .deb
 ```
 
-After a Windows build, run `pnpm test:packaged-dsh` to boot the DSH plugin tree directly from `dist/win-unpacked/resources/app.asar` under Electron. It uses temporary session data and makes no model requests. To check another installation, pass its resources directory as an argument. A successful dev boot is insufficient: pnpm can supply automatically installed peer dependencies that the packager omits. Required DSH runtime peers must be declared in the app's production dependencies and included in `pnpm-lock.yaml`.
+A successful dev boot is not sufficient to prove the packaged app works: pnpm can supply automatically installed peer dependencies that the packager omits. Every runtime peer the app needs must be declared in the app's production dependencies and included in `pnpm-lock.yaml`.
 
 ### Architecture
 
@@ -73,13 +73,12 @@ After a Windows build, run `pnpm test:packaged-dsh` to boot the DSH plugin tree 
 │       ├── files/MD  ─────┴── Markdown files + task dirs                │
 │       ├── files/Drawings (JSON scenes + thumbs)                       │
 │       │                                                               │
-│       └── dsh/container ── eager { health, models } handle            │
+│       └── ai/runtime ── AIRuntime contract + policy + history         │
 │              │                                                        │
-│              └── dsh/dsh-runtime ── lazy @deepseek-ai/dsh-app-boot     │
-│                     ├── dsh/llm-adapter (PiAiAdapter → pi-ai)         │
-│                     ├── dsh/skills  (todo-ops, content-ops, …)        │
-│                     ├── dsh/tools   (registerDomainTools)             │
-│                     └── dsh/endpoints (deepseek/openai/anthropic/ollama/custom)
+│              └── ai/sdk-runtime ── Pi coding-agent SDK session        │
+│                     ├── ai/sdk-domain-tools (todo_*, content_*, …)    │
+│                     ├── ai/sdk-tools (Pi native fs / search / shell)  │
+│                     └── ai/endpoints (deepseek/openai/anthropic/ollama/custom)
 └───────────────────────────────────────────────────────────────────────┘
                         ▲
                         │ JsonRpcBridge (Unix socket / named pipe, off by default)
@@ -92,31 +91,45 @@ After a Windows build, run `pnpm test:packaged-dsh` to boot the DSH plugin tree 
         └────────────────────────────────┘
 ```
 
-### DSH integration model
+### AI runtime integration model
 
-The agent runtime is the real `@deepseek-ai/dsh-*@0.1.5-rc.2` stack,
-imported via `npm` and wired together by
-[`@deepseek-ai/cordis`](https://www.npmjs.com/package/@deepseek-ai/cordis)
-inside the Electron main process — there is no shim, no `dsh`
-subprocess, and no stdio bridge. The dependency is declared in
-`package.json` and pinned in `pnpm-lock.yaml`; `pnpm install`
-succeeds without `ERR_PNPM_FETCH_404`.
+The agent runtime is the real `@earendil-works/pi-coding-agent` stack
+(`0.85.1`, alongside `pi-ai` and `pi-agent-core`), imported via
+`npm` and driven directly inside the Electron main process — there is
+no shim, no external harness container, and no stdio bridge. The
+dependency is declared in `package.json` and pinned in
+`pnpm-lock.yaml`.
 
-#### Two halves of the runtime
+#### Contract and implementation
 
-- `src/main/dsh/container.ts` builds an eager `{ health, models }`
-  handle the moment the main process boots. It answers
-  `ai.health` / `ai.models` without needing credentials.
-- `src/main/dsh/dsh-runtime.ts` lazily boots the real agent loop on
-  the first `ai.ask`. It dynamically
-  `await import('@deepseek-ai/dsh-app-boot')`, parses
-  `resources/dsh/cordis.yml`, registers the
-  `todo.*` / `content.*` / `drawing.*` tools via
-  `registerDomainTools`, and constructs the `PiAiAdapter`
-  from `@deepseek-ai/dsh-llm-pi-ai` (which delegates streaming,
-  SSE parsing, and per-provider reasoning deltas to
-  `@earendil-works/pi-ai`). The first `ai.ask` pays the Cordis
-  cold-boot cost; subsequent calls share the singleton runtime.
+- `src/main/ai/runtime.ts` owns the contract: the `AIRuntime`
+  interface, `AIRuntimeDeps`, the `getAIRuntime()` /
+  `peekAIRuntime()` / `warmupAIRuntime()` /
+  `resetAIRuntimeForRetry()` lifecycle, `foldHistory()` and the
+  policy helpers (`handlePreExecute()`,
+  `decideMutatingToolGate()`, `grantSessionTool()` /
+  `revokeSessionTool()`).
+- `src/main/ai/sdk-runtime.ts` implements it.
+  `createSdkRuntime(deps)` builds one `AgentSession` per
+  conversation through `createSdkSession()`
+  (`src/main/ai/sdk-session.ts`), whose `cwd` is the AI workspace
+  and whose `agentDir` is `<workspace>/.agent`. The application
+  system prompt comes from `resources/ai/system-prompt.md`.
+- Tools are assembled from four places: Pi's native filesystem,
+  search and shell tools (`src/main/ai/sdk-tools.ts`), the
+  application's own domain tools (`src/main/ai/domain-tools.ts`,
+  wired through `sdk-domain-tools.ts`), the live-drawing MCP tools
+  (`sdk-drawing-tools.ts`) and background job tools
+  (`sdk-background-tools.ts`).
+- `src/main/ai/endpoints.ts` resolves the provider
+  (`deepseek` / `openai` / `anthropic` / `ollama` / custom) and
+  `src/main/ai/pi-model.ts` turns it into a Pi model.
+
+Conversation transcripts live in
+`src/main/ai/sdk-session-storage.ts`: one directory per conversation
+under `<workspace>/conversations/<base64url(id)>/`, with
+`sessions/*.jsonl` holding the record and `conversation.json`
+holding the list metadata.
 
 The renderer never touches `window.todoList.ai.*` IPC differently
 because of this split — the contract is the same either way.
@@ -130,11 +143,11 @@ runs:
 
 | Tier         | Example tools                    | UI                                  |
 | ------------ | -------------------------------- | ----------------------------------- |
-| auto         | `todo.list`, `content.readBody`  | runs silently                       |
-| notify-undo  | `todo.update`, `content.writeBody` | 8-second undo toast                |
-| block        | `todo.delete`, `content.restoreVersion` | explicit confirmation dialog    |
+| auto         | `todo_list`, `content_readBody`  | runs silently                       |
+| notify-undo  | `todo_update`, `content_writeBody` | 8-second undo toast                |
+| block        | `todo_delete`, `content_restoreVersion` | explicit confirmation dialog    |
 
-See `src/main/dsh/dsh-runtime.ts` (`registerDomainTools`) and
+See `src/main/ai/domain-tools.ts` (`registerDomainTools`) and
 `docs/adr/006-json-rpc-bridge-capability-token.md` for the
 external-script side of the same gate.
 
@@ -169,12 +182,12 @@ MIT — see [LICENSE](./LICENSE).
 
 ## 中文
 
-> 一个 AI 原生的桌面待办应用，构建于 DeepSeek Harness（DSH）之上——agent 运行时就是真正的 `@deepseek-ai/dsh-*@0.1.5-rc.2`，通过 Cordis 容器在 Electron 主进程内运行，没有 shim、没有子进程、没有 stdio 桥。
+> 一个 AI 原生的桌面待办应用，构建于 Pi coding-agent SDK 之上——agent 运行时就是真正的 `@earendil-works/pi-coding-agent`，直接跑在 Electron 主进程内，没有 shim、没有外部容器、没有 stdio 桥。
 > 快速捕获、自由组织、写 Markdown 笔记、在 Excalidraw 上手绘、直接向助手提问——全部在同一个 Electron 应用内完成。
 
 ![status](https://img.shields.io/badge/status-RC_1.0.0--rc7-yellow)
 ![electron](https://img.shields.io/badge/electron-33-47848F)
-![dsh](https://img.shields.io/badge/DSH-0.1.5--rc.2-blue)
+![pi](https://img.shields.io/badge/Pi_SDK-0.85.1-blue)
 
 ### 特性亮点
 
@@ -184,7 +197,7 @@ MIT — see [LICENSE](./LICENSE).
 - **子任务与今日待办**——把 TODO 拆成内联子任务；今日待办视图分「计划内 / 已逾期」两段，并提供 AI 行动建议。
 - **命令面板**——在面板里多选任务，批量改优先级、标签、日期、删除，无需动鼠标。
 - **链接自动抓取元信息**——粘贴 URL 时自动抓取页面标题与 meta 描述。
-- **AI 原生**——构建**在** DSH **之上**，而非外挂。`todo.*`、`content.*`、`drawing.*` 是 DSH 一等工具；助手像队友一样读、起草、更新你的内容。三级权限（自动 / 通知+撤销 / 拦截）决定它能在不询问的前提下做到哪一步。工具调用的输入输出可在 JSON 与纯文本间切换。
+- **AI 原生**——构建**在** Pi coding-agent SDK **之上**，而非外挂。`todo_*`、`content_*`、`drawing_*` 是 agent 一等工具；助手像队友一样读、起草、更新你的内容。三级权限（自动 / 通知+撤销 / 拦截）决定它能在不询问的前提下做到哪一步。工具调用的输入输出可在 JSON 与纯文本间切换。
 - **任务健康检查**——只读的健康扫描会标出陈旧、孤立或前后不一致的任务并给出修复建议；未经你同意不做任何修改。
 - **隐私安全诊断包**——可导出一份屏蔽了敏感信息的诊断包，便于上报问题。
 - **零遥测**——API key、数据、磁盘都在你本地。JSON-RPC 桥（Unix socket / Windows 命名管道）**默认关闭**并带访问保护，是唯一的对外接口。
@@ -220,7 +233,7 @@ pnpm dist:mac         # DMG（x64 + arm64）
 pnpm dist:linux       # AppImage + .deb
 ```
 
-Windows 构建后运行 `pnpm test:packaged-dsh`，直接从 `dist/win-unpacked/resources/app.asar` 在 Electron 下启动 DSH 插件树。它使用临时会话数据，不发任何模型请求。要检查其他安装，把其 resources 目录作为参数传入。仅 dev 启动成功是不够的：pnpm 会自动安装打包器遗漏的 peer 依赖，DSH 运行时所需 peer 必须声明在应用的生产依赖中并写入 `pnpm-lock.yaml`。
+仅 dev 启动成功并不足以证明打包后的应用可用：pnpm 会自动安装打包器遗漏的 peer 依赖。运行时所需的所有 peer 依赖必须声明在应用的生产依赖中并写入 `pnpm-lock.yaml`。
 
 ### 架构
 
@@ -237,13 +250,12 @@ Windows 构建后运行 `pnpm test:packaged-dsh`，直接从 `dist/win-unpacked/
 │       ├── files/MD  ─────┴── Markdown 文件 + 任务目录                 │
 │       ├── files/Drawings (JSON 场景 + 缩略图)                          │
 │       │                                                               │
-│       └── dsh/container ── 启动即就绪的 { health, models } 句柄        │
+│       └── ai/runtime ── AIRuntime 契约 + 策略 + 历史投影              │
 │              │                                                       │
-│              └── dsh/dsh-runtime ── 首次 ai.ask 时懒加载               │
-│                     ├── dsh/llm-adapter (PiAiAdapter → pi-ai)         │
-│                     ├── dsh/skills  (todo-ops、content-ops 等)        │
-│                     ├── dsh/tools   (registerDomainTools)             │
-│                     └── dsh/endpoints (deepseek/openai/anthropic/ollama/custom)
+│              └── ai/sdk-runtime ── Pi coding-agent SDK 会话           │
+│                     ├── ai/sdk-domain-tools (todo_*、content_* 等)    │
+│                     ├── ai/sdk-tools (Pi 原生文件 / 搜索 / shell)     │
+│                     └── ai/endpoints (deepseek/openai/anthropic/ollama/custom)
 └───────────────────────────────────────────────────────────────────────┘
                         ▲
                         │ JsonRpcBridge (Unix socket / 命名管道，默认关闭)
@@ -256,26 +268,38 @@ Windows 构建后运行 `pnpm test:packaged-dsh`，直接从 `dist/win-unpacked/
         └────────────────────────────────┘
 ```
 
-### DSH 集成模型
+### AI 运行时集成模型
 
-agent 运行时就是真正的 `@deepseek-ai/dsh-*@0.1.5-rc.2`，通过
-`npm` 引入、由 [`@deepseek-ai/cordis`](https://www.npmjs.com/package/@deepseek-ai/cordis)
-在 electron 主进程内组装——没有 shim、没有 `dsh` 子进程、没有 stdio 桥。
-依赖声明在 `package.json`，版本钉在 `pnpm-lock.yaml`；
-`pnpm install` 直接成功，不会撞上 `ERR_PNPM_FETCH_404`。
+agent 运行时就是真正的 `@earendil-works/pi-coding-agent`（`0.85.1`，
+配套 `pi-ai` 与 `pi-agent-core`），通过 `npm` 引入并直接跑在 Electron
+主进程内——没有 shim、没有外部 harness 容器、没有 stdio 桥。依赖声明在
+`package.json`，版本钉在 `pnpm-lock.yaml`。
 
-#### 运行时的两部分
+#### 契约层与实现层
 
-- `src/main/dsh/container.ts` 在主进程启动时就返回一个
-  `{ health, models }` 句柄，无需凭据即可回答
-  `ai.health` / `ai.models`。
-- `src/main/dsh/dsh-runtime.ts` 在第一次 `ai.ask` 时**懒加载**真正的 agent
-  循环：动态 `await import('@deepseek-ai/dsh-app-boot')`，解析
-  `resources/dsh/cordis.yml`，通过 `registerDomainTools` 注册
-  `todo.*` / `content.*` / `drawing.*` 工具，并构造
-  `@deepseek-ai/dsh-llm-pi-ai` 的 `PiAiAdapter`（流式、SSE 解析、
-  各家 reasoning delta 都委托给 `@earendil-works/pi-ai`）。第一次
-  `ai.ask` 承担 Cordis 冷启动开销，之后所有调用复用同一个单例运行时。
+- `src/main/ai/runtime.ts` 拥有契约：`AIRuntime` 接口、
+  `AIRuntimeDeps`、`getAIRuntime()` / `peekAIRuntime()` /
+  `warmupAIRuntime()` / `resetAIRuntimeForRetry()` 生命周期、
+  `foldHistory()`，以及策略辅助函数（`handlePreExecute()`、
+  `decideMutatingToolGate()`、`grantSessionTool()` /
+  `revokeSessionTool()`）。
+- `src/main/ai/sdk-runtime.ts` 是实现：`createSdkRuntime(deps)`
+  通过 `createSdkSession()`（`src/main/ai/sdk-session.ts`）为每条对话
+  建立一个 `AgentSession`，其 `cwd` 是 AI 工作区、`agentDir` 是
+  `<workspace>/.agent`；应用系统提示词来自
+  `resources/ai/system-prompt.md`。
+- 工具来自四处：Pi 原生文件 / 搜索 / shell 工具
+  （`src/main/ai/sdk-tools.ts`）、应用自有的领域工具
+  （`src/main/ai/domain-tools.ts`，经 `sdk-domain-tools.ts` 装配）、
+  实时绘图 MCP 工具（`sdk-drawing-tools.ts`）与后台任务工具
+  （`sdk-background-tools.ts`）。
+- `src/main/ai/endpoints.ts` 解析服务商（`deepseek` / `openai` /
+  `anthropic` / `ollama` / 自定义），`src/main/ai/pi-model.ts`
+  把它接成 Pi 模型。
+
+对话记录由 `src/main/ai/sdk-session-storage.ts` 管理：一条对话一个目录，
+位于 `<workspace>/conversations/<base64url(id)>/`，其中
+`sessions/*.jsonl` 是记录、`conversation.json` 是列表元数据。
 
 渲染端对这一拆分无感——`window.todoList.ai.*` 的契约保持不变。
 
@@ -286,11 +310,11 @@ agent 运行时就是真正的 `@deepseek-ai/dsh-*@0.1.5-rc.2`，通过
 
 | 层级         | 示例工具                         | UI                                  |
 | ------------ | -------------------------------- | ----------------------------------- |
-| auto         | `todo.list`, `content.readBody`  | 静默执行                            |
-| notify-undo  | `todo.update`, `content.writeBody` | 8 秒撤销 toast                     |
-| block        | `todo.delete`, `content.restoreVersion` | 显式确认弹窗                    |
+| auto         | `todo_list`, `content_readBody`  | 静默执行                            |
+| notify-undo  | `todo_update`, `content_writeBody` | 8 秒撤销 toast                     |
+| block        | `todo_delete`, `content_restoreVersion` | 显式确认弹窗                    |
 
-工具实现见 `src/main/dsh/dsh-runtime.ts` 的 `registerDomainTools`；
+工具实现见 `src/main/ai/domain-tools.ts` 的 `registerDomainTools`；
 外部脚本侧的安全闸见 `docs/adr/006-json-rpc-bridge-capability-token.md`。
 
 ### 安全
