@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { renameTaskDir, writeTodoJson } from '../../src/main/files/rename-hooks';
 import * as paths from '../../src/main/files/paths';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';

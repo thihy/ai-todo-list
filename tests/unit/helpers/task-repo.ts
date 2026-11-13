@@ -4,7 +4,7 @@
 // 所以测试要自己造一个 todos 目录 + TaskMetaStore 才能驱动仓储。
 
 import { join } from 'node:path';
-import { TodoRepo } from '../../../src/main/db/todo-repo';
+import { TodoRepo } from '../../../src/main/files/todo-repo';
 import { TaskMetaStore } from '../../../src/main/files/task-meta';
 
 export interface TaskRepoFixture {

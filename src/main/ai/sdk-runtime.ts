@@ -10,6 +10,7 @@ import { createSdkTools } from './sdk-tools';
 import { createSdkDomainTools } from './sdk-domain-tools';
 import { createPiModel } from './pi-model';
 import { piHistoryEvents } from './pi-events';
+import { sessionEvents } from './session-events';
 import { compactSdkHistory, runSdkPrompt } from './sdk-prompt';
 import { SdkContextStatus } from './sdk-context-status';
 import { piToolContent } from './pi-content';
@@ -25,8 +26,6 @@ import { createBackgroundTools, withBackgroundShell } from './sdk-background-too
 import { logger } from '../logger';
 import { recordLocalCommand } from './sdk-command-history';
 import { SdkSessionStorage } from './sdk-session-storage';
-import { importedEvents } from './legacy-transcripts';
-import { restoreHistoricalConversations } from './restore-conversations';
 import { reviewAutoTool } from './auto-review';
 import { createDrawingAgentContext } from '../drawing/agent-context';
 import { connectDrawingTools } from './sdk-drawing-tools';
@@ -49,11 +48,8 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
   const persona = await readFile(promptFile, 'utf8');
   const automationInstructions = await readFile(join(promptFile, '..', 'automation-execution.md'), 'utf8');
   const builtinSkillsDir = join(promptFile, '..', 'skills');
-  const images = new CanvasImageStore(join(workspace, 'images'), [join(dataDir, 'dsh_attachments', 'attachments', 'v1')]);
-  const storage = new SdkSessionStorage(workspace, dataDir, images);
-  const restored = await restoreHistoricalConversations(storage.legacy, deps.conversations, (id, error) => logger.warn(`Historical conversation ${id} could not be restored: ${(error as Error).message}`))
-    .catch(error => { logger.warn(`Historical conversation discovery failed: ${(error as Error).message}`); return 0; });
-  if (restored) for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('app:data-changed', { scope: 'conversations' });
+  const images = new CanvasImageStore(join(workspace, 'images'));
+  const storage = new SdkSessionStorage(workspace);
   const sessions = new Map<string, Promise<AgentSession>>();
   const contextStatuses = new Map<string, SdkContextStatus>();
   const active = new Map<string, { invocationId: string; controller: AbortController; done: Promise<void>; prompt: string; automation: boolean; automationFailure?: string; extraInput: number; extraOutput: number; denied: Set<string>; policyDenied: Map<string, string> }>();
@@ -319,7 +315,7 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     async loadHistory({ conversationId: id }): Promise<HistoryTurn[]> {
       if (!deps.conversations.get(id)) throw new Error('会话不存在');
       const current = sessions.get(id); const entries = current ? (await current).sessionManager.getEntries() : (await storage.get(id)).getEntries();
-      return foldHistory(importedEvents(entries, piHistoryEvents));
+      return foldHistory(sessionEvents(entries, piHistoryEvents));
     },
     async disposeConversation(id) { await runtime.cancel(id); contextStatuses.get(id)?.dispose(); contextStatuses.delete(id); const current = sessions.get(id); if (current) (await current).dispose(); sessions.delete(id); drawingContexts.get(id)?.dispose(); drawingContexts.delete(id); await storage.forget(id); await jobs.removeConversation(id); presets.delete(id); },
     async removeSession(id) { await runtime.disposeConversation(id); await storage.remove(id); return { removed: true }; },

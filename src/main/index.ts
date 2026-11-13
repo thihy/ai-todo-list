@@ -7,7 +7,7 @@ import { CompactWindowController } from './compact-window';
 import { PetService } from './pet/service';
 import { registerAutomations } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, statSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, readdirSync, existsSync } from 'node:fs';
 import { cpSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { userInfo } from 'node:os';
@@ -23,34 +23,19 @@ import { registerUpdaterHandlers } from './ipc/updater-handler';
 import { registerBackupHandlers } from './ipc/backup-handler';
 import { registerLinkHandlers } from './ipc/link-handlers';
 import { registerAppLinkHandlers } from './ipc/app-link-handlers';
-import { LinkAppStore, importLegacyLinkApps } from './settings/link-app-store';
-import { readLegacyLinkAppArchive, legacyLinkAppArchivePath } from './db/link-app-legacy';
+import { LinkAppStore } from './settings/link-app-store';
 import { registerCapturePreviewHandler } from './ipc/capture-preview-handler';
 import { registerStartupHandler } from './ipc/startup-handler';
 import { resolveEndpoint } from './ai/endpoints';
 import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
-import type { DbHandle } from './db/schema';
-import { retireLegacyTables } from './db/legacy-db-cleanup';
 import { TaskAutoCommit } from './files/task-auto-commit';
-import type Database from 'better-sqlite3';
 import { newId } from './ids';
 import { FileProgressLog, TaskMetaStore } from './files/task-meta';
-import {
-  readLegacyTaskChildrenArchive,
-  legacyTaskChildrenArchivePath,
-  importLegacyTaskChildren,
-} from './db/task-children-migration';
-import { TodoRepo } from './db/todo-repo';
-import { TagService, importLegacyTagCatalog } from './tags/tag-service';
-import { readLegacyTagCatalogArchive, legacyTagCatalogArchivePath } from './db/tag-legacy';
+import { TodoRepo } from './files/todo-repo';
+import { TagService } from './tags/tag-service';
 import { ConversationStore } from './files/conversation-store';
-import {
-  importLegacyConversationRows,
-  legacyConversationArchivePath,
-  readLegacyConversationArchive,
-} from './db/conversation-legacy';
 import { MarkdownStore } from './files/markdown';
 import { DrawingStore } from './files/drawings';
 import { DocumentStore, LinkStore } from './files/documents';
@@ -66,7 +51,6 @@ import { ClipboardWatcher } from './clipboard/watcher';
 import { installAppMenu, showAbout, popupCategory } from './menu';
 import { schedulePlanReminder } from './notification/plan-reminder';
 import {
-  DB_FILENAME,
   TODOS_SUBDIR,
   DRAWINGS_SUBDIR,
   ATTACHMENTS_SUBDIR,
@@ -278,7 +262,6 @@ function bootstrap(): void {
 
     startupState.setCorePhase('data-dir');
     mkdirSync(rootDir, { recursive: true });
-    const dbPath = join(rootDir, DB_FILENAME);
     const todosDir = join(rootDir, TODOS_SUBDIR);
     const drawingsDir = join(rootDir, DRAWINGS_SUBDIR);
     const attachmentsDir = join(rootDir, ATTACHMENTS_SUBDIR);
@@ -297,103 +280,22 @@ function bootstrap(): void {
 
     composerInbox.initComposerInbox(rootDir, aiWorkspaceDir);
 
-    // 1.1.0：把旧的对话记录（<dataDir>/pi-sdk/sessions）与图片搬进工作区。
-    // 先复制后删原件 —— 搬不动就留着，下次启动再试。
-    try {
-      const { migrateLegacyAiStorage } = await import('./ai/ai-storage-migration');
-      const moved = migrateLegacyAiStorage(rootDir, aiWorkspaceDir);
-      if (moved.sessions || moved.images) {
-        logger.info(
-          `ai-storage: moved ${moved.sessions} conversation transcript(s) and ${moved.images} image(s) into ai-workspace`,
-        );
-      }
-    } catch (err) {
-      logger.warn(`ai-storage: migration failed: ${(err as Error).message}`);
+    // 2.0 不提供任何 1.x 数据迁移。检测到旧库时只提示，绝不静默删除
+    // 用户的文件 —— 想保留 1.x 的数据就回 1.x 导出。
+    if (existsSync(join(rootDir, 'db.sqlite'))) {
+      logger.warn(
+        'data: 检测到 1.x 的数据库文件 db.sqlite —— 2.0 不再支持从 1.x 升级，' +
+          '该文件不会被读取，也不会被删除。旧数据请回到 1.x 导出后再迁入。',
+      );
     }
 
-    // 桌宠状态：pet.sqlite → host.json / state.json。
-    try {
-      const { migrateLegacyPetStore } = await import('./pet/pet-store');
-      const petMigration = await migrateLegacyPetStore(rootDir);
-      if (petMigration.migrated) logger.info('pet: migrated legacy pet.sqlite into JSON state files');
-    } catch (err) {
-      logger.warn(`pet: legacy migration failed: ${(err as Error).message}`);
-    }
 
     mark('data-dirs-created');
-
-    // 1.1.0：只有存在遗留数据库时才打开它 —— 新装不再创建库文件。
-    // 老库会被迁移（对话列表 → 工作区），迁移完成后整个库文件被删掉。
-    startupState.setCorePhase('db-open');
-    let handle: DbHandle | null = null;
-    if (existsSync(dbPath)) {
-      // 动态加载：只有真的存在遗留库时才把 better-sqlite3 拉进来。
-      const { openDb } = await import('./db/schema');
-      handle = openDb(dbPath);
-      mark('db-opened');
-    }
-    // 遗留库句柄：只在迁移老装时存在。迁移完成后置空 —— 1.1.0 起
-    // 应用运行时不再持有任何数据库连接。
-    let legacyDb: Database.Database | undefined = handle?.db;
-
-    // v34 迁移把 `link_applications` 表导出成了归档 JSON（见
-    // src/main/db/link-app-legacy.ts）。这里把它并进配置文件 —— 应用链接
-    // 配置从此住在 config.json，不再是数据库里的一张表。
-    try {
-      const legacyRows = readLegacyLinkAppArchive(rootDir);
-      if (legacyRows.length) {
-        const moved = importLegacyLinkApps(settings, legacyRows);
-        logger.info(`link-apps: migrated ${moved} application config(s) into config.json`);
-        // 归档已消费 —— 删掉，避免下次启动重复并入。
-        rmSync(legacyLinkAppArchivePath(rootDir), { force: true });
-      }
-    } catch (err) {
-      // 迁移失败不能挡住启动：配置还在归档里，下次启动会重试。
-      logger.warn(`link-apps: legacy import failed: ${(err as Error).message}`);
-    }
-
-    // v35 迁移把 `tag_catalog` 表导出成了归档 JSON（见
-    // src/main/db/tag-legacy.ts）。这里把它并进配置文件 —— 标签目录从此住在
-    // config.json，不再是数据库里的一张表。
-    try {
-      const legacyTags = readLegacyTagCatalogArchive(rootDir);
-      if (legacyTags.length) {
-        const moved = importLegacyTagCatalog(settings, legacyTags);
-        logger.info(`tag-catalog: migrated ${moved} entry(ies) into config.json`);
-        // 归档已消费 —— 删掉，避免下次启动重复并入。
-        rmSync(legacyTagCatalogArchivePath(rootDir), { force: true });
-      }
-    } catch (err) {
-      // 迁移失败不能挡住启动：目录还在归档里，下次启动会重试。
-      logger.warn(`tag-catalog: legacy import failed: ${(err as Error).message}`);
-    }
-
-    // v37 迁移把任务数据（todos 表 + tags 表）导出成了归档 JSON
-    // （见 src/main/db/task-rows-migration.ts）。这里把它们并进各任务
-    // 的 todo.json —— 任务从此只存在于文件里。
-    //
-    // 顺序：先并任务本体（建目录 + 写 todo.json），再并 v36 的子数据
-    // （链接 / 附件 / 进展时间线）。反过来不行 —— 子数据要落进已经
-    // 存在的任务目录。
-    const { importLegacyTaskRows, readLegacyTaskArchive, legacyTaskArchivePath } = await import(
-      './db/task-rows-migration'
-    );
 
     // 任务状态存储。v37 起它既是子数据的容器，也是任务↔目录
     // 关联的权威来源（关联存在文件里，不再是数据库列）。
     const taskMeta = new TaskMetaStore(todosDir);
     const progressLog = new FileProgressLog(taskMeta, newId);
-
-    try {
-      const legacyTasks = readLegacyTaskArchive(rootDir);
-      if (legacyTasks.length) {
-        const moved = importLegacyTaskRows(taskMeta, legacyTasks);
-        logger.info(`tasks: migrated ${moved} task(s) from SQLite into todo.json`);
-        rmSync(legacyTaskArchivePath(rootDir), { force: true });
-      }
-    } catch (err) {
-      logger.warn(`tasks: legacy import failed: ${(err as Error).message}`);
-    }
 
     // TagService owns the tag catalog (config.json) + the rename / merge /
     // cleanup flow. The repo hook below ensures any tag name attached to
@@ -412,23 +314,6 @@ function bootstrap(): void {
       progressLog,
     });
 
-    // v36 迁移把任务子数据（链接 / 附件 / 进展时间线）导出成了归档 JSON
-    // （见 src/main/db/task-children-migration.ts）。这里把它们并进各任务
-    // 的 todo.json —— 子数据从此跟着任务目录走。
-    try {
-      const legacyChildren = readLegacyTaskChildrenArchive(rootDir);
-      const legacyTaskCount = Object.keys(legacyChildren).length;
-      if (legacyTaskCount > 0) {
-        const moved = importLegacyTaskChildren(taskMeta, legacyChildren);
-        logger.info(
-          `task-children: migrated ${moved} record(s) into todo.json for ${legacyTaskCount} task(s)`,
-        );
-        rmSync(legacyTaskChildrenArchivePath(rootDir), { force: true });
-      }
-    } catch (err) {
-      // 迁移失败不能挡住启动：数据还在归档里，下次启动会重试。
-      logger.warn(`task-children: legacy import failed: ${(err as Error).message}`);
-    }
     register('app.compactProgress', (_event, req) => {
       const todo = repo.get(req.todoId);
       if (!todo || todo.deletedAt !== null) return failResult('todo_not_found', '任务不存在或已删除');
@@ -449,40 +334,6 @@ function bootstrap(): void {
       return todo && todo.deletedAt === null ? todo.title : null;
     });
 
-    // v38 迁移把对话列表从 SQLite 导出成了归档 JSON（见 db/conversation-legacy.ts）。
-    // 这里把它并进工作区 —— 对话从此只存在于文件里。
-    try {
-      const legacyConversations = readLegacyConversationArchive(rootDir);
-      if (legacyConversations.length) {
-        const moved = importLegacyConversationRows(conversations, legacyConversations);
-        logger.info(`conversations: migrated ${moved} conversation(s) from SQLite into ai-workspace`);
-        rmSync(legacyConversationArchivePath(rootDir), { force: true });
-      }
-    } catch (err) {
-      // 迁移失败不能挡住启动：对话还在归档里，下次启动会重试。
-      logger.warn(`conversations: legacy import failed: ${(err as Error).message}`);
-    }
-
-    // 迁移跑完后，库里剩下的表都是「没人读写的死表」（例如 v33 漏掉的
-    // memo_attachments）。把它们退休掉，整个库文件就可以删了。
-    // 1.1.0 起新装根本不会建库；老装升级后也不再留库。
-    if (handle) {
-      const cleanup = retireLegacyTables(handle.db, rootDir);
-      if (cleanup.dropped.length > 0) {
-        logger.info(
-          `database: retired ${cleanup.dropped.length} leftover table(s): ${cleanup.dropped.join(', ')}` +
-            (cleanup.exported.length > 0
-              ? ` (content backed up to ${cleanup.backupPath})`
-              : ''),
-        );
-      }
-      handle.close();
-      legacyDb = undefined;
-      rmSync(dbPath, { force: true });
-      rmSync(`${dbPath}-wal`, { force: true });
-      rmSync(`${dbPath}-shm`, { force: true });
-      logger.info('database: legacy SQLite file removed (all data lives in files now)');
-    }
     const stopAutomations = registerAutomations(rootDir, conversations);
     registerSkillHandlers();
     app.on('before-quit', stopAutomations);
@@ -592,7 +443,7 @@ function bootstrap(): void {
         return new Response('not found', { status: 404 });
       }
     });
-    registerSettingsHandlers(settings, handle, rootDir);
+    registerSettingsHandlers(settings, rootDir);
     const pet = new PetService({ getEndpoint: () => resolveEndpoint(settings.get()), repo, md, drawings,
       conversations, attachmentsDir, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
     // 诊断包与健康检查都读任务数据 —— v37 起任务住在文件里，
@@ -606,7 +457,7 @@ function bootstrap(): void {
       }
       return { total: todos.length, byStatus };
     };
-    registerDiagnosticsHandlers(settings, legacyDb, taskCounts());
+    registerDiagnosticsHandlers(settings, taskCounts());
     registerHealthHandlers(() =>
       repo.list().map((todo) => ({
         id: todo.id,
@@ -630,13 +481,10 @@ function bootstrap(): void {
     registerUpdaterHandlers();
     // REL-01 MVP-1: backup creation only (restore + delete are scoped
     // for the next iteration). The handler is read-only w.r.t. the
-    // live data dir — it never mutates the source. Hot path cost is
-    // bounded by the size of `todos.db` + the durable file
-    // projections; the SQLite copy uses better-sqlite3's online
-    // backup API which handles WAL correctly.
+    // live data dir — it never mutates the source. 2.0 起数据全是文件，
+    // 备份就是把目录整份拷走，没有数据库在线备份那一套。
     registerBackupHandlers({
       rootDir,
-      db: legacyDb,
       aiWorkspaceDir,
       configPath: settings.getConfigPath(),
       tagCount: settings.getTagCatalog().length,
@@ -749,32 +597,6 @@ function bootstrap(): void {
 
       return true;
     };
-
-    // v1 → v2 layout migration sweep. Deferred until after core-ready so a
-    // slow sweep on a large data dir doesn't hold the splash up. We do NOT
-    // mark the renderer core-ready until the migration gate is closed
-    // (migrateV1Layout's marker file is the marker; the function itself
-    // is idempotent). file stores above still see the existing on-disk
-    // layout; subsequent file ops simply see whatever migrateV1Layout
-    // produced. New task dirs created mid-sweep are not at risk because
-    // TaskDirectoryStore resolves the association from todo.json, so a task
-    // created mid-sweep is not at risk.
-    try {
-      const { migrateV1Layout } = await import('./files/migrate-v1-layout');
-      void migrateV1Layout({
-        dataDir: rootDir,
-        todosDir,
-        drawingsDir,
-        attachmentsDir,
-        taskMeta,
-      }).then(() => {
-        logger.info(`startup[maintenance]: migrateV1Layout done @ ${Date.now() - bootStart}ms`);
-      }).catch((err) => {
-        logger.warn(`startup[maintenance]: migrateV1Layout failed: ${(err as Error).message}`);
-      });
-    } catch (err) {
-      logger.warn(`startup[maintenance]: migrateV1Layout import failed: ${(err as Error).message}`);
-    }
 
     void (async () => {
       try {
@@ -910,7 +732,6 @@ function bootstrap(): void {
           await taskAutoCommit.flush();
           capture.destroy();
           tray.destroy();
-          handle?.close();
         }
       })().catch(error => logger.warn(`shutdown cleanup failed: ${(error as Error).message}`)).finally(() => {
         shutdownComplete = true;
@@ -1133,11 +954,7 @@ function mimeFromExt(ext: string): string {
   return map[ext] ?? 'application/octet-stream';
 }
 
-function registerSettingsHandlers(
-  store: SettingsStore,
-  handle: DbHandle | null,
-  oldRootDir: string,
-): void {
+function registerSettingsHandlers(store: SettingsStore, oldRootDir: string): void {
   register('settings.get', () => Promise.resolve(okResult(store.publicView())));
   register('settings.pickSandboxDirectories', async (event) => {
     try {
@@ -1287,25 +1104,12 @@ function registerSettingsHandlers(
       }
 
       if (doCopy) {
-        // Flush WAL into the main db file and close the handle so the
-        // on-disk snapshot is consistent before we copy it.
-        try {
-          handle?.db.pragma('wal_checkpoint(TRUNCATE)');
-        } catch {
-          // best-effort; copy still works on the live file
-        }
-        handle?.close();
         cpSync(oldRootDir, chosen, {
           recursive: true,
           force: true,
           errorOnExist: false,
           dereference: true,
         });
-      } else {
-        // Not copying — the app will load the existing data at `chosen`
-        // after relaunch. Close the current handle cleanly so the
-        // relaunch reopens at the new path without a stale lock.
-        try { handle?.close(); } catch { /* best-effort */ }
       }
 
       store.patch({ dataDir: chosen });

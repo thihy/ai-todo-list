@@ -1,14 +1,12 @@
 // 应用链接配置（应用 + 模板定义 + 置顶/最近使用）的存储层。
 //
-// v34 之前这些数据住在 SQLite 的 `link_applications` 表；现在搬进配置文件
-// （config.json）。它们属于「应用配置」而不是任务数据 —— 任务里的链接实例
-// 另走 todo.json 路线。
+// 这些数据住在配置文件（config.json）。它们属于「应用配置」而不是任务数据
+// —— 任务里的链接实例另走 todo.json 路线。
 //
 // 对外方法与旧的后端完全一致：list / save / import / remove / pin / used /
 // snapshot。调用方（IPC、AI 工具、渲染层）零改动，只有「东西存在哪」变了。
 
 import {
-  parseLinkApplication,
   validateApplication,
   type AppLinkInput,
   type AppLinkSnapshot,
@@ -16,7 +14,6 @@ import {
   type LinkApplication,
 } from '../../shared/app-links';
 import { newId } from '../ids';
-import type { LegacyLinkAppRow } from '../db/link-app-legacy';
 import type { SettingsStore } from './store';
 
 export class LinkAppStore {
@@ -109,55 +106,3 @@ export class LinkAppStore {
   }
 }
 
-/**
- * 把旧 `link_applications` 表里的行并进配置文件（v34 迁移的交接）。
- *
- * 幂等：已存在的应用 ID 跳过，所以「写完配置文件但迁移事务回滚」这种
- * 情况重跑一次不会产生重复配置。
- *
- * 返回新并入的配置条数。
- */
-export function importLegacyLinkApps(
-  settings: SettingsStore,
-  rows: LegacyLinkAppRow[],
-): number {
-  const existing = settings.getLinkApplications();
-  const known = new Set(existing.map((item) => item.id));
-  const additions: LinkAppEntry[] = [];
-  for (const row of rows) {
-    if (known.has(row.id)) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(row.config_json);
-    } catch {
-      continue;
-    }
-    // 先按现行规则校验；老配置若只是「不再满足严格规则」但结构完好，
-    // 仍要留下让用户能改 —— 丢配置比留一条待修的配置糟糕得多。
-    const app = validateSafely(parsed) ?? parseLinkApplication(parsed);
-    if (!app) continue;
-    // 应用 ID 以配置自身为准：渲染层和任务里的链接快照引用的都是它，
-    // 不是老表的行主键。行主键只用来去重。
-    if (known.has(app.id)) continue;
-    const entry: LinkAppEntry = {
-      ...app,
-      pinned: row.pinned === 1,
-      lastUsedAt: row.last_used_at ?? null,
-    };
-    additions.push(entry);
-    known.add(entry.id);
-    known.add(row.id);
-  }
-  if (!additions.length) return 0;
-  settings.setLinkApplications([...existing, ...additions]);
-  return additions.length;
-}
-
-/** 校验但不抛异常：老配置里可能有今天不再允许的字段。 */
-function validateSafely(input: unknown): LinkApplication | null {
-  try {
-    return validateApplication(input);
-  } catch {
-    return null;
-  }
-}

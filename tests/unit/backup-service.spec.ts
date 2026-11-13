@@ -1,8 +1,7 @@
 // backup-service — pure helpers pin the deterministic pieces of
-// REL-01 MVP-1. The DB / filesystem-heavy `createBackup()` itself is
-// not unit-tested here; it depends on better-sqlite3's online backup
-// primitive + recursive fs copies and would need a full temp-dir
-// fixture (covered by manual smoke test in the next environment).
+// REL-01 MVP-1. The filesystem-heavy `createBackup()` itself is
+// not unit-tested here; it depends on recursive fs copies and would need
+// a full temp-dir fixture (covered by backup-config.spec.ts).
 //
 // What we DO test:
 //   1. backupFolderName produces a stable, parseable, time-ordered

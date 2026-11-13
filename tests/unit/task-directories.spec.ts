@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
 

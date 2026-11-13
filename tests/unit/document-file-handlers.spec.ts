@@ -3,8 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { DocumentStore, LinkStore } from '../../src/main/files/documents';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
@@ -23,12 +22,11 @@ vi.mock('../../src/main/git-history', () => ({ ensureGitRepo: async () => {}, co
 vi.mock('../../src/main/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 
 describe('local document and link IPC', () => {
-  let root: string; let db: ReturnType<typeof openDb>; let taskId: string; let taskDir: string; let links: LinkStore;
+  let root: string; let taskId: string; let taskDir: string; let links: LinkStore;
   const call = (name: string, req: any) => harness.handlers.get(name)!({ sender: {} }, req);
   beforeEach(() => {
     vi.clearAllMocks();
     root = mkdtempSync(join(tmpdir(), 'document-ipc-'));
-    db = openDb(join(root, 'todos.db'));
     const todosDir = join(root, 'todos');
     const taskMeta = new TaskMetaStore(todosDir);
     taskId = new TodoRepo(undefined, { store: taskMeta }).create({ title: '本地文件' }).id;
@@ -37,7 +35,7 @@ describe('local document and link IPC', () => {
     links = new LinkStore(taskMeta);
     registerDocumentHandlers(new DocumentStore(), links, (id) => dirs.resolve(id), todosDir);
   });
-  afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
   it('refresh invalidates lists and open content after external edits without DB documents', async () => {
     await call('document.list', { todoId: taskId });
     writeFileSync(join(taskDir, '外部.md'), 'first');
@@ -48,7 +46,6 @@ describe('local document and link IPC', () => {
     writeFileSync(join(taskDir, '外部.md'), 'latest');
     result = await call('document.read', { todoId: taskId, fileName: '外部.md' });
     expect(result.data.content).toBe('latest');
-    expect(db.db.prepare("SELECT name FROM sqlite_master WHERE name IN ('document_versions','drawings')").all()).toEqual([]);
   });
   it('picker and drag import copy files with collision protection and cancellation is a no-op', async () => {
     const path = join(root, '原文.md'); writeFileSync(path, '# source');

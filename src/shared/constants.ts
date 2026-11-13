@@ -5,7 +5,7 @@ export const APP_NAME = 'todo-list';
 // package.json 的版本决定安装包文件名（ai-todo-list-Setup-${version}.exe），
 // 而这里决定运行时上报的版本和"检查更新"看到的版本。两者不同步会让
 // 安装包文件名和应用内显示的版本对不上。
-export const APP_VERSION = '1.1.1-rc4';
+export const APP_VERSION = '2.0.0';
 export const APP_USER_AGENT = `${APP_NAME}/${APP_VERSION}`;
 
 // User-facing brand shown in the Windows taskbar right-click menu and the
@@ -33,8 +33,12 @@ export const DEFAULT_PROVIDER = 'deepseek' as const;
 export const DEFAULT_AI_USER_AGENT = 'TodoList';
 
 export const ROOT_DIR_NAME = '.todo-list';
-export const DB_FILENAME = 'db.sqlite';
 export const CONFIG_FILENAME = 'config.json';
+/**
+ * 数据布局版本。2.0 起数据只以文件形式存在 —— 没有数据库，也没有迁移。
+ * 这个常量只用于备份清单 / 诊断包标记「这份数据出自哪一版布局」。
+ */
+export const DATA_LAYOUT_VERSION = 2;
 export const TODOS_SUBDIR = 'todos';
 export const DRAWINGS_SUBDIR = 'drawings';
 export const THUMBS_SUBDIR = 'thumbs';

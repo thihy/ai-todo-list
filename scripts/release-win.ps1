@@ -11,16 +11,11 @@
 #   2. removes out/, dist/, node_modules/.cache/, .electron-vite/
 #      so electron-builder and electron-vite don't reuse stale
 #      chunks or half-downloaded binaries
-#   3. pnpm rebuild — re-compiles better-sqlite3 against the
-#      exact Electron version we ship. Without this the native
-#      module ABI mismatches the bundled Electron and the app
-#      crashes on launch with "The module ... was compiled
-#      against a different Node.js version"
-#   4. pnpm build — runs electron-vite build, writes out/
-#   5. pnpm dist:win — runs electron-builder for Windows (NSIS
+#   3. pnpm build — runs electron-vite build, writes out/
+#   4. pnpm dist:win — runs electron-builder for Windows (NSIS
 #      x64 installer); default --publish never, so it does NOT
 #      attempt to PUT to GitCode
-#   6. runs scripts/generate-latest-yml.mjs against the
+#   5. runs scripts/generate-latest-yml.mjs against the
 #      produced installer to emit latest.yml next to it
 #
 # After this script finishes, the release engineer uploads
@@ -66,10 +61,6 @@ Step 'clean out/, dist/, caches' {
       Remove-Item -Recurse -Force $dir
     }
   }
-}
-
-Step 'pnpm rebuild (better-sqlite3 native)' {
-  pnpm rebuild
 }
 
 Step 'pnpm build (electron-vite)' {

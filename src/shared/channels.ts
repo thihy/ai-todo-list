@@ -173,7 +173,7 @@ const RUNTIME_CHANNEL_KEYS = [
   'app.diagnostics.saveToFile',
   // QUALITY-01 — deterministic task-health rule check.
   'app.health.check',
-  // REL-01 MVP-1 — hot-backup creation (SQLite + durable file projections).
+  // REL-01 MVP-1 — hot-backup creation (durable file projections).
   'app.backup.create',
   // REL-01 MVP-1 — native folder picker for backup destination
   // (separate from settings.chooseDataDir which migrates the live dir).

@@ -8,17 +8,14 @@
 //   - dest_missing     : user picked a folder that vanished
 //   - name_collision   : Math.random collision on the subfolder name
 //   - copy_failed      : filesystem refused the copy
-//   - backup_failed    : SQLite `.backup()` failed (very rare — usually
-//                        disk full or sandbox restriction)
+//   - backup_failed    : 拷贝备份目录失败（磁盘满 / 沙箱限制等）
 //   - internal_error   : anything else; logged at error with full cause
 //
 // The handler is read-only w.r.t. the live data dir — it never mutates
-// the source, only reads + writes under `destDir`. The DB backup is
-// done via better-sqlite3's online backup API which guarantees WAL
-// consistency without blocking writers.
+// the source, only reads + writes under `destDir`. 2.0 起数据全是文件，
+// 备份就是整份拷贝目录。
 
 import { okResult, failResult, register } from './router';
-import type Database from 'better-sqlite3';
 import { BrowserWindow, app } from 'electron';
 import { pickDirectory } from './pick-directory';
 import { createBackup, BackupError } from '../backup/backup-service';
@@ -27,8 +24,6 @@ import { logger } from '../logger';
 export function registerBackupHandlers(opts: {
   /** Absolute path to the live data directory. Wired from index.ts. */
   rootDir: string;
-  /** better-sqlite3 handle for the live DB。1.1.0 起新装没有库 —— 可选。 */
-  db?: Database.Database;
   /** AI 工作区目录（对话列表 + 对话记录）。 */
   aiWorkspaceDir?: string;
   /** Absolute path to the user config file (config.json). It holds user
@@ -40,7 +35,7 @@ export function registerBackupHandlers(opts: {
   /** 存活任务数 —— v37 起任务住在文件里，由调用方数好传进来。 */
   todoCount?: number;
 }): void {
-  const { rootDir, db, aiWorkspaceDir, configPath, tagCount, todoCount } = opts;
+  const { rootDir, aiWorkspaceDir, configPath, tagCount, todoCount } = opts;
 
   // Native folder picker for the backup destination. Defaults to the
   // user's Documents folder so a non-technical user finds it in their
@@ -60,10 +55,9 @@ export function registerBackupHandlers(opts: {
   });
 
   // Reference the parameter so the unused-warning linter stays quiet
-  // (the handler doesn't need rootDir/db itself, but the parent
-  // function signature stays future-proof for restore / delete which
-  // will need both).
-  void rootDir; void db; void aiWorkspaceDir;
+  // (the handler doesn't need rootDir itself, but the parent function
+  // signature stays future-proof for restore / delete which will need it).
+  void rootDir; void aiWorkspaceDir;
 
   register('app.backup.create', async (_e, req) => {
     // The renderer must have already opened a native folder picker and
@@ -75,9 +69,7 @@ export function registerBackupHandlers(opts: {
       return failResult('bad_request', '请选择备份目录');
     }
     try {
-      // createBackup is async (awaits the SQLite online backup
-      // primitive); await it directly and wrap in okResult.
-      const result = await createBackup({ rootDir, db, aiWorkspaceDir, destDir, configPath, tagCount, todoCount });
+      const result = await createBackup({ rootDir, aiWorkspaceDir, destDir, configPath, tagCount, todoCount });
       return okResult(result);
     } catch (err) {
       if (err instanceof BackupError) {

@@ -8,11 +8,10 @@ REM
 REM Steps, in order:
 REM   1. pnpm install   - re-sync node_modules against the lockfile
 REM   2. clean out/, dist/, node_modules/.cache/, .electron-vite/
-REM   3. pnpm rebuild   - rebuild better-sqlite3 against the shipped Electron
-REM   4. pnpm build     - electron-vite build, writes out/
-REM   5. pnpm dist:win  - electron-builder for Windows (NSIS x64)
-REM   6. generate-latest-yml.mjs - emit dist/latest.yml
-REM   7. generate-sha256-sums.mjs - emit dist/SHA256SUMS.txt
+REM   3. pnpm build     - electron-vite build, writes out/
+REM   4. pnpm dist:win  - electron-builder for Windows (NSIS x64)
+REM   5. generate-latest-yml.mjs - emit dist/latest.yml
+REM   6. generate-sha256-sums.mjs - emit dist/SHA256SUMS.txt
 REM
 REM Usage:
 REM   scripts\release-win.cmd
@@ -46,10 +45,6 @@ cmd /c pnpm install || (echo ERROR: pnpm install failed & exit /b 1)
 echo.
 echo --^> clean out/, dist/, caches
 cmd /c "if exist out rmdir /s /q out & if exist dist rmdir /s /q dist & if exist node_modules\.cache rmdir /s /q node_modules\.cache & if exist .electron-vite rmdir /s /q .electron-vite" || (echo ERROR: clean failed & exit /b 1)
-
-echo.
-echo --^> pnpm rebuild (better-sqlite3 native)
-cmd /c pnpm rebuild || (echo ERROR: pnpm rebuild failed & exit /b 1)
 
 echo.
 echo --^> pnpm build (electron-vite)

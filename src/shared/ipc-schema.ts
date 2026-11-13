@@ -953,10 +953,10 @@ export interface BackupCreateRes {
 }
 
 export interface BackupManifest {
-  /** Schema version of the source database. Restore refuses to apply
-   *  a manifest whose schemaVersion is greater than the running app's
-   *  SCHEMA_VERSION (forward-incompat guard). */
-  schemaVersion: number;
+  /** 数据布局版本。2.0 起没有数据库 —— 这个字段标记的是「备份里的数据
+   *  出自哪一版布局」。Restore 会拒绝应用比运行中应用更新的布局
+   *  （前向不兼容保护）。 */
+  dataLayoutVersion: number;
   /** ISO timestamp at which the backup finished writing. */
   generatedAt: string;
   /** App version that wrote the backup. Informational. */
@@ -986,7 +986,6 @@ export interface BackupManifest {
   };
   /** Total bytes written per section. Sum = total backup size. */
   sizes: {
-    db: number;
     todos: number;
     drawings: number;
     attachments: number;
@@ -1007,7 +1006,6 @@ export type StartupPhase =
   | 'boot'
   | 'settings'
   | 'data-dir'
-  | 'db-open'
   | 'file-stores'
   | 'ipc'
   | 'window'
@@ -1033,7 +1031,7 @@ export interface DiagnosticsBundle {
     node: string;
     chrome: string;
   };
-  schemaVersion: number;
+  dataLayoutVersion: number;
   startup: StartupSnapshot;
   aiProvider: {
     name: string;
@@ -1047,11 +1045,9 @@ export interface DiagnosticsBundle {
     byStatus: Partial<Record<string, number>>;
   };
   dataSizes: {
-    dbBytes: number | null;
     todosBytes: number | null;
     drawingsBytes: number | null;
     attachmentsBytes: number | null;
-    aiSessionsBytes: number | null;
     /** AI 工作区里的对话（列表 + 记录）占用。1.1.0 起对话只住在这里。 */
     aiWorkspaceBytes: number | null;
   };

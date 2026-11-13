@@ -30,7 +30,7 @@ let _writeChain: Promise<unknown> = Promise.resolve();
 
 function ensureDirs(rootDir: string, workspace?: string): { inboxDir: string; indexPath: string } {
   if (_inboxDir && _indexPath) return { inboxDir: _inboxDir, indexPath: _indexPath };
-  const inboxDir = join(workspace ?? ensureAIWorkspace(rootDir).path, COMPOSER_INBOX_SUBDIR);
+  const inboxDir = join(workspace ?? ensureAIWorkspace(rootDir), COMPOSER_INBOX_SUBDIR);
   mkdirSync(inboxDir, { recursive: true });
   const indexPath = join(inboxDir, INDEX_FILENAME);
   _inboxDir = inboxDir;

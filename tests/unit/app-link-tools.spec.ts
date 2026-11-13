@@ -3,8 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadSkillsFromDir } from '@earendil-works/pi-coding-agent';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { LinkAppStore } from '../../src/main/settings/link-app-store';
 import { SettingsStore } from '../../src/main/settings/store';
 import { LinkStore } from '../../src/main/files/documents';
@@ -24,7 +23,6 @@ vi.mock('electron', () => ({
 }));
 
 describe('application tools exposed through the real SDK adapter', () => {
-  let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let settingsDir: string;
   let settings: SettingsStore;
@@ -40,7 +38,6 @@ describe('application tools exposed through the real SDK adapter', () => {
         .execute('call', args, new AbortController().signal, undefined, {} as never)
     ).details as any;
   beforeEach(() => {
-    handle = openDb(':memory:');
     const todosDir = join(mkdtempSync(join(tmpdir(), 'app-link-tools-todos-')), 'todos');
     taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
@@ -52,7 +49,6 @@ describe('application tools exposed through the real SDK adapter', () => {
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
     const deps = {
-      db: handle.db,
       repo,
       md: {},
       drawings: {},
@@ -70,7 +66,6 @@ describe('application tools exposed through the real SDK adapter', () => {
     );
   });
   afterEach(() => {
-    handle.close();
     rmSync(settingsDir, { recursive: true, force: true });
   });
 

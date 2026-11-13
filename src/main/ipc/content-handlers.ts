@@ -5,7 +5,7 @@ import { okResult, failResult, register } from './router';
 import { broadcastDataChanged } from './broadcast';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 import { logger } from '../logger';
 import * as gitHistory from '../git-history';
 import * as paths from '../files/paths';

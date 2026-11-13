@@ -22,7 +22,7 @@
 import { Notification, BrowserWindow } from 'electron';
 import { logger } from '../logger';
 import type { SettingsStore } from '../settings/store';
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 
 export interface PlanReminderDeps {
   settings: SettingsStore;

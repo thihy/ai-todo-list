@@ -60,13 +60,7 @@ jobs:
           }
           Write-Host "tag $tag matches package.json $pkgVersion"
 
-      # better-sqlite3 is a native module. pnpm-workspace.yaml sets
-      # `allowBuilds: better-sqlite3: false` (no postinstall), so the Electron
-      # ABI rebuild must happen explicitly or the packaged app cannot open
-      # its database.
-      - name: Rebuild native modules for Electron
-        run: pnpm run rebuild
-
+      # 2.0 起没有原生模块要重建 —— 数据层全是文件，不再有 SQLite。
       - name: Build
         run: pnpm build
 

@@ -962,7 +962,7 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
 
   // REL-01 MVP-1 — open the OS folder picker, then trigger the backup
   // service. The flow is two IPC calls because the picker is modal
-  // and the backup itself is async (SQLite online backup + recursive
+  // and the backup itself is async (recursive
   // copy); combining them into one would force the renderer to hold
   // open a modal callback while the backup writes.
   const onBackup = async (): Promise<void> => {
@@ -1004,7 +1004,7 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
     <div className="settings-pane">
       <Field
         label="数据目录"
-        hint="TODO、Markdown、绘图与数据库都保存在此目录。更改后将自动重启应用以从新位置加载。"
+        hint="TODO、Markdown、绘图、附件与 AI 对话都保存在此目录。更改后将自动重启应用以从新位置加载。"
       >
         <div className="row">
           <input className="input mono" value={data.dataDir} readOnly aria-label="当前数据目录" />
@@ -1021,7 +1021,7 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
 
       <Field
         label="数据备份"
-        hint="立即创建一份 SQLite + 任务 / 绘图 / 附件的快照到一个新文件夹。不包含 AI 会话日志（可在下次使用时重新生成）。恢复与删除将在下一版本提供。"
+        hint="立即把任务 / 绘图 / 附件 / 对话 / 配置复制一份到新文件夹。不包含 AI 会话日志（可在下次使用时重新生成）。恢复与删除将在下一版本提供。"
       >
         <div className="row">
           <button
@@ -1514,7 +1514,7 @@ const AboutPane: React.FC<PaneProps> = ({ data }) => {
       </Field>
       <Field
         label="日志目录"
-        hint="应用日志（todo-list.log）与 SQLite 数据库都在这里。遇到问题时方便附在 bug 报告里。"
+        hint="应用日志（todo-list.log）与数据目录都在这里。遇到问题时方便附在 bug 报告里。"
       >
         <button
           type="button"

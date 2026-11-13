@@ -11,8 +11,7 @@ import { LinkAppStore } from '../../src/main/settings/link-app-store';
 import { SettingsStore } from '../../src/main/settings/store';
 import { LinkStore } from '../../src/main/files/documents';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,7 +118,6 @@ describe('application link definitions', () => {
 });
 describe('application configuration and instance persistence', () => {
   it('keeps saved instances and editable snapshots after configuration changes and deletion', () => {
-    const handle = openDb(':memory:');
     const dir = mkdtempSync(join(tmpdir(), 'app-links-store-'));
     try {
       const repo = new LinkAppStore(new SettingsStore(dir));
@@ -155,7 +153,6 @@ describe('application configuration and instance persistence', () => {
       expect(repo.import([APP_LINK_PRESETS[0]!, APP_LINK_PRESETS[0]!])).toHaveLength(2);
       expect(new Set(repo.list().map((item) => item.id)).size).toBe(2);
     } finally {
-      handle.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });

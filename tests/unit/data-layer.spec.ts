@@ -1,36 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb, LATEST_SCHEMA_VERSION } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { MarkdownStore } from '../../src/main/files/markdown';
 import * as paths from '../../src/main/files/paths';
 import { writeTodoJson } from '../../src/main/files/rename-hooks';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
-import { seedLegacyDb as legacySeedLegacyDb } from './helpers/legacy-db';
-import {
-  readLegacyTaskArchive,
-  importLegacyTaskRows,
-} from '../../src/main/db/task-rows-migration';
-
-// better-sqlite3 default export is the constructor function. Used directly
-// by the legacy-DB migration tests to lay down an old-shaped DB without going
-// through openDb's migration runner.
-const DatabaseImport = Database;
-
-/**
- * 一张「老形状」的库 —— 见 tests/unit/helpers/legacy-db.ts。
- *
- * v14 起迁移链会一路跑到 head；v37 会把 todos 表导成归档 JSON 并删表 ——
- * 所以迁移之后任务住在归档里，测试要自己把它并进文件层。
- */
-const seedLegacyDb = legacySeedLegacyDb;
 
 describe('TodoRepo + MarkdownStore', () => {
   let dir: string;
-  let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let md: MarkdownStore;
   let todosDir: string;
@@ -39,13 +18,11 @@ describe('TodoRepo + MarkdownStore', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-'));
     todosDir = join(dir, 'todos');
-    handle = openDb(join(dir, 'db.sqlite'));
     taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
     md = new MarkdownStore(todosDir, (id) => taskMeta.requireDir(id));
   });
   afterEach(() => {
-    handle.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -140,13 +117,6 @@ describe('TodoRepo + MarkdownStore', () => {
     md.writeBody(t.id, '正文里的关键词');
     expect(repo.get(t.id)?.bodyPath).toBe('progress.md');
     // 正文只存在于文件里 —— 没有数据库镜像，也没有索引文件。
-    expect(
-      handle.db
-        .prepare<[], { name: string }>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('todos','todos_fts')",
-        )
-        .all(),
-    ).toEqual([]);
     const raw = readFileSync(join(taskMeta.requireDir(t.id), 'progress.md'), 'utf8');
     expect(raw).toContain('正文里的关键词');
   });
@@ -435,184 +405,4 @@ describe('TodoRepo + MarkdownStore', () => {
     });
   });
 
-  it('migrates v13 → v14 by converting planned_for from INTEGER to TEXT', () => {
-    // Lay down a v13-shaped DB in its OWN tempdir (so we don't fight the
-    // outer rmSync in afterEach for an SQLite file we want to keep around
-    // long enough for openDb to reopen).
-    //
-    // We seed TWO rows:
-    //   - row A with planned_for set to today's local-midnight ms (the
-    //     common case from real v13 production data).
-    //   - row B with planned_for NULL (must stay NULL after migration).
-    // Both must survive the column rebuild — and then survive the v37
-    // hand-off from the database into the task's todo.json.
-    const v13Dir = mkdtempSync(join(tmpdir(), 'todo-list-v13-'));
-    const v13DbPath = join(v13Dir, 'db.sqlite');
-    const v13Handle = seedLegacyDb(v13DbPath, 13);
-    // Row A: planned_for stamped with today's local-midnight ms. We compute
-    // the same value the v13 code path did: setHours(0,0,0,0) in local tz.
-    const stampMs = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })();
-    v13Handle
-      .prepare(
-        'INSERT INTO todos (id, title, status, priority, body_path, created_at, updated_at, planned_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run('01ABCDEFGHJKMNPQRSTVWXYZAA', 'planned task', 'next', 'none', 'a.md', 1, 1, stampMs);
-    // Row B: null planned_for — must stay null after migration.
-    v13Handle
-      .prepare(
-        'INSERT INTO todos (id, title, status, priority, body_path, created_at, updated_at, planned_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run('01ABCDEFGHJKMNPQRSTVWXYZBB', 'unplanned task', 'next', 'none', 'b.md', 1, 1, null);
-    v13Handle.close();
-
-    // Re-open via the production migration pipeline; v14 should run cleanly.
-    const migrated = openDb(v13DbPath);
-    try {
-      const meta = migrated.db
-        .prepare<[], { version: number }>('SELECT MAX(version) as version FROM schema_meta')
-        .get();
-      // 断言"迁移跑到了最新"而不是硬编码某个版本号 —— 这个测试关心的是
-      // v13 库能一路升到 head 且数据完好，不是 head 恰好是几。硬编码会让
-      // 每次加 migration 都得改这里（之前就是这么过期的）。
-      expect(meta?.version).toBe(LATEST_SCHEMA_VERSION);
-
-      // v37 把 todos 表退休了 —— 数据在归档里，等着并进文件层。
-      expect(
-        migrated.db
-          .prepare<[], { name: string }>(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('todos','todos_fts')",
-          )
-          .all(),
-      ).toEqual([]);
-
-      // bootstrap 期：归档 → 任务目录。
-      const rows = readLegacyTaskArchive(v13Dir);
-      expect(rows).toHaveLength(2);
-      const store = new TaskMetaStore(join(v13Dir, 'todos'));
-      expect(importLegacyTaskRows(store, rows)).toBe(2);
-      const all = store.all();
-      expect(all).toHaveLength(2);
-
-      const a = all.find((t) => t.id === '01ABCDEFGHJKMNPQRSTVWXYZAA')!;
-      const b = all.find((t) => t.id === '01ABCDEFGHJKMNPQRSTVWXYZBB')!;
-
-      // A's stamp is now the local-date string for today.
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const todayKey = `${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}-${pad(new Date().getDate())}`;
-      expect(typeof a.plannedFor).toBe('string');
-      expect(a.plannedFor).toBe(todayKey);
-
-      // B's stamp stayed null.
-      expect(b.plannedFor).toBeNull();
-    } finally {
-      migrated.close();
-      rmSync(v13Dir, { recursive: true, force: true });
-    }
-  });
-
-  it('backfills missing terminal status timestamps from the last modification', () => {
-    // v30 / v31 补齐缺失的 done_at / cancelled_at —— 但那是在 SQL 层做的，
-    // 所以要断言的是「归档里的时间戳被补上了」，而不是数据库里的一列。
-    const legacyDir = mkdtempSync(join(tmpdir(), 'todo-list-backfill-'));
-    const legacyPath = join(legacyDir, 'db.sqlite');
-    const legacy = seedLegacyDb(legacyPath, 29);
-    const stamp = Date.now() - 86_400_000;
-    legacy
-      .prepare(
-        'INSERT INTO todos (id, title, status, priority, body_path, created_at, updated_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run('01ABCDEFGHJKMNPQRSTVWXYZCC', '旧版取消任务', 'cancelled', 'none', 'c.md', stamp, stamp, null);
-    legacy
-      .prepare(
-        'INSERT INTO todos (id, title, status, priority, body_path, created_at, updated_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run('01ABCDEFGHJKMNPQRSTVWXYZDD', '旧版完成任务', 'done', 'none', 'd.md', stamp, stamp, null);
-    legacy.close();
-
-    const migrated = openDb(legacyPath);
-    try {
-      const rows = readLegacyTaskArchive(legacyDir);
-      const cancelled = rows.find((row) => row.id === '01ABCDEFGHJKMNPQRSTVWXYZCC')!;
-      const done = rows.find((row) => row.id === '01ABCDEFGHJKMNPQRSTVWXYZDD')!;
-      // cancelled_at / done_at 都从 updated_at 补齐了。
-      expect(cancelled.cancelledAt).toBe(stamp);
-      expect(done.doneAt).toBe(stamp);
-    } finally {
-      migrated.close();
-      rmSync(legacyDir, { recursive: true, force: true });
-    }
-  });
-
-  it('migrations never issue synchronous FTS5 full-table rebuilds', () => {
-    // `INSERT INTO todos_fts(todos_fts) VALUES('rebuild')` tokenizes every
-    // row's title+body on the main thread during boot, before any window
-    // paints. On databases with hundreds of todos + bodies, that turns into
-    // a multi-second "未响应" hang right after launch. The v8 migration
-    // shipped with one because v8 rebuilt the content table; v14 and any
-    // future migrations that don't touch title/body must NOT include it.
-    //
-    // Read the migration source and assert no migration script issues the
-    // rebuild command. This is a static check — catches a regression at
-    // test time before users hit it at boot time.
-    const schemaSrc = readFileSync(
-      new URL('../../src/main/db/schema.ts', import.meta.url),
-      'utf8',
-    );
-    // Walk each migration's SQL block. Migrations are `{ version, sql }`
-    // literals; isolate each block by version number.
-    const migrations = [...schemaSrc.matchAll(/version:\s*(\d+),[\s\S]*?sql:\s*`([\s\S]*?)`/g)];
-    expect(migrations.length).toBeGreaterThan(0);
-    for (const m of migrations) {
-      const version = Number(m[1]);
-      const sql = m[2];
-      const hasRebuild = /INSERT\s+INTO\s+todos_fts\s*\(\s*todos_fts\s*\)\s*VALUES\s*\(\s*'rebuild'\s*\)/i.test(sql);
-      // v8 is the only exception: it had to rebuild because it rebuilt the
-      // content table. All later migrations leave title/body untouched, so
-      // they must not include the rebuild.
-      if (version === 8) {
-        expect(hasRebuild, `v8 should still include FTS rebuild`).toBe(true);
-      } else {
-        expect(
-          hasRebuild,
-          `migration v${version} must NOT include 'INSERT INTO todos_fts VALUES(''rebuild'')' — ` +
-            `it tokenizes every row synchronously on first boot and hangs the window`,
-        ).toBe(false);
-      }
-    }
-  });
-
-  it('v33 retires the dead tables that no code ever read or wrote', () => {
-    // link_index / ai_memory / ai_cost_log / memos 都是「建了但没人用」的早期
-    // 设计：查遍 src/ 与 tests/ 只有建表语句本身。留着它们只会让人以为这些
-    // 功能还在用 —— 而且新建库时也不该再创建它们。
-    const dead = ['link_index', 'ai_memory', 'ai_cost_log', 'memos'];
-    const rows = handle.db
-      .prepare<[], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('link_index','ai_memory','ai_cost_log','memos')",
-      )
-      .all();
-    expect(rows.map(row => row.name)).toEqual([]);
-
-    // 老库里这些表可能还在 —— 迁移必须真的把它们删掉，而不是留着不管。
-    const legacy = new Database(join(dir, 'legacy.db'));
-    legacy.exec(`
-      CREATE TABLE schema_meta (version INTEGER PRIMARY KEY);
-      INSERT INTO schema_meta(version) VALUES (32);
-      CREATE TABLE link_index (from_id TEXT NOT NULL, to_id TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(from_id, to_id, kind));
-      CREATE TABLE ai_memory (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, source_invocation_id TEXT);
-      CREATE TABLE ai_cost_log (id INTEGER PRIMARY KEY AUTOINCREMENT, invocation_id TEXT NOT NULL, skill_id TEXT NOT NULL, model TEXT NOT NULL, duration_ms INTEGER NOT NULL, tokens_in INTEGER, tokens_out INTEGER, cost_usd REAL NOT NULL, created_at INTEGER NOT NULL);
-      CREATE TABLE memos (id TEXT PRIMARY KEY, todo_id TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
-    `);
-    legacy.close();
-    const migrated = openDb(join(dir, 'legacy.db'));
-    try {
-      const leftover = migrated.db
-        .prepare<[], { name: string }>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('link_index','ai_memory','ai_cost_log','memos')",
-        )
-        .all();
-      expect(leftover).toEqual([]);
-      expect(migrated.db.prepare('SELECT MAX(version) AS version FROM schema_meta').get()).toEqual({ version: LATEST_SCHEMA_VERSION });
-    } finally { migrated.close(); }
-  });
 });

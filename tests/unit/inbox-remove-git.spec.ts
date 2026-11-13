@@ -6,8 +6,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { InboxStore } from '../../src/main/files/inbox';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
@@ -36,7 +35,6 @@ function productionHandler(inbox: InboxStore, todosDir: string, broadcastDataCha
 describe('inbox.remove Git history', () => {
   let root: string;
   let todosDir: string;
-  let db: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let inbox: InboxStore;
   let broadcast: ReturnType<typeof vi.fn>;
@@ -45,7 +43,6 @@ describe('inbox.remove Git history', () => {
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'inbox-remove-git-'));
     todosDir = join(root, 'todos');
-    db = openDb(join(root, 'todos.db'));
     const taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
@@ -54,7 +51,6 @@ describe('inbox.remove Git history', () => {
     await gitHistory.ensureGitRepo(todosDir);
   });
   afterEach(() => {
-    db.close();
     // root is the exact newly created test directory, never user task data.
     expect(resolve(root).startsWith(resolve(tmpdir()) + sep)).toBe(true);
     rmSync(root, { recursive: true, force: true });

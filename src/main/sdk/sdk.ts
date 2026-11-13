@@ -4,7 +4,7 @@
 // This is the in-process equivalent of the ACP transport: a programmatic
 // handle to TODO + content + drawing ops that mirrors the IPC channels.
 
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import * as gitHistory from '../git-history';

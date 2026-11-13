@@ -15,11 +15,10 @@
 import { app } from 'electron';
 import { statSync, existsSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
-import { SCHEMA_VERSION } from '../db/schema-version';
+import { DATA_LAYOUT_VERSION } from '../../shared/constants';
 import { startupState } from '../startup-state';
 import { logPath, logger } from '../logger';
 import type { SettingsStore } from '../settings/store';
-import type Database from 'better-sqlite3';
 import type { TodoStatus } from '../../shared/todo-types';
 import type { DiagnosticsBundle } from '../../shared/ipc-schema';
 
@@ -30,8 +29,6 @@ const LOG_TAIL_LINES = 200;
  *  statSync for the data dirs which is local FS only. */
 export function buildDiagnosticsBundle(opts: {
   settings: SettingsStore;
-  /** 遗留库句柄 —— 1.1.0 起新装没有库，诊断包照常生成。 */
-  db?: Database.Database;
   /** 任务计数（v37 起任务住在文件里，不再查库）。 */
   taskCounts?: { total: number; byStatus: Partial<Record<TodoStatus, number>> };
   /** Function returning bytes-of-dir (null if path doesn't exist).
@@ -81,7 +78,7 @@ export function buildDiagnosticsBundle(opts: {
       node: process.versions.node,
       chrome: process.versions.chrome ?? 'unknown',
     },
-    schemaVersion: SCHEMA_VERSION,
+    dataLayoutVersion: DATA_LAYOUT_VERSION,
     startup: startupSnapshot,
     aiProvider: {
       name: v.provider,
@@ -92,12 +89,10 @@ export function buildDiagnosticsBundle(opts: {
     },
     taskCounts: { total: totalTasks, byStatus },
     dataSizes: {
-      dbBytes: dirSize(join(dataDir, 'todos.db')),
       aiWorkspaceBytes: dirSize(join(settings.getAIWorkspaceDir(), 'conversations')),
       todosBytes: dirSize(join(dataDir, 'todos')),
       drawingsBytes: dirSize(join(dataDir, 'drawings')),
       attachmentsBytes: dirSize(join(dataDir, 'attachments')),
-      aiSessionsBytes: dirSize(join(dataDir, 'pi-sdk', 'sessions')),
     },
     sdkBridgeEnabled: v.sdkBridge.enabled,
     recentLogs: logTail,

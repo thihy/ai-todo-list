@@ -5,7 +5,7 @@ import { logger } from '../logger';
 import type { ResolvedEndpoint } from '../ai/endpoints';
 import type { AIContextSnapshot } from '../../shared/ai-context';
 import { aiCompactionNoticeSchema, type AICompactionNotice } from '../../shared/ai-compaction';
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import type { DrawingCanvasHost } from '../drawing/canvas-host';
@@ -17,7 +17,6 @@ import { globalSkillRoots, type FileAccessSettings } from './file-access';
 interface ToolExecution { name: string; arguments: unknown }
 export type PreToolDecision = { kind: 'allow' } | { kind: 'deny'; reason: string } | { kind: 'ask'; reason?: string };
 import { toolInterruptionState } from '../../shared/tool-interruption';
-import type Database from 'better-sqlite3';
 import { decodeUserMessage, type UserIntent } from '../../shared/task-creation';
 import { startLoopProbe, stopLoopProbe, logBootDone } from './boot-probe';
 import type { TaskMetaStore } from '../files/task-meta';
@@ -29,9 +28,6 @@ export interface AIRuntimeDeps {
   drawings: DrawingStore;
 
   conversations: ConversationStore;
-  /** 遗留的 better-sqlite3 handle。1.1.0 起对话与任务都不写库了，
-   *  只有迁移老库时才会短暂存在 —— 可选。 */
-  db?: Database.Database;
   /** 附件 / 粘贴图片落盘的目录，首次使用自动 mkdir -p */
   attachmentsDir: string;
   /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */

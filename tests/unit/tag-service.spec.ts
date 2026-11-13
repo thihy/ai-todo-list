@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { SettingsStore } from '../../src/main/settings/store';
 import { TagService } from '../../src/main/tags/tag-service';
 import { TaskMetaStore } from '../../src/main/files/task-meta';

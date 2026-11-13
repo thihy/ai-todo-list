@@ -11,8 +11,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { InboxStore } from '../../src/main/files/inbox';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
 import { TaskDirectoryStore } from '../../src/main/files/task-directories';
@@ -20,7 +19,6 @@ import * as paths from '../../src/main/files/paths';
 
 describe('InboxStore per-task layout', () => {
   let dir: string;
-  let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let inbox: InboxStore;
   let taskMeta: TaskMetaStore;
@@ -28,7 +26,6 @@ describe('InboxStore per-task layout', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-inbox-'));
-    handle = openDb(join(dir, 'db.sqlite'));
     todosDir = join(dir, 'todos');
     taskMeta = new TaskMetaStore(todosDir);
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
@@ -44,7 +41,6 @@ describe('InboxStore per-task layout', () => {
     );
   });
   afterEach(() => {
-    handle.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -146,7 +142,7 @@ describe('InboxStore per-task layout', () => {
     expect(reloaded.filePath).toContain(att.id);
   });
 
-  it('rename：附件只改自己那一条记录，没有 companion document 行（schema v21）', () => {
+  it('rename：附件只改自己那一条记录', () => {
     const t = repo.create({ title: 'T' });
     const src = join(dir, 'a.png');
     writeFileSync(src, 'p', 'utf8');
@@ -174,13 +170,6 @@ describe('InboxStore per-task layout', () => {
     expect(existsSync(oldPath)).toBe(false);
     expect(existsSync(reloaded.filePath)).toBe(true);
     expect(readFileSync(reloaded.filePath, 'utf8')).toBe('p');
-    // task_documents 已经不存在了 —— 附件不再伪装成文档。
-    const tables = handle.db
-      .prepare<[], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task_documents'",
-      )
-      .all();
-    expect(tables).toHaveLength(0);
   });
 
   it('rename：中文新名原样落进正文 alt（磁盘名才走 sanitizeName）', () => {

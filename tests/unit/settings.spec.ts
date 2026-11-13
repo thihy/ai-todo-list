@@ -42,15 +42,10 @@ describe('SettingsStore', () => {
     const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
     expect(saved).not.toHaveProperty('theme');
   });
-  it('renames the legacy workspace directory to ai-workspace on upgrade', () => {
+  it('resolves the AI workspace under the data dir', () => {
     const dataDir = join(dir, 'data');
     store.patch({ dataDir });
-    const legacy = join(dataDir, 'dsh_workspace'); mkdirSync(legacy, { recursive: true });
-    writeFileSync(join(legacy, 'keep.txt'), 'original');
-    // 1.1.0：旧目录被改名成 ai-workspace，用户文件原样带走。
     expect(new SettingsStore(dir).getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
-    expect(readFileSync(join(dataDir, 'ai-workspace', 'keep.txt'), 'utf8')).toBe('original');
-    expect(existsSync(legacy)).toBe(false);
   });
   it('persists compact size, placement, floating preference and opacity', () => {
     store.patch({ compactWindow: { enabled: false, opacity: .6, alwaysOnTop: false, manualSize: true,

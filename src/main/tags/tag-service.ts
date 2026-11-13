@@ -26,7 +26,6 @@ import type {
   CleanupPreviewUnused,
   CleanupSkippedEntry,
 } from '../../shared/ipc-schema';
-import type { LegacyTagCatalogRow } from '../db/tag-legacy';
 import type { SettingsStore } from '../settings/store';
 
 /** 目录里的一条（还没有用量统计）。 */
@@ -438,42 +437,4 @@ export class CleanupError extends Error {
  */
 function candidateKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-/**
- * 把旧 `tag_catalog` 表里的目录并进配置文件（v35 迁移的交接）。
- *
- * 幂等：同名以旧表为准（v17 起表才是权威源），只在配置里出现的名字保留。
- * 返回新并入的条目数。
- */
-export function importLegacyTagCatalog(
-  settings: SettingsStore,
-  rows: LegacyTagCatalogRow[],
-): number {
-  const existing = settings.getTagCatalog();
-  const byName = new Map(existing.map((entry) => [entry.name, entry]));
-  let added = 0;
-  for (const row of rows) {
-    const name = typeof row.name === 'string' ? row.name.trim() : '';
-    if (!name) continue;
-    const color =
-      typeof row.color === 'string' && row.color.trim() ? row.color.trim() : DEFAULT_COLOR;
-    const retiredAt =
-      typeof row.retired_at === 'number' && Number.isFinite(row.retired_at)
-        ? row.retired_at
-        : null;
-    const current = byName.get(name);
-    if (current) {
-      current.color = color;
-      current.retiredAt = retiredAt;
-      continue;
-    }
-    const entry = { name, color, retiredAt };
-    byName.set(name, entry);
-    existing.push(entry);
-    added += 1;
-  }
-  if (!existing.length) return 0;
-  settings.setTagCatalog(existing);
-  return added;
 }

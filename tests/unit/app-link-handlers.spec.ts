@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 import { LinkAppStore } from '../../src/main/settings/link-app-store';
 import { SettingsStore } from '../../src/main/settings/store';
 import { DocumentStore, LinkStore } from '../../src/main/files/documents';
@@ -41,7 +40,6 @@ vi.mock('../../src/main/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn()
 
 describe('application link IPC boundaries', () => {
   let dir: string;
-  let handle: ReturnType<typeof openDb>;
   let repo: LinkAppStore;
   let links: LinkStore;
   let todoId: string;
@@ -51,7 +49,6 @@ describe('application link IPC boundaries', () => {
     vi.clearAllMocks();
     h.handlers.clear();
     dir = mkdtempSync(join(tmpdir(), 'app-links-'));
-    handle = openDb(join(dir, 'todos.db'));
     // 应用链接配置住在配置文件里 —— 用一个独立的 userData 目录，
     // 别和 todos.db 混在一起。
     repo = new LinkAppStore(new SettingsStore(join(dir, 'userData')));
@@ -64,7 +61,6 @@ describe('application link IPC boundaries', () => {
     registerDocumentHandlers(new DocumentStore(), links, () => dir, dir, repo);
   });
   afterEach(() => {
-    handle.close();
     rmSync(dir, { recursive: true, force: true });
   });
   it('renders in main, rejects disabled templates and edits original snapshots after deletion', async () => {

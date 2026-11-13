@@ -2,7 +2,7 @@
 
 import { BrowserWindow } from 'electron';
 import { okResult, failResult, register } from './router';
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import { renameTaskDir, writeTodoJson } from '../files/rename-hooks';
 import { logger } from '../logger';

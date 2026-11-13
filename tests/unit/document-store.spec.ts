@@ -26,8 +26,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '../../src/main/db/schema';
-import { TodoRepo } from '../../src/main/db/todo-repo';
+import { TodoRepo } from '../../src/main/files/todo-repo';
 
 import { DocumentStore, LinkStore, fileVersion } from '../../src/main/files/documents';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
@@ -37,7 +36,6 @@ import * as paths from '../../src/main/files/paths';
 
 describe('DocumentStore 文件即文档（schema v21）', () => {
   let dir: string;
-  let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
 
   let docs: DocumentStore;
@@ -47,7 +45,6 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-'));
     todosDir = join(dir, 'todos');
-    handle = openDb(join(dir, 'db.sqlite'));
     taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
     // MarkdownStore 只在「桥接旧正文」那条用例里出现：它模拟 v21 之前遗留的
@@ -56,7 +53,6 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
     docs = new DocumentStore();
   });
   afterEach(() => {
-    handle.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -96,14 +92,13 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
     expect(() => docs.read(id, '文档.md', taskDir)).toThrow();
   });
 
-  it('rejects stale saves after external edits, without DB document tables', () => {
+  it('rejects stale saves after external edits', () => {
     const { id, taskDir } = newTask('冲突');
     docs.saveContent(taskDir, id, 'A.md', 'before');
     const before = docs.read(id, 'A.md', taskDir);
     writeFileSync(join(taskDir, 'A.md'), 'external');
     expect(() => docs.saveContent(taskDir, id, 'A.md', 'overwrite', before.version)).toThrow(/version_conflict/);
     expect(readFileSync(join(taskDir, 'A.md'), 'utf8')).toBe('external');
-    expect(handle.db.prepare("SELECT name FROM sqlite_master WHERE name IN ('document_versions', 'drawings')").all()).toEqual([]);
   });
 
   it('imports only supported files and keeps colliding source and destination contents', () => {
@@ -315,18 +310,15 @@ describe('DocumentStore 文件即文档（schema v21）', () => {
 
 describe('DocumentStore 扫描缓存', () => {
   let dir: string;
-  let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let todosDir: string;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-cache-'));
     todosDir = join(dir, 'todos');
-    handle = openDb(join(dir, 'db.sqlite'));
     repo = new TodoRepo(undefined, { store: new TaskMetaStore(todosDir) });
   });
   afterEach(() => {
-    handle.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -358,7 +350,6 @@ describe('DocumentStore 扫描缓存', () => {
 
 describe('LinkStore CRUD（schema v21）', () => {
   let dir: string;
-  let handle: ReturnType<typeof openDb>;
   let repo: TodoRepo;
   let links: LinkStore;
 
@@ -367,14 +358,12 @@ describe('LinkStore CRUD（schema v21）', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'todo-list-links-'));
     const todosDir = join(dir, 'todos');
-    handle = openDb(join(dir, 'db.sqlite'));
     taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
   });
   afterEach(() => {
-    handle.close();
     rmSync(dir, { recursive: true, force: true });
   });
 

@@ -1,5 +1,4 @@
-import type Database from 'better-sqlite3';
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import type { ConversationStore } from '../files/conversation-store';
@@ -15,8 +14,6 @@ export interface DomainToolDeps {
   drawings: DrawingStore;
   conversations: ConversationStore;
   settings: SettingsStore;
-  /** 遗留库句柄 —— 1.1.0 起不再需要（见 AIRuntimeDeps）。 */
-  db?: Database.Database;
   attachmentsDir: string;
   /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
   taskMeta: TaskMetaStore;

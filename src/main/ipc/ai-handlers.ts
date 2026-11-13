@@ -12,12 +12,11 @@ import { getDrawingCanvasHost } from './drawing-canvas-handlers';
 import { logger } from '../logger';
 import type { AIStreamEvent } from '../../shared/ai-types';
 import type { DataScope } from '../../shared/todo-list-api';
-import type { TodoRepo } from '../db/todo-repo';
+import type { TodoRepo } from '../files/todo-repo';
 import type { ConversationStore } from '../files/conversation-store';
 import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import * as composerInbox from '../ai/composer-inbox';
-import type Database from 'better-sqlite3';
 import type { TaskMetaStore } from '../files/task-meta';
 
 interface HandlerDeps {
@@ -28,8 +27,6 @@ interface HandlerDeps {
   conversations: ConversationStore;
   md: MarkdownStore;
   drawings: DrawingStore;
-  /** 遗留库句柄 —— 1.1.0 起对话与任务都不写库了，可选。 */
-  db?: Database.Database;
   /** Absolute path to the directory where inbox attachments are copied
    *  on disk; used by the AI tool surface for inbox.attach / attachBlob. */
   attachmentsDir: string;
@@ -60,7 +57,6 @@ function buildRuntimeDeps(): AIRuntimeDeps | null {
     md: deps.md,
     drawings: deps.drawings,
     conversations: deps.conversations,
-    db: deps.db,
     attachmentsDir: deps.attachmentsDir,
     taskMeta: deps.taskMeta,
     settings: deps.settings,

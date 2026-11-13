@@ -5,7 +5,6 @@ export type StartupPhase =
   | 'boot'           // 进程已 fork,whenReady 尚未到达
   | 'settings'       // 设置 store 读取
   | 'data-dir'       // 数据目录创建
-  | 'db-open'        // 数据库打开 + 迁移
   | 'file-stores'    // markdown / drawing / document / inbox stores 构造
   | 'ipc'            // 业务 IPC handler 注册
   | 'window'         // 主窗口创建

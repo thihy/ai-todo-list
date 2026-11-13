@@ -12,7 +12,7 @@
 
 ## Storage
 
-`pet-agent/storage` 提供 `MemoryRepository` 和 `SqliteRepository`。后者接收同步 `exec`/`prepare().get/run` 连接（better-sqlite3 或 node:sqlite），数据库连接由宿主持有和关闭。只写 pet_agent_state 表，使用 BEGIN IMMEDIATE/COMMIT/ROLLBACK 原子提交；不访问其他应用数据库。schema 版本不匹配时拒绝启动。工作、待送输入和 outbox 同时提交。
+`pet-agent/storage` 提供 `MemoryRepository` 和 `FileRepository`。后者把整份 Agent 状态写进一个 JSON 文件，走「临时文件 + rename」保证原子性；schema 版本不匹配时拒绝启动。工作、待送输入和 outbox 同时提交。2.0 起不再有 SQLite 仓储。
 
 投递是至少一次：ConversationRuntime.notify 必须按 notice.id 去重，Executor 必须按 input.id 去重。未确认输入在恢复时重放，故非幂等业务操作需宿主自己核对执行结果。关闭应用不意味着进程继续运行；重启将中断 attempt 转回队列，保留历史。取消/被替换 attempt 的晚到结果仅记录历史，不发布为成功。执行器必须响应 AbortSignal 并使 run 最终结束。
 

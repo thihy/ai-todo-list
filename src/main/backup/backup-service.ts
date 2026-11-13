@@ -1,26 +1,23 @@
 import { cpSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { app } from 'electron';
-import type Database from 'better-sqlite3';
 import type { BackupManifest } from '../../shared/ipc-schema';
-import { SCHEMA_VERSION } from '../db/schema-version';
-import { CONFIG_FILENAME } from '../../shared/constants';
+import {
+  ATTACHMENTS_SUBDIR,
+  CONFIG_FILENAME,
+  DATA_LAYOUT_VERSION,
+  DRAWINGS_SUBDIR,
+  TODOS_SUBDIR,
+} from '../../shared/constants';
 import { logger } from '../logger';
 
-const TODOS_SUBDIR = 'todos';
-const DRAWINGS_SUBDIR = 'drawings';
-const ATTACHMENTS_SUBDIR = 'attachments';
-
 export interface CreateBackupOptions {
-  /** Absolute path to the live data directory (the one with todos.db in it). */
+  /** Absolute path to the live data directory root. */
   rootDir: string;
   /** 标签目录条数 —— 目录住在 config.json，备份清单要如实记录。 */
   tagCount?: number;
   /** 存活任务数 —— v37 起任务住在文件里，由调用方数好传进来。 */
   todoCount?: number;
-  /** better-sqlite3 handle for the live DB. Used via `.backup(destPath)`.
-   *  1.1.0 起新装没有库 —— 可选，没有就跳过库段。 */
-  db?: Database.Database;
   /** AI 工作区目录 —— 对话列表与对话记录住在里面，备份必须带上。 */
   aiWorkspaceDir?: string;
   /** Absolute path to the directory the user picked via the folder picker.
@@ -62,18 +59,6 @@ export function backupFolderName(now: Date = new Date()): string {
   return `todo-list-backup-${stamp}-${rand}`;
 }
 
-/** Read the schema version out of a fresh SELECT, not the in-process
- *  constant — that way the manifest reflects what's actually IN the DB
- *  (a future code upgrade could ship migrations that the current process
- *  hasn't run yet, but the DB on disk is at the older version). */
-function readSchemaVersion(db?: Database.Database): number {
-  if (!db) return SCHEMA_VERSION;
-  const row = db
-    .prepare<[], { v: number | null }>('SELECT MAX(version) AS v FROM schema_meta')
-    .get();
-  return row?.v ?? 0;
-}
-
 /** 数一数工作区里有多少条对话（每个对话目录一份 conversation.json）。 */
 function countConversations(workspaceDir?: string): number {
   if (!workspaceDir) return 0;
@@ -87,15 +72,14 @@ function countConversations(workspaceDir?: string): number {
   }
 }
 
-/** Build a `BackupManifest` from SQLite metadata + filesystem stat.
+/** Build a `BackupManifest` from filesystem stat + the data-layout version.
  *  Pure read — does not copy any bytes. The caller passes the
  *  section sizes already computed by the copy loop. */
 export function buildManifest(opts: {
   rootDir: string;
-  db?: Database.Database;
   /** AI 工作区目录（对话列表 + 对话记录）。 */
   aiWorkspaceDir?: string;
-  sections: { db: number; todos: number; drawings: number; attachments: number; config: number; aiWorkspace: number };
+  sections: { todos: number; drawings: number; attachments: number; config: number; aiWorkspace: number };
   includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean; aiWorkspace: boolean };
   /** 标签目录条数。v35 起目录住在 config.json 里，不再是数据库中的一张表。 */
   tagCount?: number;
@@ -113,7 +97,7 @@ export function buildManifest(opts: {
   // 上的附件文件数得出（备份里真正带走的正是这些文件）。
   const inboxCount = countAttachmentFiles(join(opts.rootDir, TODOS_SUBDIR));
   return {
-    schemaVersion: readSchemaVersion(opts.db),
+    dataLayoutVersion: DATA_LAYOUT_VERSION,
     generatedAt: new Date().toISOString(),
     appVersion: app.getVersion(),
     // Basename only — never the absolute source path. Sharing a
@@ -139,14 +123,12 @@ export function buildManifest(opts: {
       aiSessions: false,
     },
     sizes: {
-      db: opts.sections.db,
       todos: opts.sections.todos,
       drawings: opts.sections.drawings,
       attachments: opts.sections.attachments,
       config: opts.sections.config,
       aiWorkspace: opts.sections.aiWorkspace,
       total:
-        opts.sections.db +
         opts.sections.todos +
         opts.sections.drawings +
         opts.sections.attachments +
@@ -211,7 +193,7 @@ function copySectionIfExists(srcDir: string, destSection: string): number {
  *  Throws `BackupError` with a typed code on any failure; the
  *  renderer's IPC layer maps these to user-visible messages. */
 export async function createBackup(opts: CreateBackupOptions): Promise<CreateBackupResult> {
-  const { rootDir, db, destDir } = opts;
+  const { rootDir, destDir } = opts;
   if (!existsSync(rootDir)) {
     throw new BackupError('source_missing', '源数据目录不存在');
   }
@@ -231,17 +213,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
 
   const t0 = Date.now();
   try {
-    // 1) SQLite online backup. better-sqlite3's `.backup(path)` is a
-    //    synchronous wrapper around `sqlite3_backup_init/_step/_finish`
-    //    — exactly the primitive SQLite recommends for live backups.
-    //    Handles WAL correctly: all committed tx are included, in-flight
-    //    tx either complete or are skipped, no torn writes.
-    const dbDest = join(backupPath, 'todos.db');
-    let dbSize = 0;
-    if (opts.db) {
-      await opts.db.backup(dbDest);
-      dbSize = statSync(dbDest).size;
-    }
+    // 1) 数据全是文件 —— 整份拷贝即可，没有数据库在线备份那一套。
 
     // 2) Durable file projections. Each is copied only if it exists
     //    (a fresh install may legitimately have no `attachments/`).
@@ -291,12 +263,10 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
 
     const manifest = buildManifest({
       rootDir,
-      db,
       aiWorkspaceDir: workspaceDir,
       tagCount: opts.tagCount,
       todoCount: opts.todoCount,
       sections: {
-        db: dbSize,
         todos: todosBytes,
         drawings: drawingsBytes,
         attachments: attachmentsBytes,
@@ -311,13 +281,8 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       'utf-8',
     );
 
-    // Reference the constant so tree-shakers / minifiers keep it
-    // (and so a future bug where SCHEMA_VERSION drifts from the
-    // manifest's schemaVersion field is caught at type-check time).
-    void SCHEMA_VERSION;
-
     logger.info(
-      `backup: wrote ${backupPath} (db=${dbSize}B todos=${todosBytes}B ` +
+      `backup: wrote ${backupPath} (todos=${todosBytes}B ` +
         `drawings=${drawingsBytes}B attachments=${attachmentsBytes}B config=${configBytes}B) ` +
         `in ${Date.now() - t0}ms`,
     );

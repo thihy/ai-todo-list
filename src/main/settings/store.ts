@@ -328,7 +328,7 @@ export class SettingsStore {
     const previous = this.workspaceAssociation;
     if (previous?.dataDir === dataDir && previous.configured === configured) return previous.path;
     // 解析时顺带完成旧 `dsh_workspace` → `ai-workspace` 的一次性迁移。
-    const path = ensureAIWorkspace(dataDir, configured).path;
+    const path = ensureAIWorkspace(dataDir, configured);
     this.workspaceAssociation = { dataDir, configured, path };
     return path;
   }

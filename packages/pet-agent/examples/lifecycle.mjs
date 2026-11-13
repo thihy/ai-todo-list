@@ -1,18 +1,18 @@
 // Node 22+ demonstration: no Electron, model credentials or application imports.
-import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { PetAgent } from '../dist/index.js';
-import { SqliteRepository } from '../dist/storage.js';
+import { FileRepository } from '../dist/storage.js';
+
 const root = mkdtempSync(join(tmpdir(), 'pet-agent-demo-'));
+const stateFile = join(root, 'state.json');
 const trace = [], notices = [];
 const tick = () => new Promise(resolve => setTimeout(resolve, 15));
-let release, turns = 0, db, agent;
+let release, turns = 0, agent;
 function open() {
-  db = new DatabaseSync(join(root, 'pet.sqlite'));
-  agent = new PetAgent({ repository: new SqliteRepository(db),
+  agent = new PetAgent({ repository: new FileRepository(stateFile),
     policy: { accept: async r => ({ scope: r.scope, tools: [], reference: r.message.id }), followUp: async (_w, m) => m.text === '最近一年' },
     conversation: { respond: async m => trace.push(`chat:${m.text}`), notify: async n => notices.push(n) },
     executor: { run: async e => {
@@ -37,7 +37,7 @@ try {
   const other = await agent.accept({ message: { id: 'other', conversationId: 'main', text: '其他工作' }, title: '其他工作', scope: '其他工作' });
   agent.clarify({ id: 'unclear', conversationId: 'main', text: '继续' }, [work.id, other.id]);
   release(); await tick(); assert.equal(agent.get(work.id).status, 'attention');
-  await agent.close(); db.close(); open();
+  await agent.close(); open();
   assert.equal(agent.get(work.id).status, 'attention');
   await agent.followUp(work.id, { id: 'answer', conversationId: 'main', text: '最近一年' }); await tick();
   assert.equal(agent.get(work.id).status, 'failed');
@@ -45,4 +45,4 @@ try {
   assert(notices.some(n => n.kind === 'clarification')); assert(notices.some(n => n.kind === 'result'));
   assert.equal(agent.get(work.id).attempts.length, 3);
   console.log(JSON.stringify({ status: 'passed', trace, notices: notices.map(n => ({ kind: n.kind, text: n.text })) }, null, 2));
-} finally { await agent?.close(); db?.close(); rmSync(root, { recursive: true, force: true }); }
+} finally { await agent?.close(); rmSync(root, { recursive: true, force: true }); }
