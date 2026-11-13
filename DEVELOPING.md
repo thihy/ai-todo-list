@@ -60,7 +60,7 @@ src/
 ├── main/                       Electron main process
 │   ├── index.ts                bootstrap, single-instance lock, IPC wiring
 │   ├── ipc/                    handler modules + router
-│   ├── db/                     better-sqlite3 schema + repositories
+│   ├── db/                     legacy SQLite schema + v36/v37/v38 migration helpers (DB retired in 1.1.0)
 │   ├── files/                  Markdown + drawing storage
 │   ├── dsh/                    DSH runtime: eager container handle + lazy dsh-runtime.ts + LLM adapter + skills + pricing + endpoints
 │   ├── sdk/                    external TodoListSdk + JSON-RPC bridge
@@ -68,7 +68,8 @@ src/
 │   ├── shortcuts/              global hotkey + capture window
 │   ├── tray/                   system tray menu
 │   ├── clipboard/              tray-triggered clipboard save
-│   └── updater/                electron-updater integration
+│   ├── updates/                auto-update compatibility stub (disabled since 1.0.0-rc22)
+│   └── updater/                legacy re-export of the stub above
 ├── preload/
 │   └── index.ts                contextBridge → window.todoList.*
 ├── renderer/                   React app
@@ -159,12 +160,19 @@ The job installs, rebuilds native modules for Electron's ABI, builds, packages
 the NSIS installer, and attaches the `.exe`, its `.blockmap`, and the update
 metadata to the GitHub Release for that tag.
 
-**It does not publish to the auto-update feed.** `package.json` →
-`build.publish` points at the **GitCode** generic provider, which is what the
-in-app `electron-updater` reads (`src/main/updater/updater.ts`). The release job
-therefore runs `electron-builder --publish never` and uploads to the GitHub
-Release itself, so tagging can never push a half-formed update to the live feed.
-Releasing to GitCode stays a separate, deliberate step.
+**There is no auto-update feed.** Auto-update was removed together with the
+offline policy in 1.0.0-rc22: `package.json` carries no `build.publish` entry,
+the app never loads `electron-updater`, and `src/main/updates/updater.ts` is a
+compatibility stub (`setUpAutoUpdater()` returns false, `checkNow()` throws
+"自动更新已禁用，请使用离线安装包升级。"). `src/main/updater/updater.ts` only
+re-exports that stub. The job therefore runs `electron-builder --publish never`
+and uploads to the GitHub Release itself — tagging can never push a
+half-formed update anywhere, because nothing consumes updates.
+
+Releasing to GitCode stays a separate, deliberate step:
+`cmd /c scripts\release-win.cmd` builds the installer locally, then
+`node scripts/publish-gitcode-release.mjs --tag v<version> --notes <file>
+--assets <files>` creates the GitCode release and uploads the assets.
 
 Artifacts are **unsigned** — CI has no signing certificate, and
 `CSC_IDENTITY_AUTO_DISCOVERY=false` stops electron-builder from stalling while

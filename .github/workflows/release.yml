@@ -3,11 +3,12 @@ name: Release
 # Tag-driven packaging. Push a `v*` tag and this builds the installer and
 # attaches it to the GitHub Release for that tag.
 #
-# NOTE on publishing: package.json → build.publish points at the **GitCode**
-# generic provider, because that is what the in-app electron-updater reads
-# (see src/main/updater/updater.ts). We therefore build with
-# `--publish never` and upload artifacts to the GitHub Release ourselves, so
-# packaging a tag can never push a half-formed update to the live feed.
+# NOTE on publishing: there is no auto-update feed. Auto-update was removed
+# with the offline policy in 1.0.0-rc22 — package.json has no build.publish
+# entry and the app never loads electron-updater (src/main/updates/updater.ts
+# is a compatibility stub). We therefore build with `--publish never` and
+# upload artifacts to the GitHub Release ourselves, so packaging a tag can
+# never push a half-formed update anywhere.
 on:
   push:
     tags:

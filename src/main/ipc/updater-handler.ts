@@ -1,24 +1,23 @@
 // Auto-updater IPC handlers. Wires the renderer-side "检查更新"
-// / "立即重启" UI to the electron-updater wrapper in
+// / "立即重启" UI to the compatibility stub in
 // `../updates/updater.ts`. Three channels:
 //
-//   app.updater.status — sync read of the latest known feed state.
-//   app.updater.check  — user-initiated feed check; returns the
-//                        post-check status or a typed error code
+//   app.updater.status — sync read of the (never-changing) status.
+//   app.updater.check  — user-initiated check; the stub always
+//                        throws "自动更新已禁用，请使用离线安装包升级。",
+//                        which is surfaced as a typed error code
 //                        so the renderer can render a useful
 //                        message instead of swallowing failure.
-//   app.updater.install — quitAndInstall. Triggers app restart.
+//   app.updater.install — quitAndInstall. The stub throws too.
 //
-// The auto-check is wired separately (see setUpAutoUpdater's
-// 5 s delayed check) and pushes `app:update-available` /
-// `app:update-downloaded` events to all BrowserWindows. The
-// renderer subscribes to those events to keep its local UI in
-// sync with the auto-check's progress.
+// Auto-update was removed together with the offline policy in
+// 1.0.0-rc22: nothing here reaches the network, and there is no
+// `app:update-available` / `app:update-downloaded` event any more.
+// The channels stay so the renderer can keep showing the
+// "自动更新已禁用" explanation in place of a dead button.
 //
-// The dev-mode short-circuit lives inside the updater module;
-// these handlers call into it transparently. `devMode: true`
-// is returned so the renderer can disable the button instead
-// of pretending a check is in flight.
+// `devMode: true` is returned so the renderer can disable the button
+// instead of pretending a check is in flight.
 
 import { okResult, failResult, register } from './router';
 import { logger } from '../logger';

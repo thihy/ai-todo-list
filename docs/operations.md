@@ -108,13 +108,24 @@ The config file in `userData` is the only piece that lives
 elsewhere; back it up separately if you also want to preserve
 provider credentials and capture hotkey.
 
-## Auto-update
+## Updating
 
-`electron-updater` checks the GitCode Releases feed declared in `package.json → build.publish` on launch. A new
-version emits `app:update-available` to the renderer; the user
-can trigger the download from the settings pane; on completion
-the renderer gets `app:update-downloaded` and can "Restart to
-install".
+**Auto-update is disabled.** It was removed together with the offline
+policy in 1.0.0-rc22: the app never loads `electron-updater`,
+`package.json` has no `build.publish` entry, and the `autoUpdate`
+setting is forced to `false`. `src/main/updates/updater.ts` is a
+compatibility stub — `setUpAutoUpdater()` returns false and
+`checkNow()` throws "自动更新已禁用，请使用离线安装包升级。" The
+renderer side (`SettingsModal → 关于 → 更新`) shows the same
+message, so **no update prompt is the expected behaviour**, not a bug.
+
+Upgrading is manual: download the installer from
+`https://gitcode.com/ai-sea/ai-todo-list/releases` and install over
+the existing version. `SHA256SUMS.txt` is there to verify the
+download (`sha256sum -c SHA256SUMS.txt`, or PowerShell's
+`Get-FileHash`). `latest.yml` and `.exe.blockmap` are historical
+`electron-updater` artefacts that no program reads any more — they
+stay in the asset set so every release has the same shape.
 
 If a release breaks on first boot, downgrade by replacing the
 installed `out/` directory with a known-good build and relaunching.
@@ -208,43 +219,34 @@ See `startup[ai]` log lines and ADR-004.
   are scoped for the next iteration. The on-disk manifest
   (`<backup>/manifest.json`) carries no absolute paths and no
   API keys so it's safe to share when filing a bug report.
-- Auto-update is wired through `electron-updater` against the
-  GitCode releases feed declared in `package.json → build.publish`
-  (string-URL shorthand for the BYO-generic server, URL
-  `https://gitcode.com/ai-sea/ai-todo-list/releases/latest`).
-  The auto-check fires 5 s after the renderer's first paint so
-  it never races with the splash or the STARTUP-AI-ASYNC-002
-  boot window. dev mode (`!app.isPackaged`) short-circuits to
-  a no-op so `pnpm dev` doesn't accidentally overwrite the
-  developer's out/. Release flow (manual — GitCode releases are
-  not an S3-compatible store, so electron-builder's automatic
+- **Auto-update is disabled** — it was removed together with the
+  offline policy in 1.0.0-rc22. The app never loads
+  `electron-updater`, `package.json` carries no `build.publish`
+  entry, and the `autoUpdate` setting is forced to `false`.
+  `src/main/updates/updater.ts` is a compatibility stub:
+  `setUpAutoUpdater()` returns false, `checkNow()` throws
+  "自动更新已禁用，请使用离线安装包升级。", and the renderer
+  side (`SettingsModal → 关于 → 更新`) shows the same message.
+  Upgrading is manual — download the installer from the releases
+  page and install over the existing version.
+- Release flow is manual (GitCode releases are not an
+  S3-compatible store, so electron-builder's automatic
   `--publish always` cannot upload assets there): build the
-  binary locally (`pnpm dist:win` — `publish` is a string URL
-  in v26 schema, so the validator accepts it; the build itself
-  defaults to `--publish never` and never tries to PUT); then
-  draft a GitCode release tagged `v<version>` (e.g.
-  `v1.0.0-rc4`); upload the asset `ai-todo-list-Setup-1.0.0-rc4.exe`
-  (asset name is governed by the `artifactName` template) plus
-  a hand-written `latest.yml` (electron-updater's diff
-  manifest format — `version`, `files[].url`, `sha512`,
-  `releaseDate`, `size`) at the same release's download root
-  so the autoUpdater can fetch it on next startup. To avoid
-  hand-writing the YAML, run `node
-  scripts/generate-latest-yml.mjs <path-to-installer-exe>`
-  after `pnpm dist:win` — it hashes the binary (SHA-512
-  base64), emits the right manifest filename (`latest.yml` /
-  `latest-mac.yml` / `latest-linux.yml` per platform), and
-  prints the upload instructions to stdout. The
-  renderer side lives in `SettingsModal → 关于 → 更新`: a
-  status line ("已是最新版本" / "发现新版本 X，下载中…" /
-  "已下载，重启后生效"), a "检查更新" button, and a
-  "立即重启更新" button that appears once the binary is
-  staged. Users on dev builds see "开发模式下不可用" instead of
-  an enabled button. The updater module
-  (`src/main/updates/updater.ts`) keeps internal state on a
-  per-process singleton; reload / second window reuse the
-  same runtime via the existing `app.renderer.ready`
-  handshake.
+  binary locally (`pnpm dist:win`; the build itself defaults to
+  `--publish never` and never tries to PUT); tag `v<version>`;
+  then create the GitCode release and upload
+  `ai-todo-list-Setup-<version>.exe` (asset name is governed by
+  the `artifactName` template), its `.exe.blockmap`, a
+  `latest.yml` and a `SHA256SUMS.txt`. The last two are
+  historical `electron-updater` artefacts — no program reads
+  them any more — but they stay part of the asset set so every
+  release has the same shape, and `SHA256SUMS.txt` lets the user
+  verify the download. `node scripts/generate-latest-yml.mjs
+  <path-to-installer-exe>` and `node
+  scripts/generate-sha256-sums.mjs dist` produce both; `node
+  scripts/publish-gitcode-release.mjs --tag v<version> --notes
+  <file> --assets <files>` creates the release and uploads the
+  assets in one go.
 - `pnpm dist` (electron-builder) emits three classes of
   warnings that look like errors but aren't:
 
