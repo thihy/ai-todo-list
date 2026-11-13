@@ -12,9 +12,10 @@ AI待办侧栏底部的爪印按钮打开桌宠。点击宠物打开/收起对�
 
 ## 数据与恢复
 
-- `{dataDir}/pet-agent/pet.sqlite` 保存执行记录、待送输入、消息回执、角色、窗口位置和聊天展示记录。
-- Pi JSONL 会话沿用现有应用会话存储；执行工作关联真实 ConversationRepo 会话行。
-- 用户 Todo 和文档仍归现有 SQLite/TaskDirectoryStore 管理。
+- `{dataDir}/pet-agent/host.json` 保存宿主状态（面板开关、角色、窗口位置和聊天展示记录）。
+- `{dataDir}/pet-agent/state.json` 保存桌宠协调状态（works / messages / outbox），写入走「临时文件 + rename」保证原子性。
+- Pi JSONL 会话沿用现有应用会话存储；执行工作关联真实对话记录（`ConversationStore`，`{dataDir}/ai-workspace/conversations/<id>/`）。
+- 用户 Todo 和文档仍归现有 TaskMetaStore / TaskDirectoryStore 管理，桌宠不另建一份。
 
 重启时保留对话与工作，将中断执行转回队列。未确认输入可能重放，业务工具须核对真实状态，不能保证外部副作用恰好一次。旧 attempt 或取消后的结果不能重新推进工作。执行器会话可能读取之前的历史，所以“恢复”不等于被关闭的系统进程继续运行。
 
@@ -36,6 +37,6 @@ pnpm build
 pnpm exec playwright test tests/e2e/pet-dialogue.spec.ts
 ```
 
-生命周期示例使用真实 SQLite 演示并行聊天、提问、关闭重开、追加要求、失败重试与交付。Electron 测试使用本地 OpenAI 流式测试服务驱动真实 Pi SDK 工具调用，验证后台任务、连续聊天、素材绘制、角色切换及对话恢复；不使用用户凭据或远程付费模型。实际运行截图在 artifacts/pet-dialogue-dog.png。
+生命周期示例使用真实的文件存储演示并行聊天、提问、关闭重开、追加要求、失败重试与交付。Electron 测试使用本地 OpenAI 流式测试服务驱动真实 Pi SDK 工具调用，验证后台任务、连续聊天、素材绘制、角色切换及对话恢复；不使用用户凭据或远程付费模型。实际运行截图在 artifacts/pet-dialogue-dog.png。
 
-回退时关闭桌宠入口并移除宿主依赖，不迁移或删除用户 Todo。pet.sqlite 与会话文件可保留，供后续恢复；本次未发布 npm 包。
+回退时关闭桌宠入口并移除宿主依赖，不迁移或删除用户 Todo。host.json / state.json 与会话文件可保留，供后续恢复；本次未发布 npm 包。

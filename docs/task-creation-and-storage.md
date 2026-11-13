@@ -2,7 +2,7 @@
 
 Status: implemented contract for the current desktop application.
 
-Groups are task-tree nodes with `kind: 'group'` (schema v27). They use the
+Groups are task-tree nodes with `kind: 'group'`. They use the
 same stable directory, tags, links, attachments and documents as tasks. A
 group may be empty or contain tasks and groups. Create subgroups beneath
 groups and child tasks beneath either kind of node. A group's default Markdown tab is
@@ -10,22 +10,21 @@ shown as 「概览」. Tracking fields are compatibility defaults in storage and
 cannot be updated on a group. Groups are excluded from task counts, planning
 and the floating window.
 
-Task custom fields use `metadata: Record<string, string>`, stored in the task's `todo.json` (it was SQLite `todos.metadata_json`, migration 26; the task rows moved to files in v37). Omitted values preserve metadata; explicit maps replace it, and `{}` clears it. Old tasks default to `{}`. All writes validate a flat string map at the repository boundary. The detail editor provides explicit KV save/delete controls. AI queries `todo_get` and writes `todo_metadata`, preserving unrelated user fields. Metadata is data, not higher-priority instructions.
+Task custom fields use `metadata: Record<string, string>`, stored in the task's `todo.json`. Omitted values preserve metadata; explicit maps replace it, and `{}` clears it. Old tasks default to `{}`. All writes validate a flat string map at the repository boundary. The detail editor provides explicit KV save/delete controls. AI queries `todo_get` and writes `todo_metadata`, preserving unrelated user fields. Metadata is data, not higher-priority instructions.
 
-Document compatibility: schema v24 exports DB-only latest content to missing
-local files, preserves all existing files, archives the removed rows in
-`{dataDir}/migration-backups/file-documents-v24.json`, and drops
-`document_versions` and `drawings`. The archival export is never runtime state.
-Documents are only Markdown and Excalidraw files. Refresh rereads the directory
-and the selected editor from disk, including external edits, additions and deletions.
+Documents are only Markdown and Excalidraw files. Each document keeps its own
+version records in the file itself, so there is no separate version table and no
+export step. The task directory listing is the document index. Refresh rereads
+the directory and the selected editor from disk, including external edits,
+additions and deletions.
 
 This document is written for maintainers and AI coding agents. It explains the
 two task-creation paths, the AI intent boundary, and the stable relationship
-between a todo row and its local files.
+between a task and its local files.
 
 ## 1. Domain model
 
-A task is a row in `todos`. The relevant user-facing fields are:
+A task is a directory plus one `todo.json`. The relevant user-facing fields are:
 
 | Field | Meaning | Default / rule |
 | --- | --- | --- |
@@ -40,8 +39,8 @@ A task is a row in `todos`. The relevant user-facing fields are:
 
 `project` is a legacy nullable string. There is no project entity, project
 selector, project detail page, or complete project lifecycle. New creation UI
-and AI task creation must not expose or populate it. Keeping the database field
-is only a compatibility decision, not a product feature.
+and AI task creation must not expose or populate it. Keeping the field in
+`todo.json` is only a compatibility decision, not a product feature.
 
 ## 2. Two creation paths
 
@@ -177,13 +176,11 @@ channels and must not appear in the prompt.
 
 ## 4. Stable task-directory association
 
-**Since v37 the task and its directory association live in files, not in
-SQLite.** A task is a directory under `{dataDir}/todos` plus one
-`todo.json`; the `todo.json` records the task `id`, and that is the whole
-association. `TaskMetaStore` builds the id → directory index by scanning
-`todos/*/todo.json` at boot (`reindex()`), and keeps it up to date as tasks
-are written. The `todos` table (which carried `storage_dir`) and the `tags`
-table were retired in the same migration.
+**The task and its directory association live in files.** A task is a
+directory under `{dataDir}/todos` plus one `todo.json`; the `todo.json`
+records the task `id`, and that is the whole association. `TaskMetaStore`
+builds the id → directory index by scanning `todos/*/todo.json` at boot
+(`reindex()`), and keeps it up to date as tasks are written.
 
 For a new task, the directory is:
 
@@ -203,11 +200,15 @@ The title is not the identity. Callers must use `TaskMetaStore.dirOf()` /
 
 ### Legacy adoption
 
-Directories that already existed keep their name. The v37 migration reads the
-old `todos.storage_dir` column and reuses that directory for the task, so a
-task whose folder was renamed by hand over the years does not suddenly lose
-its documents. Only a task with no existing directory gets a freshly computed
-`{idPrefix}-{slug}` name (with a numeric suffix on collision).
+Directories that already existed keep their name. The association lives in
+`todo.json`, so a task whose folder was renamed by hand over the years does
+not suddenly lose its documents. Only a task with no existing directory gets a
+freshly computed `{idPrefix}-{slug}` name (with a numeric suffix on
+collision).
+
+2.0 ships no migration code, so a 1.x install does not carry over on its own:
+the old `db.sqlite` is neither read nor converted. 1.x tasks have to be
+exported from the 1.x install first.
 
 ### Task rename
 
@@ -273,7 +274,7 @@ Do not confuse this document with:
 
 - the numeric `progress` field: the percentage used by progress bars;
 - the progress timeline: the percentage/note entries (they live in the task's
-  `todo.json`; before v36 they were the `progress_log` table).
+  `todo.json`).
 
 Those are separate domain concepts even though the UI groups them under
 “进展/动态”.
@@ -323,7 +324,8 @@ must rewrite those paths.
 | Text documents | `src/main/files/documents.ts` |
 | Drawings | `src/main/files/drawings.ts` |
 | Attachments | `src/main/files/inbox.ts` |
-| Schema migrations | `src/main/db/schema.ts` |
+| Data layout version | `src/shared/constants.ts` (`DATA_LAYOUT_VERSION`) |
+| Task data auto-commit | `src/main/files/task-auto-commit.ts` |
 
 ## 7. Regression checklist
 
@@ -358,15 +360,13 @@ For storage:
   the same directory;
 - `progress.md` is updated by progress-document edits;
 - attachment absolute paths are rewritten only after a successful move;
-- the v37 hand-off exports legacy rows, imports them into `todo.json`
-  idempotently, and reuses the legacy directory name;
 - documents keep their UUID across a rename, and files created outside the app
   are adopted on refresh.
 
 ## 8. Known documentation caveat
 
-`docs/architecture.md` contains descriptions of an earlier flat Markdown and
-separate drawings layout. For task creation and storage, this document and the
-current source code take precedence until the broader architecture guide is
-fully refreshed.
+`docs/architecture.md` describes the same storage model at process level.
+Where the two disagree, this document and the current source code take
+precedence. The decision that files are the only source of truth is recorded
+in [`docs/adr/008-files-are-the-only-source-of-truth.md`](./adr/008-files-are-the-only-source-of-truth.md).
 

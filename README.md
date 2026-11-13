@@ -29,12 +29,18 @@
 
 ```bash
 pnpm install          # .npmrc enables shamefully-hoist + auto-install-peers
-pnpm rebuild          # rebuild better-sqlite3 against Electron's Node ABI
 node resources/build-tray-icon.mjs
 pnpm dev
 ```
 
-The app launches with an empty in-memory database under your platform's userData directory. Drop your DeepSeek API key into **Settings → DeepSeek API Key**, pick a model, and ask away.
+The app launches with an empty data directory under your platform's userData directory. Drop your DeepSeek API key into **Settings → DeepSeek API Key**, pick a model, and ask away.
+
+> ### ⚠️ 2.0 不兼容 1.x
+>
+> 2.0 删除了 SQLite 与全部迁移代码。**没有从 1.x 升级的数据通道** —— 1.x 的
+> `db.sqlite` 不会被读取，也不会被删除（启动时会在日志里警告一次）。
+> 已经在 1.1.0 / 1.1.1 上的机器（数据已经是文件）原地可用；更早的 1.0.x 需要
+> 先在 1.x 里导出 Markdown 内容。详见 [docs/releases/2.0.0.md](docs/releases/2.0.0.md)。
 
 ### Build & ship
 
@@ -63,8 +69,8 @@ After a Windows build, run `pnpm test:packaged-dsh` to boot the DSH plugin tree 
 ┌─────────────────────── Main Process ───────────────────────────────────┐
 │  ipc/router ─ todo/content/drawing/inbox/settings/ai handlers         │
 │       │                                                               │
-│       ├── db/TodoRepo ─┐                                              │
-│       ├── files/MD  ──┴── better-sqlite3 + Markdown files             │
+│       ├── files/TodoRepo ─┐                                           │
+│       ├── files/MD  ─────┴── Markdown files + task dirs                │
 │       ├── files/Drawings (JSON scenes + thumbs)                       │
 │       │                                                               │
 │       └── dsh/container ── eager { health, models } handle            │
@@ -187,12 +193,18 @@ MIT — see [LICENSE](./LICENSE).
 
 ```bash
 pnpm install          # .npmrc 已开启 shamefully-hoist + auto-install-peers
-pnpm rebuild          # 将 better-sqlite3 重新编译到 Electron 的 Node ABI
 node resources/build-tray-icon.mjs
 pnpm dev
 ```
 
-应用启动时会在平台 userData 目录下使用一个空的内存数据库。把 DeepSeek API Key 填进**设置 → DeepSeek API Key**，选模型，开聊。
+应用启动时会在平台 userData 目录下使用一个空的数据目录。把 DeepSeek API Key 填进**设置 → DeepSeek API Key**，选模型，开聊。
+
+> ### ⚠️ 2.0 不兼容 1.x
+>
+> 2.0 删除了 SQLite 与全部迁移代码。**没有从 1.x 升级的数据通道** —— 1.x 的
+> `db.sqlite` 不会被读取，也不会被删除（启动时会在日志里警告一次）。
+> 已经在 1.1.0 / 1.1.1 上的机器（数据已经是文件）原地可用；更早的 1.0.x 需要
+> 先在 1.x 里导出 Markdown 内容。详见 [docs/releases/2.0.0.md](docs/releases/2.0.0.md)。
 
 ### 构建与发布
 
@@ -221,8 +233,8 @@ Windows 构建后运行 `pnpm test:packaged-dsh`，直接从 `dist/win-unpacked/
 ┌─────────────────────── 主进程 ─────────────────────────────────────────┐
 │  ipc/router ─ todo/content/drawing/inbox/settings/ai 处理器          │
 │       │                                                               │
-│       ├── db/TodoRepo ─┐                                              │
-│       ├── files/MD  ──┴── better-sqlite3 + Markdown 文件              │
+│       ├── files/TodoRepo ─┐                                           │
+│       ├── files/MD  ─────┴── Markdown 文件 + 任务目录                 │
 │       ├── files/Drawings (JSON 场景 + 缩略图)                          │
 │       │                                                               │
 │       └── dsh/container ── 启动即就绪的 { health, models } 句柄        │

@@ -10,12 +10,12 @@
 
 当前源码已经具备以下可复用能力：
 
-- SQLite 任务事实来源与每任务稳定目录关联；
+- 文件即任务事实来源：每任务稳定目录 + `todo.json` 关联；
 - 普通任务、子任务、状态、优先级、截止日期、标签与 `plannedFor`；
 - Today 规划引导、计划提醒、归档、软删除与恢复；
 - 数字进度、进度时间线、富文本进展文档、Markdown 笔记；
 - Excalidraw 绘图、缩略图与附件；
-- FTS 任务搜索与统计视图；
+- 任务搜索与统计视图（无持久索引，命中时按需读盘）；
 - AI 会话、流式回答、附件、人机问答、审批和任务工具；
 - Core 与 AI 独立启动状态；
 - 类型化 IPC facade、通道白名单和数据变化广播；
@@ -100,24 +100,26 @@
 
 #### 目标
 
-为 SQLite、任务目录、附件和文件投影提供安全、可验证、可恢复的数据保护能力。
+为任务目录、附件、AI 工作区和用户配置提供安全、可验证、可恢复的数据保护能力。
+
+> **进度**：备份（MVP-1）已落地，见 `docs/architecture.md` §10.3；恢复预检、备份删除和定时备份仍未实现。
 
 #### 当前问题
 
-- SQLite 是事实来源，文件是耐久投影，部分文件写入是 best-effort。
-- 直接热拷贝 SQLite 主文件可能遗漏 WAL 中的数据。
+- 2.0.0 起没有数据库，文件是唯一事实来源；备份是整份文件拷贝，运行中的写入可能让快照处于中间状态。
 - 当前缺少面向用户的完整备份、恢复预检和一致性报告。
 
 #### 必须阅读
 
 - `AGENTS.md`
 - `docs/task-creation-and-storage.md`
-- `src/main/db/schema.ts`
-- `src/main/db/todo-repo.ts`
+- `src/main/files/task-meta.ts`
+- `src/main/files/task-repo.ts`
 - `src/main/files/task-directories.ts`
 - `src/main/files/documents.ts`
 - `src/main/files/drawings.ts`
 - `src/main/files/inbox.ts`
+- `src/main/backup/backup-service.ts`
 - `src/main/settings/store.ts`
 - `docs/operations.md`
 
@@ -130,19 +132,18 @@
 
 #### 实施要点
 
-1. 使用 SQLite 支持的一致性备份机制，不直接复制运行中的数据库主文件。
-2. 备份任务根目录，并生成不含敏感信息的 manifest。
-3. 恢复前验证格式、schema 版本、关键文件和路径安全。
-4. 恢复时先落到临时目录验证，再执行可回滚切换。
-5. 健康检查只报告孤立文件，默认不自动删除。
-6. 区分可重建投影与不可重建的用户附件。
-7. 修复前自动生成恢复点。
+1. 备份整个数据目录（任务 / 绘图 / 附件 / AI 对话 / `config.json`），生成不含敏感信息的 manifest，记录 `dataLayoutVersion`。
+2. 恢复前验证格式、数据布局版本、关键文件和路径安全。
+3. 恢复时先落到临时目录验证，再执行可回滚切换。
+4. 健康检查只报告孤立文件，默认不自动删除。
+5. 区分可重建投影与不可重建的用户附件。
+6. 修复前自动生成恢复点。
 
 #### 非目标
 
 - 不做云同步。
 - 不做多设备冲突合并。
-- 不改变 SQLite 事实来源原则。
+- 不改变「文件是唯一事实来源」原则。
 
 #### 验收
 
@@ -207,7 +208,7 @@
 #### 必须阅读
 
 - `src/shared/todo-types.ts`
-- `src/main/db/todo-repo.ts`
+- `src/main/files/todo-repo.ts`
 - `src/renderer/components/PlanGuideModal.tsx`
 - `src/renderer/panes/TodoListPane.tsx`
 - `src/renderer/panes/TodoEditorPane.tsx`
@@ -372,7 +373,7 @@
 
 所有任务都必须遵守：
 
-1. SQLite 是事实来源，文件是用户可见的耐久投影。
+1. 文件是唯一事实来源：任务目录 + `todo.json`，没有数据库。
 2. 任务文件必须通过 `TaskDirectoryStore` 的稳定关联解析。
 3. 不从任务标题重复推导存储目录。
 4. `dueAt` 与 `plannedFor` 语义独立。
@@ -411,7 +412,7 @@ Renderer
   → IPC registry/channel
   → main handler
   → Repo/Service
-  → SQLite/File projection
+  → todo.json / 文件投影
   → app:data-changed 或领域事件
   → renderer hook/state
   → UI

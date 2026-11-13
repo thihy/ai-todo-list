@@ -6,11 +6,11 @@
 
 ## 配置与存储
 
-应用链接配置保存在配置文件 `config.json` 的 `linkApplications` 字段里（v34 起；此前是 SQLite 的 `link_applications` 表）。应用与模板定义各带独立 ID 和版本，模板实际定义变化时版本递增；`pinned` 与 `lastUsedAt` 保存置顶与最近使用偏好。配置文件随数据备份一起带走。
+应用链接配置保存在配置文件 `config.json` 的 `linkApplications` 字段里。应用与模板定义各带独立 ID 和版本，模板实际定义变化时版本递增；`pinned` 与 `lastUsedAt` 保存置顶与最近使用偏好。配置文件随数据备份一起带走。
 
-旧库的 `link_applications` 表在 v34 迁移里导出为 `migration-backups/link-applications-v34.json` 并删表，启动时把归档内容并入配置文件后删除归档。
+2.0 没有迁移通道：1.x 的 `link_applications` 表不会被读取或转换，升级后需要在设置里重新录入应用链接配置。
 
-`todo_links.app_link_json` 可空，为应用链接保存应用身份、图标、原模板定义与版本、原参数。`url` 保存已渲染的最终链接。旧网页 / 本地链接读写兼容。主进程根据实际配置重新生成 URL；不接受 renderer 伪造的生成结果。
+任务里的链接实例记在 `todo.json` 的 `links` 数组里（`TodoLink`）。`appLink` 可空，为应用链接保存应用身份、图标、原模板定义与版本、原参数；`url` 保存已渲染的最终链接。旧网页 / 本地链接读写兼容。主进程根据实际配置重新生成 URL；不接受 renderer 伪造的生成结果。
 
 删除 / 停用配置只阻止新建，不移除已有实例。编辑旧实例默认使用原始快照；更换模板需要明确选择并重新填写参数。只在用户点击打开或测试时调用系统协议处理程序。
 

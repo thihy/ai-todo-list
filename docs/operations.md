@@ -32,7 +32,7 @@ Electron resolves `app.getPath('userData')` against the
 `APP_USER_MODEL_ID` declared in `src/shared/constants.ts`
 (`com.todolist.app`). On a typical machine:
 
-| Platform | `userData` (= config + log) | Default `dataDir` (= DB + files) |
+| Platform | `userData` (= config + log) | Default `dataDir` (= task files + AI workspace) |
 | -------- | ---------------------------- | -------------------------------- |
 | Windows  | `%APPDATA%/todo-list`        | `%APPDATA%/../.todo-list`        |
 | macOS    | `~/Library/Application Support/todo-list` | `~/.todo-list`         |
@@ -46,10 +46,6 @@ Inside the data directory:
 
 ```
 .todo-list/
-├── db.sqlite                  1.1.0 起不再有：数据全部住在文件里。
-│                              升级时若发现旧库，迁移完会被删除。
-├── config.json                NOT HERE — config lives in userData. (Legacy
-│                              mention below.)
 ├── todos/                     task data — one directory per task.
 │   │                          If this directory is a Git repo, the app
 │   │                          commits changes automatically after writes
@@ -65,18 +61,16 @@ Inside the data directory:
 │   ├── conversations/{base64url(id)}/
 │   │   ├── conversation.json   对话列表元数据
 │   │   └── sessions/*.jsonl    对话记录
-│   └── images/                内容寻址图片
+│   ├── images/                内容寻址图片
+│   └── inbox/                 AI 输入框附件
 ├── pet-agent/                  桌宠状态（host.json / state.json）
-├── drawings/                  (per-drawing files mirrored for older
-│                              tasks; new tasks use the per-task
-│                              `drawings/` subdir)
-├── inbox-attachments/         pending clipboard / drag-drop stash
-└── dsh-sessions/              LEGACY AI conversation JSONL history —
-                               kept only as a read fallback when the
-                               workspace has no transcript for a
-                               conversation. New records live in
-                               ai-workspace/conversations/*/sessions/.
+├── drawings/                  legacy top-level drawing files (new
+│                              drawings live inside the task directory)
+└── inbox-attachments/         pending clipboard / drag-drop stash
 ```
+
+2.0 没有数据库，也没有迁移代码：目录里出现 1.x 遗留的 `db.sqlite`
+时，应用只打一条警告，既不读取也不删除该文件。
 
 Inside the user directory:
 
@@ -89,20 +83,20 @@ todo-list/                    ← userData, app-id-stamped
 > **Why both `userData/config.json` and `dataDir/`.** Settings
 > (provider, API key, hotkey, theme, custom providers) live in
 > `userData` so the data directory can be relocated without losing
-> credentials. The DB and the per-task files live in the data
-> directory so they can be backed up as one unit. The previous
+> credentials. The task files and the AI workspace live in the
+> data directory so they can be backed up as one unit. The previous
 > architecture doc claimed `config.json` sat inside the data
 > directory — that has not been true since the v15 layout split.
 
 ## Backups
 
-Since v1.1.0 there is no database: the files in the data
-directory are the source of truth, and the backup service copies
-them as one unit (tasks, documents, workspace conversations and
-user configuration). To back up: stop the app, copy the entire
-data directory. Restore: copy back, restart. A running copy of the
-app will pick up the moved data directory on the next launch (the
-path is read from `config.json` at boot).
+Since 2.0 there is no database: the files in the data directory are
+the source of truth, and the backup service copies them as one unit
+(tasks, documents, workspace conversations and user configuration).
+To back up: stop the app, copy the entire data directory. Restore:
+copy back, restart. A running copy of the app will pick up the moved
+data directory on the next launch (the path is read from
+`config.json` at boot).
 
 The config file in `userData` is the only piece that lives
 elsewhere; back it up separately if you also want to preserve
@@ -127,15 +121,22 @@ download (`sha256sum -c SHA256SUMS.txt`, or PowerShell's
 `electron-updater` artefacts that no program reads any more — they
 stay in the asset set so every release has the same shape.
 
+**2.0 does not upgrade from 1.x.** 2.0 has no database and no
+migration code. When the data directory still holds a 1.x
+`db.sqlite`, the app logs a warning and leaves the file alone — it
+neither converts nor deletes it. Data from 1.x has to be exported from
+the 1.x install and then moved into the 2.0 file layout by hand.
+
 If a release breaks on first boot, downgrade by replacing the
 installed `out/` directory with a known-good build and relaunching.
 The data directory survives the swap.
 
 ## Performance
 
-The hot path is the task list view. Since v37 the task list
-is read from the per-task `todo.json` files (no database, no FTS5
-index): `TaskRepo.list` scans the task directories, excludes
+The hot path is the task list view. Since 2.0 the task list
+is read from the per-task `todo.json` files (there is no database
+and no persistent search index): `TaskRepo.list` scans the task
+directories, excludes
 deleted tasks unconditionally, and excludes archived tasks unless
 the filter opts in. Full-text search walks the document bodies on
 disk on demand.
@@ -163,7 +164,7 @@ See `startup[ai]` log lines and ADR-004.
   calls they made"; it never includes params or the token.
 - To attach a redacted diagnostics snapshot to a bug report,
   open 设置 → 关于 → 「导出诊断包…」(OBS-01). The resulting
-  JSON file contains app / OS / schema versions, startup state,
+  JSON file contains app / OS / data layout version, startup state,
   provider name + model (no key), task counts, data-dir sizes
   and the last ~32 KiB of the log file (with paths / keys /
   emails scrubbed). It does NOT include task bodies, drawing
@@ -211,14 +212,16 @@ See `startup[ai]` log lines and ADR-004.
   documented in `createMainWindow()` and is required by the inline
   splash script in `index.html`.
 - Manual backup creation lives in 设置 → 数据 → 数据备份
-  (REL-01 MVP-1). The button copies the live SQLite DB + the
-  durable file projections (todos/ + drawings/ + attachments/)
-  into a unique timestamped subfolder under a user-chosen
-  destination. DSH session logs are excluded (regenerable +
-  contain user prompts). Restore + delete + auto-scheduling
-  are scoped for the next iteration. The on-disk manifest
+  (REL-01 MVP-1). The button copies the whole data directory as
+  plain files (todos/ + drawings/ + attachments/ +
+  ai-workspace/conversations/) plus the user configuration file
+  (config.json) into a unique timestamped subfolder under a
+  user-chosen destination. The on-disk manifest
   (`<backup>/manifest.json`) carries no absolute paths and no
-  API keys so it's safe to share when filing a bug report.
+  API keys so it's safe to share when filing a bug report. It
+  records the data layout version (`dataLayoutVersion`), not a
+  schema version — there is no database. Restore + delete +
+  auto-scheduling are scoped for the next iteration.
 - **Auto-update is disabled** — it was removed together with the
   offline policy in 1.0.0-rc22. The app never loads
   `electron-updater`, `package.json` carries no `build.publish`

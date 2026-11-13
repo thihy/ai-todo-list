@@ -84,7 +84,7 @@ codegraph context "AI"
 For individual symbols use the focused commands:
 
 ```bash
-codegraph node src/main/db/todo-repo.ts::create
+codegraph node src/main/files/todo-repo.ts::create
 codegraph callers src/main/tags/tag-service.ts::merge
 codegraph callees src/main/dsh/dsh-runtime.ts::getDshRuntime
 codegraph impact src/shared/ipc-schema.ts::TagCatalogRow
@@ -149,9 +149,9 @@ src/renderer/components/Composer.tsx (form submit)
   → src/preload/index.ts (proxy)
   → src/main/ipc/router.ts (channel allowlist + dispatch)
   → src/main/ipc/todo-handlers.ts (handler closure)
-  → TodoRepo.create(input)                               # src/main/db/todo-repo.ts
-      ├─ INSERT INTO todos (...)
-      ├─ INSERT INTO tags (todo_id, tag) (one row per name)
+  → TodoRepo.create(input)                               # src/main/files/todo-repo.ts
+      ├─ mints the task id, defaults status / priority
+      ├─ creates todos/{idPrefix}-{slug}/ and writes todo.json
       ├─ onTagsAttached(names) → TagService.activateUsedNames(names)
       └─ writeBody(todo.id, '')  +  resolveTaskDir(todo.id)
   → Broadcast app:data-changed { scope: 'todos' }        # BrowserWindow.webContents.send

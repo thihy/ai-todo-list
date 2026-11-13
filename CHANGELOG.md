@@ -4,11 +4,28 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.1-rc4] - 2026-11-13
+## [2.0.0] - 2026-11-13
 
 ### Changed
 
-- 更正文档里关于自动更新的过时描述。自动更新自 1.0.0-rc22 起就随离线策略被移除（`package.json` 没有 `build.publish`，应用从不加载 `electron-updater`），但 `docs/operations.md`、`DEVELOPING.md` 与 CI 工作流注释仍写着「启动时检查 GitCode 更新源」，容易被误读成更新功能坏了。现在统一写明：**没有更新提示是预期行为**，升级请手动下载安装包覆盖安装，`SHA256SUMS.txt` 用于校验下载，`latest.yml` / `.exe.blockmap` 是已无人消费的历史产物（保留只为了每次发布的资产构成一致）。
+- **不兼容 1.x。** 2.0 删除了 SQLite 与全部迁移代码，不再提供从 1.x 升级的数据通道。
+  1.x 的 `db.sqlite` 不会被读取也不会被删除（启动时打一条警告）。已经在 1.1.0 / 1.1.1
+  上的机器（数据已是文件）原地可用。详见 [docs/releases/2.0.0.md](docs/releases/2.0.0.md)。
+- 数据层只剩文件（ADR-008）：任务目录 + `todo.json`、对话目录 + `conversation.json` +
+  `sessions/*.jsonl`、桌宠 `host.json` / `state.json`、用户配置 `config.json`。
+- 备份 / 诊断包不再有「数据库」这一段；清单字段 `schemaVersion` 改为 `dataLayoutVersion`，
+  取值来自新的 `DATA_LAYOUT_VERSION` 常量。
+- 更正文档里关于自动更新的过时描述：自动更新自 1.0.0-rc22 起即已禁用，**没有更新提示
+  是预期行为**，升级请手动下载安装包覆盖安装。
+
+### Removed
+
+- `src/main/db/` 整个目录：SQLite schema、v21 → v38 迁移链、遗留死表清理。
+- 所有迁移模块：v1 磁盘布局搬迁、AI 存储搬迁、旧表 → 归档 JSON → 配置 / 文件的导入
+  （对话、标签目录、应用链接、任务行、任务子数据）。
+- 所有兼容回退路径：旧对话记录目录、旧 `pi-sessions`、旧 `dsh_attachments`、旧 `pet.sqlite`。
+- `pet-agent` 包里的 `SqliteRepository`，以及宿主侧的 `better-sqlite3` 依赖 ——
+  安装包不再携带原生 SQLite 模块。
 
 ## [1.1.1-rc3] - 2026-11-12
 

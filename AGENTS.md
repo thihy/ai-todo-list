@@ -22,33 +22,31 @@ or on-disk storage. Detailed contracts live in
 
 ## Non-negotiable invariants
 
-1. **All data lives in files, not in SQLite.** A task is a directory plus one
-   `todo.json`; the `todos` / `tags` / `todos_fts` tables were retired in
-   v37, and the last remaining table (`conversations`) was retired in v38
-   (1.1.0). A fresh install no longer creates a database file at all; an
-   existing one is migrated once and then deleted. Migration cleanup
-   retires every leftover dead table (`src/main/db/legacy-db-cleanup.ts`)
-   before the file is removed — a leftover table (e.g. `memo_attachments`,
-   which v33 missed) would otherwise keep the database alive forever.
-   Local files own document
-   existence, names and current content. Do not recreate task, document,
-   drawing or conversation state tables (`document_versions` and `drawings`
-   were removed in v24).
+1. **There is no database. All data lives in files.** As of 2.0.0 the app
+   ships no database engine, no schema and no migration code — see
+   [ADR-008](docs/adr/008-files-are-the-only-source-of-truth.md). A task is
+   a directory plus one `todo.json`; local files own document existence,
+   names and current content. Do not reintroduce a database, a schema table
+   or a migration chain: a 2.0 data-layout change is decided by what happens
+   to the old files, and "unsupported" is a valid answer.
+1a. **2.0 does not support upgrading from 1.x.** There is no code that reads
+   or converts a 1.x `db.sqlite`, and none is planned. The app only logs a
+   warning when it sees one. Do not add a migration "just in case" — if a
+   future version needs one, it needs its own ADR.
 1b. **AI conversations live in the workspace.** A conversation is a directory
    under `<workspace>/conversations/<base64url(id)>/` holding
    `conversation.json` (the list metadata) plus `sessions/*.jsonl` (the
    transcript). The workspace is `<dataDir>/ai-workspace` unless the user
-   configured another path; the legacy `dsh_workspace` directory is renamed
-   on upgrade. The AI may read its own history but must never write into
+   configured another path. The AI may read its own history but must never write into
    `<workspace>/conversations/`.
 2. The task↔directory association lives **in the file itself**: `todo.json`
    records the task `id`. The index is a scan of `todos/*/todo.json`
    (`TaskMetaStore.reindex`), not a database column. Never recompute a task
    directory from its current title.
 3. New directory names start with the first six characters of the task ID:
-   `{taskId[0:6]}-{slugifiedTitle}`. Legacy directories keep the name they
-   already had — the v37 migration reuses `todos.storage_dir` from the old
-   database instead of moving a task to a freshly computed directory.
+   `{taskId[0:6]}-{slugifiedTitle}`. The directory name is cosmetic — the
+   association lives in `todo.json`, so an old or hand-made directory name
+   is fine as long as the file inside records the right id.
 4. A title rename may best-effort rename the directory. The association lives
    in `todo.json`, so it survives the move untouched; on failure the old
    directory keeps being used and no replacement is created.
@@ -103,18 +101,15 @@ Important implementation points:
 - Text-document projection: `src/main/files/documents.ts`
 - Drawing projection: `src/main/files/drawings.ts`
 - Attachment projection: `src/main/files/inbox.ts`
-- Schema and migrations: `src/main/db/schema.ts`
-- Task row migration (v37): `src/main/db/task-rows-migration.ts`
-- Conversation storage (v38 / 1.1.0): `src/main/files/conversation-store.ts`
+- Conversation storage: `src/main/files/conversation-store.ts`
   (`ConversationStore`)
-- Conversation legacy migration: `src/main/db/conversation-legacy.ts`
-- Legacy table retirement (before the db file is deleted):
-  `src/main/db/legacy-db-cleanup.ts`
 - Task data auto-commit (only when `<dataDir>/todos` is a Git repo):
   `src/main/files/task-auto-commit.ts`
-- Workspace resolution + legacy rename: `src/main/ai/workspace.ts`
-- Legacy AI storage migration: `src/main/ai/ai-storage-migration.ts`
+- Workspace resolution: `src/main/ai/workspace.ts`
 - Pet state files: `src/main/pet/pet-store.ts`
+- Data-layout version constant: `DATA_LAYOUT_VERSION` in
+  `src/shared/constants.ts` (surfaces in the backup manifest and the
+  diagnostics bundle only)
 
 A document file carries its own version records: Markdown keeps them in a
 trailing comment block, drawings in a top-level `versions` field. A record
@@ -147,8 +142,7 @@ copy of the task. It carries:
 
 - the task fields (`id`, `kind`, `title`, `status`, `priority`, `tags`,
   `dueAt`, `plannedFor`, `progress`, `parentId`, timestamps, `metadata`);
-- the task's child records: `links`, `attachments` and `progressLog` (they
-  were the `todo_links`, `inbox_attachments` and `progress_log` tables);
+- the task's child records: `links`, `attachments` and `progressLog`;
 - the `documents` list — one stable UUID per document plus its file name.
 
 They are task data, so they move with the task directory and travel with a
@@ -163,21 +157,17 @@ The storage sections in `docs/architecture.md` describe an older flat-file
 layout and must not be used as the implementation contract.
 
 User configuration that is not task data lives in the settings config file
-(`config.json`), not in SQLite. Application-link definitions (app + template
-schemas, pin state, last-used time) moved out of the `link_applications` table
-in v34 and are stored in `PersistedSettings.linkApplications`; the store is
-`src/main/settings/link-app-store.ts`. Task-side link **instances** belong to
-`todo.json`, not to this config file. A migration that moves data out of
-SQLite must export it in the migration phase and hand it over during
-bootstrap — writing the config file needs `SettingsStore`, which `openDb()`
-does not have. The backup service copies `config.json` alongside the database
-so user configuration survives a restore.
+(`config.json`). Application-link definitions (app + template schemas, pin
+state, last-used time) are stored in `PersistedSettings.linkApplications`;
+the store is `src/main/settings/link-app-store.ts`. Task-side link
+**instances** belong to `todo.json`, not to this config file. The backup
+service copies `config.json` alongside the data directory so user
+configuration survives a restore.
 
-The tag **catalog** (name + colour + retired timestamp) moved the same way in
-v35: it is `PersistedSettings.tags`, written through
-`SettingsStore.getTagCatalog()` / `setTagCatalog()`, and served by
-`src/main/tags/tag-service.ts`. The per-task tag **associations** are task
-data and moved into `todo.json` in v37 (the `tags` table is retired) — they
+The tag **catalog** (name + colour + retired timestamp) is
+`PersistedSettings.tags`, written through `SettingsStore.getTagCatalog()` /
+`setTagCatalog()`, and served by `src/main/tags/tag-service.ts`. The
+per-task tag **associations** are task data and live in `todo.json` — they
 travel with the task directory. A catalog edit writes the config file first
 and then the associations; if the association step fails, the config file is
 rolled back.
@@ -262,15 +252,15 @@ When changing a contract, update all relevant layers:
 
 | Concern | Required locations |
 | --- | --- |
-| Todo data shape | `src/shared/todo-types.ts`, schema/migration, repo, IPC schema/API |
+| Todo data shape | `src/shared/todo-types.ts`, `src/main/files/task-meta.ts`, repo, IPC schema/API |
 | Renderer IPC | `src/shared/ipc-schema.ts`, `src/shared/todo-list-api.ts`, preload, main handler |
 | AI tool | `src/main/ai/domain-tools.ts`, permission/tool presentation where applicable |
 | AI-create envelope | `src/shared/task-creation.ts`, AI handler/runtime, history decoding, tests |
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
 | Storage path | `TaskMetaStore` / `TaskDirectoryStore` and every file store; never add a separate title resolver |
-| Task metadata | `src/main/files/task-meta.ts` (`todo.json`), `src/main/db/task-children-migration.ts` (v36 handoff), `src/main/db/task-rows-migration.ts` (v37 handoff) |
-| Task repository | `src/main/files/task-repo.ts`; `src/main/db/todo-repo.ts` is only a thin facade over it |
+| Task metadata | `src/main/files/task-meta.ts` (`todo.json`) |
+| Task repository | `src/main/files/task-repo.ts`; `src/main/files/todo-repo.ts` is only a thin facade over it |
 | Task search | `src/main/files/task-search.ts` (no FTS index; body hits are read from disk on demand) |
 | User config | `src/main/settings/store.ts` (`PersistedSettings`) + `src/main/settings/link-app-store.ts` + `src/main/tags/tag-service.ts`; never reintroduce a config table |
 | Document versions | `src/main/files/document-versions.ts`, `src/shared/document-versions.ts`, `src/main/ipc/document-handlers.ts`, `src/renderer/components/DocumentVersions.tsx`, `tests/unit/document-versions.spec.ts` |
@@ -309,11 +299,10 @@ pnpm vitest run <relevant-specs>
 pnpm build
 ```
 
-Storage changes should cover stable repeated resolution, legacy adoption,
-successful rename, failed rename, and all document kinds. Task-data changes
-(v37) should also cover the v37 hand-off: legacy rows exported to
-`migration-backups/tasks-v37.json`, tasks imported into `todo.json`,
-idempotent re-import, and the legacy directory name being reused.
+Storage changes should cover stable repeated resolution, adoption of files
+created outside the app, successful rename, failed rename, and all document
+kinds. There is no migration hand-off to test any more — 2.0 removed every
+migration path (ADR-008).
 AI-create changes
 should cover envelope round trips, literal user text, local-date handling,
 history replay, ordinary-chat isolation, and collapsed-panel request delivery.

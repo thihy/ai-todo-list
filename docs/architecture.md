@@ -66,25 +66,29 @@ app currently creates; it shares the same preload script and the same
    stable path independent of `dataDir`) to obtain the data directory
    `${dataDir}`.
 5. **Directory bootstrap** — `${dataDir}`, `${dataDir}/todos`,
-   `${dataDir}/drawings`, `${dataDir}/inbox-attachments` are created
-   with `mkdirSync({recursive:true})`. Constants come from
-   `src/shared/constants.ts`: `ROOT_DIR_NAME = '.todo-list'`,
-   `DB_FILENAME = 'db.sqlite'`, `TODOS_SUBDIR = 'todos'`,
-   `DRAWINGS_SUBDIR = 'drawings'`, `ATTACHMENTS_SUBDIR = 'inbox-attachments'`.
-6. **Database (legacy only)** — 1.1.0 起只有检测到遗留
-   `db.sqlite` 才会调用 `openDb(dbPath)`（`src/main/db/schema.ts`）跑一遍
-   迁移（v38 会把对话列表导出成归档并删表）。bootstrap 阶段把归档并进
-   AI 工作区后，库文件被删除。新装根本不建库。
-7. **Tag catalog post-migration backfill** — the tag service's
-   `ensureFromTagsTable` inserts any task-applied names the catalog
-   missed. Since v35 the catalog itself lives in the config file
-   (`PersistedSettings.tags`); the old `tag_catalog` table is retired
-   and its rows are migrated into the config file at boot.
+   `${dataDir}/drawings`, `${dataDir}/inbox-attachments` and the AI
+   workspace directory are created with `mkdirSync({recursive:true})`.
+   Constants come from `src/shared/constants.ts`:
+   `ROOT_DIR_NAME = '.todo-list'`, `TODOS_SUBDIR = 'todos'`,
+   `DRAWINGS_SUBDIR = 'drawings'`, `ATTACHMENTS_SUBDIR = 'inbox-attachments'`,
+   `AI_WORKSPACE_SUBDIR = 'ai-workspace'`.
+6. **No database** — 2.0 ships no database engine, no schema and no
+   migration code. Every kind of state lives in files (see §4). If a
+   1.x `db.sqlite` is found in the data directory, bootstrap only logs
+   a warning: the file is neither read nor deleted, because 2.0 has no
+   data channel from 1.x. Users who still need their old data have to
+   export it from a 1.x install themselves.
+7. **Tag catalog backfill** — the tag service's
+   `ensureFromTagsTable()` walks the task metadata and adds any
+   task-applied name the catalog missed. The catalog itself lives in
+   the config file (`PersistedSettings.tags`); there is no tag table.
 8. **Repositories and file stores** — `TodoRepo(onTagsAttached, deps)`
-   (the hook routes every new/updated tag name into the catalog),
-   `TagService(settings, taskMeta)`, `ConversationStore(workspace)`,
-   `TaskDirectoryStore`, `MarkdownStore`, `DrawingStore`,
-   `DocumentStore`, `InboxStore`.
+   (`src/main/files/todo-repo.ts`; the hook routes every new/updated
+   tag name into the catalog), `TagService(settings, taskMeta)`,
+   `ConversationStore(workspace)`
+   (`src/main/files/conversation-store.ts`), `TaskDirectoryStore`,
+   `MarkdownStore`, `DrawingStore`, `DocumentStore`,
+   `InboxStore`.
 9. **IPC router + handlers** — `installRouter()` registers the single
    `ipcMain.handle('__todo_router__', …)` proxy; every business
    module (`registerTodoHandlers`, `registerContentHandlers`,
@@ -99,9 +103,8 @@ app currently creates; it shares the same preload script and the same
     `ready`; the renderer's splash observes this through `app:startup`
     events and only then mounts the React app.
 11. **Background work** — DSH runtime (`initDshContainer` +
-    `registerAiHandlers` + `bindAiDeps`), SDK bridge, v1→v2 layout
-    migration (`migrateV1Layout`), orphan-session backfill
-    (`migrateOrphanSessions`), auto-archive sweep, plan reminder,
+    `registerAiHandlers` + `bindAiDeps`), SDK bridge,
+    auto-archive sweep, plan reminder,
     capture controller, tray, clipboard watcher, application menu,
     auto-updater — all run as deferred `void (async () => …)()` or
     fire-and-forget after `markCoreReady`. AI and SDK failures log a
@@ -110,7 +113,8 @@ app currently creates; it shares the same preload script and the same
 12. **Window close / quit** — `main.on('close')` hides to tray in
     production, quits in dev (so the single-instance lock releases);
     `app.on('before-quit')` destroys capture + tray + clears the
-    archive interval timer, stops the plan reminder, and closes the DB.
+    archive interval timer, stops the plan reminder, and flushes the
+    pending task-directory auto-commit.
 
 **Known issues.**
 
@@ -118,10 +122,10 @@ app currently creates; it shares the same preload script and the same
   See ADR-001 in [`docs/architecture-improvement-roadmap.md`](./architecture-improvement-roadmap.md)
   and ARCH-02 in the same document — that refactor is the next step
   but has not landed.
-- The post-migration legacy `settings.tags` import assumes
-  `config.json` is readable synchronously. On systems where the user
-  data directory is on a slow volume this is the first synchronous
-  I/O on the critical path.
+- The tag catalog is read from `config.json` at boot, and
+  `ensureFromTagsTable()` walks every task's `todo.json` to find
+  names the catalog missed. On a large library that scan is O(tasks)
+  on the critical path.
 
 **Target state.**
 
@@ -235,8 +239,9 @@ app currently creates; it shares the same preload script and the same
   `shell.openExternal` instead.
 - `protocol.handle('app', …)` serves files under `out/renderer`
   through `net.fetch('file://…')`.
-- `protocol.handle('attachment', …)` serves `inbox_attachments` row
-  bytes back to the renderer without ever exposing the on-disk path.
+- `protocol.handle('attachment', …)` serves the bytes of an
+  attachment recorded in the task's `todo.json` back to the
+  renderer, without ever exposing the on-disk path.
 
 **Known issues.**
 
@@ -289,38 +294,52 @@ app currently creates; it shares the same preload script and the same
 
 - See ARCH-04 in the roadmap.
 
-## 4. SQLite, repositories, and file projections
+## 4. Files, repositories, and file projections
 
 **Current state.**
 
-- `src/main/db/schema.ts` is the single source of truth for the
-  schema. Each migration is a `{ version, sql }` tuple; `openDb()`
-  applies every migration whose version is greater than
-  `MAX(schema_meta.version)`. Foreign keys are disabled
-  for the migration phase (so DROP/rebuild migrations don't cascade-
-  delete children) and re-enabled afterwards.
-- **Since v37 the database holds no task data.** The `todos`, `tags`
-  and `todos_fts` tables were dropped; SQLite now only stores
-  conversation state. A task is a directory under `todos/` plus one
-  `todo.json`.
-- FTS5 is gone. `TaskSearch` (`src/main/files/task-search.ts`)
-  matches title / tag / metadata in memory and reads the body from
-  disk only when a snippet is needed — there is no persistent index
-  that could drift from the files.
+- **There is no database.** 2.0 ships no database engine, no schema and
+  no migration code; every kind of state lives in files on disk. The
+  on-disk layout is:
+
+  ```text
+  {dataDir}/
+    todos/{taskDir}/
+      todo.json  progress.md  {noteSlug}.md  {drawingSlug}.excalidraw
+      thumbs/  attachments/
+    drawings/  inbox-attachments/
+    ai-workspace/
+      conversations/{base64url(id)}/{conversation.json, sessions/*.jsonl}
+      images/  inbox/
+  ```
+
+  User configuration lives in `${userData}/config.json`, outside the
+  data directory, so the data directory can be relocated without losing
+  credentials. The decision is recorded in
+  [`docs/adr/008-files-are-the-only-source-of-truth.md`](./adr/008-files-are-the-only-source-of-truth.md).
+- A task is a directory under `todos/` plus one `todo.json`. The
+  `todo.json` records the task `id`; that is the whole task↔directory
+  association, so nothing can drift away from the files.
+- **No 1.x upgrade path.** 2.0 does not read, convert or delete a 1.x
+  `db.sqlite`; it only logs a warning when one is found. Old data has
+  to be exported from a 1.x install by the user.
+- Search has no persistent index. `TaskSearch`
+  (`src/main/files/task-search.ts`) matches title / tag / metadata in
+  memory and reads the body from disk only when a snippet is needed.
 - Repositories:
   - `TaskRepo` (`src/main/files/task-repo.ts`) — the task
     repository. Reads and writes `todo.json`; returns rich `Todo`
     objects with `tags`, `drawingIds`, `attachmentIds` folded in.
-    `src/main/db/todo-repo.ts` is only a thin facade over it.
+    `src/main/files/todo-repo.ts` is only a thin facade over it.
   - `TagService` (`src/main/tags/tag-service.ts`) — owns the tag
-    catalog (name / color / retiredAt) in the config file; since v37
-    the per-task associations live in `todo.json` too. Provides
+    catalog (name / color / retiredAt) in the config file; the
+    per-task associations live in `todo.json` too. Provides
     `list` / `activeCatalog` / `ensureFromTagsTable` /
     `activateUsedNames` / `rename` / `merge` / `previewCleanup` /
     `applyCleanup` / `reactivate`.
-  - `ConversationStore` — owns `<workspace>/conversations/<id>/`
-    (`conversation.json` = list metadata, `sessions/*.jsonl` = the
-    transcript). Replaced the `conversations` table in v38 (1.1.0).
+  - `ConversationStore` (`src/main/files/conversation-store.ts`) —
+    owns `<workspace>/conversations/<id>/` (`conversation.json` =
+    list metadata, `sessions/*.jsonl` = the transcript).
 - File stores live in `src/main/files/`:
   - `TaskMetaStore` — owns `todo.json` (task fields, tag
     associations, links, attachments, progress timeline, document
@@ -334,21 +353,27 @@ app currently creates; it shares the same preload script and the same
   - `InboxStore` — owns the attachment records in `todo.json` and
     the file bytes under `{taskDir}/attachments/`.
   - `TaskDirectoryStore` — the resolver every file store reaches
-    through to locate a task's directory. Since v37 it reads the
-    association from `todo.json` (via `TaskMetaStore`), not from a
-    database column.
+    through to locate a task's directory. It reads the association
+    from `todo.json` (via `TaskMetaStore`), never from a title or a
+    lookup table.
 - Storage paths come from `src/shared/constants.ts`
-  (`ROOT_DIR_NAME`, `DB_FILENAME`, `TODOS_SUBDIR`, etc.) plus
-  `src/main/files/paths.ts` for slug rules.
-- The `git-history.ts` module manages a per-task `.git` repo for
-  `progress.md` history when Git is available on `PATH`; failures
-  degrade silently and the DB content_versions table remains the
-  source of truth.
+  (`ROOT_DIR_NAME`, `TODOS_SUBDIR`, `AI_WORKSPACE_SUBDIR`, …) plus
+  `src/main/files/paths.ts` for slug rules. The data layout is
+  versioned by `DATA_LAYOUT_VERSION` in the same file; the constant
+  only labels backups and diagnostics bundles.
+- `src/main/files/task-auto-commit.ts` commits to the task data
+  directory's own Git repository after a write, when that directory
+  happens to be a Git repo.
+- `src/main/git-history.ts` manages a per-task `.git` repo for
+  document history when Git is available on `PATH`; failures degrade
+  silently and each document keeps its own version records in the file
+  itself.
 
 **Known issues.**
 
 - The task index is rebuilt by scanning `todos/*/todo.json` at
-  boot. On a very large install this is the slowest non-DB step.
+  boot. On a very large install this is the slowest boot step that
+  touches every task.
 - The progress timeline in `todo.json` can grow; there is no
   automated compaction beyond the per-write burst-merge window.
 
@@ -371,7 +396,7 @@ app currently creates; it shares the same preload script and the same
     `ai.ask` with `intent: 'create-task'`; main encodes the
     `[todo-list:create-task:v1]` envelope in
     `src/shared/task-creation.ts`. The fixed creation rules live in
-    `resources/dsh/cordis.yml` under `创建任务操作`. Historical
+    `resources/ai/system-prompt.md` under `创建任务操作`. Historical
     sessions are decoded strictly; loose marker matching is
     forbidden.
 - Tag catalog (v17, moved to the config file in v35): the
@@ -543,7 +568,7 @@ Things the splash does **not** wait for (deliberately):
 
 - `ai.ask` provider discovery / `/models` calls
 - API key validation
-- Conversation list rendering (the SQLite metadata scan
+- Conversation list rendering (the workspace scan
   in `ai.conversation.list` is fast enough to render
   immediately after mount)
 - Health probe results
@@ -858,16 +883,17 @@ anything else that managed to reach the local socket path".
 **Current state.**
 
 - `app.on('before-quit', ...)` handler in `src/main/index.ts`
-  destroys `CaptureController`, destroys `TrayController`, closes
-  the SQLite `DbHandle`, clears the archive interval timer, stops
-  the plan reminder, stops the JSON-RPC bridge (registered inside
-  the SDK bootstrap `void (async () => …)()`).
+  prevents the default quit once and then runs an idempotent
+  shutdown sequence: it closes the pet host, resets the AI runtime,
+  flushes the pending task-directory auto-commit and destroys
+  `CaptureController` and `TrayController`. The archive interval
+  timer, the plan reminder and the JSON-RPC bridge are stopped by
+  their own `before-quit` hooks.
 - Tray close → window hides (production) or quits (dev) via
   `main.on('close')`. `window-all-closed` does not quit (the app
   lives in the tray until the user explicitly quits).
-- Closing the SQLite handle is idempotent — `TodoRepo.close()` is
-  idempotent and the data-migration path closes early; double-close
-  on `better-sqlite3` throws.
+- The shutdown sequence is guarded by a single `shutdown` promise, so
+  a second quit request cannot run it twice.
 
 **Known issues.**
 
@@ -894,11 +920,11 @@ user action to on-disk projection — runs through:
    `DECLARED_CHANNELS` in `src/shared/channels.ts` and dispatches to
    the handler registered in `src/main/ipc/todo-handlers.ts`.
 5. The handler calls `repo.create(req.input)` →
-   `src/main/db/todo-repo.ts`:
-   - validates `parentId` against the `todos` table,
-   - inserts the `todos` row,
-   - inserts rows into `tags` (one per name),
-   - bumps `updated_at`,
+   `src/main/files/todo-repo.ts`:
+   - mints the task id and defaults `status` / `priority`,
+   - validates `parentId` against the known tasks,
+   - creates the task directory `todos/{idPrefix}-{slug}` and writes
+     the task state into its `todo.json`,
    - fires the `onTagsAttached` hook so the tag service's
      `activateUsedNames` can fold the new names into the catalog
      (reviving retired ones).
@@ -917,19 +943,18 @@ user action to on-disk projection — runs through:
    navigates to the new task via `app:navigate`.
 
 Throughout, no business rule sits in the renderer beyond
-field-shape validation. The DB write is atomic; the file projections
-are best-effort (logged but not rolled back). The tag catalog row
-insertion is part of the `TodoRepo.create` transaction family only
-insofar as the hook runs synchronously after the row commits — a
-catalog-insert failure cannot corrupt the task.
+field-shape validation. The `todo.json` write is atomic (temp file +
+rename), so a half-written task state is never read. The tag catalog
+update runs synchronously after the task is written — a
+catalog-write failure cannot corrupt the task.
 
 ## 10.1 Diagnostics bundle (OBS-01)
 
 **Current state.**
 
 - `src/main/diagnostics/bundle.ts` builds a redacted JSON snapshot
-  in one synchronous pass: app version, OS / arch, DB schema
-  version (`SCHEMA_VERSION` constant), live startup-state snapshot
+  in one synchronous pass: app version, OS / arch, data layout
+  version (`DATA_LAYOUT_VERSION` constant), live startup-state snapshot
   (already redacted by `redactMessage`), provider name + model
   (NEVER the API key), task counts by status, data-dir sizes,
   `sdkBridge.enabled` flag (NEVER the token), and a 200-line / 32
@@ -978,13 +1003,13 @@ catalog-insert failure cannot corrupt the task.
 
 **Current state.**
 
-- `src/main/health/rules.ts → runHealthRules(db)` is a pure,
-  deterministic, AI-free function that scans `todos` once and
+- `src/main/health/rules.ts → runHealthRules(tasks, opts)` is a pure,
+  deterministic, AI-free function that scans the task list once and
   returns a sorted `HealthIssue[]`. Six rules ship in v1:
-  - `long_doing_no_progress` — `status='doing'` AND `updated_at`
+  - `long_doing_no_progress` — `status='doing'` AND `updatedAt`
     older than 7 days (configurable).
-  - `overdue` — `due_at < today` AND status not done/cancelled.
-  - `blocked_no_reason` — `status='blocked'` AND body is empty
+  - `overdue` — `dueAt` before today AND status not done/cancelled.
+  - `blocked_no_reason` — `status='blocked'` AND the body is empty
     or shorter than 10 characters.
   - `parent_done_child_open` — parent.status='done' AND at
     least one child.status NOT IN ('done','cancelled').
@@ -1006,8 +1031,9 @@ catalog-insert failure cannot corrupt the task.
 **What QUALITY-01 deliberately does NOT do.**
 
 - AI explanations / suggestions. AI-01 (P1) covers that as a
-  separate layer; QUALITY-01 stays pure SQL so the renderer can
-  diff reports across time without an AI dependency.
+  separate layer; QUALITY-01 stays pure — it reads the task list,
+  not a database — so the renderer can diff reports across time
+  without an AI dependency.
 - Automatic batch repair. The first version is report-only —
   "扫描 + 报告 + 跳转入口" 即可，"批量修复" 是后续版本的事。
 - Per-task deep-link navigation. The pane surfaces the count
@@ -1027,32 +1053,33 @@ catalog-insert failure cannot corrupt the task.
   guard), like `DiagnosticsBundle` after OBS-01.
 - `body` in rule 3 may include progress HTML; the 10-char
   threshold is a rough proxy for "has user-written content".
-  A future iteration could look at `progress_log` for a
-  more accurate "last user action" signal.
+  A future iteration could look at the `progressLog` entries in
+  `todo.json` for a more accurate "last user action" signal.
 
 ## 10.3 Data backup (REL-01 MVP-1)
 
 **Current state.**
 
-- `src/main/backup/backup-service.ts → createBackup({ rootDir, db, destDir })`
-  produces a hot backup of the user's data directory:
-  - `<destDir>/<backupFolderName(now)>/todos.db`
-    — captured via better-sqlite3's `.backup(destPath)` which
-    wraps `sqlite3_backup_init/_step/_finish`. WAL handling is
-    correct (no torn writes, no half-applied tx), no blocking
-    of in-flight readers/writers.
-  - `todos/`, `drawings/`, `attachments/` — recursive copies
-    via `fs.cpSync` with timestamp preservation. Each is skipped
-    if the source dir doesn't exist (legitimate fresh-install
-    case for `attachments/`).
-  - `manifest.json` — redacted metadata: schema version, app
-    version, ISO timestamp, source basename (NOT absolute path),
-    row counts for todos / conversations / tags / inbox
-    attachments, sections-included flags, per-section byte
-    sizes.
-  - `dsh-sessions/` is **deliberately excluded** (regenerable
-    via re-running conversations, large on long installs, may
-    contain literal user prompts).
+- `src/main/backup/backup-service.ts → createBackup(opts)` copies
+  the user's data directory into a fresh timestamped folder. There is
+  no database segment — everything is a plain file copy:
+  - `<destDir>/<backupFolderName(now)>/todos/`, `drawings/`,
+    `attachments/` — recursive copies via `fs.cpSync` with
+    timestamp preservation. Each section is skipped if the source
+    directory doesn't exist (legitimate fresh-install case).
+    Task attachments travel inside `todos/{taskDir}/attachments/`.
+  - `<destDir>/<backupFolderName(now)>/ai-workspace/conversations/`
+    — the conversation list metadata and the session transcripts.
+  - `<destDir>/<backupFolderName(now)>/config.json` — the user
+    configuration file, which lives in `userData`, not in the data
+    directory, but carries user data (app-link definitions).
+  - `manifest.json` — redacted metadata: data layout version
+    (`dataLayoutVersion`), app version, ISO timestamp, source
+    basename (NOT absolute path), counts for todos / conversations /
+    tags / attachments, sections-included flags, per-section byte
+    sizes. `sections.aiSessions` is always `false`: the session
+    transcripts travel inside `ai-workspace/conversations/`, they are
+    not a separate section.
 - IPC channels (added to `RUNTIME_CHANNEL_KEYS`, type-checked
   by ARCH-IPC-01's `_ExhaustiveCheck` guard):
   - `app.backup.chooseDest` — opens the OS folder picker;
@@ -1080,12 +1107,13 @@ catalog-insert failure cannot corrupt the task.
 **What REL-01 MVP-1 deliberately does NOT do.**
 
 - Restore. The manifest is forward-compatible with restore
-  (carries `schemaVersion`, `counts`, `sourceDataDirName`)
+  (carries `dataLayoutVersion`, `counts`, `sourceDataDirName`)
   but no `app.backup.restore` channel exists yet. Users who
   need to roll back must do it manually for now: quit the
-  app, move the new `<rootDir>` aside, copy the backup's
-  `todos.db` + `todos/` + `drawings/` + `attachments/`
-  into place, restart.
+  app, move the current data directory aside, copy the backup's
+  `todos/` + `drawings/` + `attachments/` +
+  `ai-workspace/conversations/` back into the data directory,
+  put `config.json` back into `userData`, restart.
 - Delete. No `app.backup.delete`. Users rm -rf the backup
   folder manually. Tracked under REL-01 MVP-2 in the backlog.
 - Auto-scheduled backup. The current build only ships a
@@ -1094,7 +1122,7 @@ catalog-insert failure cannot corrupt the task.
 - Compression / encryption. Out of scope; raw file copy.
   Backups are user-readable and user-shareable.
 - Cross-version compatibility check. The manifest carries
-  `schemaVersion` but restore will need a guard that refuses
+  `dataLayoutVersion` but restore will need a guard that refuses
   a newer-than-app manifest (future iteration).
 
 **Failure modes (typed `BackupError` codes).**
@@ -1105,7 +1133,7 @@ catalog-insert failure cannot corrupt the task.
 | `dest_missing` | user-picked folder was deleted between picker and click | 「目标目录不存在」 |
 | `name_collision` | `Math.random` collision (1 / 16M / second) | 「备份目录名冲突，请重试」 |
 | `copy_failed` | `cpSync` partial failure (permission / read-only volume) | rendered with the cause in main logs only |
-| `backup_failed` | `db.backup()` failed (disk full, sandbox restriction) | rendered with the cause in main logs only |
+| `backup_failed` | the copy or the manifest write failed (disk full, sandbox restriction) | rendered with the cause in main logs only |
 | `internal_error` | anything else | rendered with the cause in main logs only |
 | `bad_request` | renderer passed empty `destDir` | 「请选择备份目录」 |
 | `pick_failed` | `dialog.showOpenDialog` threw | rendered with the cause in main logs only |
@@ -1117,12 +1145,11 @@ logged at warn (the user can manually remove it).
 
 **Known issues.**
 
-- The backup includes the DB while writers are still
-  active. better-sqlite3's online backup handles WAL
-  consistency, but a backup taken mid-heavy-write may have
-  no free slots in its step budget. Default step is OK for
-  typical workloads; a future iteration could expose a
-  `--throttle` option for very-large-DB users.
+- The backup is a file-level copy taken while writers may still be
+  active. Individual writes are atomic (temp file + rename), but a
+  snapshot taken mid-write can mix an older and a newer file. A
+  future iteration could quiesce the writers for the duration of
+  the copy.
 - `cpSync` for the file projections is synchronous and
   blocks the main process for the duration of the copy.
   A multi-gigabyte `attachments/` dir could freeze the

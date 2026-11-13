@@ -35,7 +35,6 @@ Never invent call relationships from memory.
 
 ```bash
 pnpm install                  # .npmrc handles shamefully-hoist + auto-install-peers
-pnpm rebuild                  # better-sqlite3 against Electron's Node ABI
 node resources/build-tray-icon.mjs
 pnpm dev                      # electron-vite dev with HMR
 ```
