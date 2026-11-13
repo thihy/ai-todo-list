@@ -34,7 +34,6 @@ export function archiveCutoff(range: ArchiveRange): number | undefined {
   }
 }
 
-const localDate = new Intl.DateTimeFormat('zh-CN');
 const localDateTime = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium', timeStyle: 'medium',
 });
@@ -52,8 +51,10 @@ export function TaskStatusTime({ timestamp }: { timestamp: number }) {
   const age = months >= 12 ? `${Math.floor(months / 12)} 年前`
     : months > 0 ? `${months} 个月前`
     : days > 0 ? `${days} 天前` : '今天';
+  // 只显示相对时间（"1 天前"），绝对日期放在 title 里悬停可见 —— 行尾
+  // 空间有限，绝对日期会把相对时间挤成半截。
   return <time className="task-row__status-time" dateTime={date.toISOString()} title={localDateTime.format(date)}>
-    {days === 0 ? age : `${localDate.format(date)}（${age}）`}
+    {age}
   </time>;
 }
 
