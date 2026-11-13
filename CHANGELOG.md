@@ -4,6 +4,12 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1-rc4] - 2026-11-13
+
+### Changed
+
+- 更正文档里关于自动更新的过时描述。自动更新自 1.0.0-rc22 起就随离线策略被移除（`package.json` 没有 `build.publish`，应用从不加载 `electron-updater`），但 `docs/operations.md`、`DEVELOPING.md` 与 CI 工作流注释仍写着「启动时检查 GitCode 更新源」，容易被误读成更新功能坏了。现在统一写明：**没有更新提示是预期行为**，升级请手动下载安装包覆盖安装，`SHA256SUMS.txt` 用于校验下载，`latest.yml` / `.exe.blockmap` 是已无人消费的历史产物（保留只为了每次发布的资产构成一致）。
+
 ## [1.1.1-rc3] - 2026-11-12
 
 ### Fixed
