@@ -21,9 +21,10 @@ function decodeId(id: string): { todoId: string; fileName: string } {
   return { todoId, fileName };
 }
 export class DrawingStore {
-  constructor(private drawingsDir: string,
-    private resolveTaskDir: (id: ULID) => string, private files?: TaskFileIndex) {}
-  get baseDir(): string { return this.drawingsDir; }
+  constructor(
+    private resolveTaskDir: (id: ULID) => string,
+    private files?: TaskFileIndex,
+  ) {}
   list(todoId: ULID): DrawingMeta[] {
     const dir = this.resolveTaskDir(todoId);
     if (!existsSync(dir)) return [];

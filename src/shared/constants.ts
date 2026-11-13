@@ -40,9 +40,7 @@ export const CONFIG_FILENAME = 'config.json';
  */
 export const DATA_LAYOUT_VERSION = 2;
 export const TODOS_SUBDIR = 'todos';
-export const DRAWINGS_SUBDIR = 'drawings';
 export const THUMBS_SUBDIR = 'thumbs';
-export const ATTACHMENTS_SUBDIR = 'inbox-attachments';
 export const TRASH_SUBDIR = 'trash';
 
 export const AI_WORKSPACE_SUBDIR = 'ai-workspace';

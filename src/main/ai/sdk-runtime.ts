@@ -38,12 +38,12 @@ export interface SdkRuntimeOptions {
   systemPrompt?: (conversationId: string) => string;
 }
 export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeOptions = {}): Promise<AIRuntime> {
-  const dataDir = join(deps.attachmentsDir, '..');
-  // SDK 自身的 agent 目录（内部状态）留在原位；对话记录与图片由我们托管，
-  // 1.1.0 起住在 ai-workspace 里。
-  const root = join(dataDir, 'pi-sdk');
+  const dataDir = deps.dataDir;
   const workspace = deps.settings.getAIWorkspaceDir();
   await mkdir(workspace, { recursive: true });
+  // SDK 自身的 agent 目录（内部状态）也放进工作区 —— 数据目录里只留
+  // todos/ 与 ai-workspace/ 两样。
+  const root = join(workspace, '.agent');
   const promptFile = app.isPackaged ? join(process.resourcesPath, 'ai', 'system-prompt.md') : join(app.getAppPath(), 'resources', 'ai', 'system-prompt.md');
   const persona = await readFile(promptFile, 'utf8');
   const automationInstructions = await readFile(join(promptFile, '..', 'automation-execution.md'), 'utf8');

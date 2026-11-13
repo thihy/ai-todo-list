@@ -18,6 +18,7 @@ import type { MarkdownStore } from '../files/markdown';
 import type { DrawingStore } from '../files/drawings';
 import * as composerInbox from '../ai/composer-inbox';
 import type { TaskMetaStore } from '../files/task-meta';
+import type { InboxStore } from '../files/inbox';
 
 interface HandlerDeps {
   getMainWindow?: () => BrowserWindow | null;
@@ -27,10 +28,9 @@ interface HandlerDeps {
   conversations: ConversationStore;
   md: MarkdownStore;
   drawings: DrawingStore;
-  /** Absolute path to the directory where inbox attachments are copied
-   *  on disk; used by the AI tool surface for inbox.attach / attachBlob. */
-  attachmentsDir: string;
-  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
+  /** 附件存储 —— AI 的 inbox.attach / attachBlob 走它，附件落在任务目录里。 */
+  inbox: InboxStore;
+  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面。 */
   taskMeta: TaskMetaStore;
   /** Root data dir — parent of `.todo-list/`. Used by composer-inbox
    *  cleanup paths (delete / deleteMany / sweep) to wipe the per-conv
@@ -57,7 +57,8 @@ function buildRuntimeDeps(): AIRuntimeDeps | null {
     md: deps.md,
     drawings: deps.drawings,
     conversations: deps.conversations,
-    attachmentsDir: deps.attachmentsDir,
+    dataDir: deps.rootDir,
+    inbox: deps.inbox,
     taskMeta: deps.taskMeta,
     settings: deps.settings,
     drawingCanvasHost: getDrawingCanvasHost(),

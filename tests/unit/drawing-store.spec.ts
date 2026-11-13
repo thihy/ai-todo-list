@@ -18,7 +18,7 @@ describe('filesystem drawings', () => {
    repo = new TodoRepo(undefined, { store: taskMeta });
    directories = new TaskDirectoryStore(todosDir, taskMeta);
    files = new TaskFileIndex();
-   store = new DrawingStore(join(dir, 'drawings'), (id) => directories.resolve(id), files);
+   store = new DrawingStore((id) => directories.resolve(id), files);
  });
  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
  it('discovers copied files and always reads disk, including external edits and removals', () => {

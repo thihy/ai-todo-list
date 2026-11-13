@@ -2,9 +2,8 @@
 
 import { clipboard } from 'electron';
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT_DIR_NAME, ATTACHMENTS_SUBDIR } from '../../shared/constants';
-import { app } from 'electron';
 import { logger } from '../logger';
 
 export class ClipboardWatcher {
@@ -44,7 +43,9 @@ export class ClipboardWatcher {
         if (!item.types.includes('image/png')) continue;
         const blob = (await item.getType('image/png')) as Blob;
         const buf = Buffer.from(await blob.arrayBuffer());
-        const dir = join(app.getPath('userData'), '..', ROOT_DIR_NAME, ATTACHMENTS_SUBDIR);
+        // 落盘到系统临时目录：调用方会把它作为附件收进任务目录，
+        // 数据目录里不留任何中间文件。
+        const dir = join(tmpdir(), 'ai-todo-clipboard');
         mkdirSync(dir, { recursive: true });
         const file = join(dir, `${Date.now()}.png`);
         writeFileSync(file, buf);

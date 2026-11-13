@@ -1,17 +1,13 @@
-import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { logger } from '../logger';
 import * as gitHistory from '../git-history';
 import { resolveEndpoint, healthCheck } from './endpoints';
 import { getFocus } from '../app-context';
 import { layoutDrawingGraph } from '../drawing/graph-layout';
 import { renderDrawingForModel, drawingRenderContent } from '../drawing/render';
-import { mimeExt, sanitizeName } from '../util/mime';
 import { assistantToolDefinitions } from '../automation/tools';
 import { appLinkToolDefinitions } from './app-link-tools';
 import { TODO_STATUSES, PRIORITIES } from '../../shared/todo-types';
-import type { TodoFilter, TodoStatus, TodoCreate, TodoPatch, Priority } from '../../shared/todo-types';
+import type { TodoFilter, TodoStatus, TodoCreate, TodoPatch, Priority, ULID } from '../../shared/todo-types';
 import { presentToolCall, presentToolResult } from '../../shared/tool-presentation';
 import type { DomainToolDeps, DomainToolExecution, ToolServices } from './domain-types';
 type SkillRegistry = { list(options: { cwd?: string }): Promise<Array<{ name: string; description: string; source: string; invocation: { userInvocable: boolean } }>> };
@@ -25,7 +21,7 @@ export function registerDomainTools(
   ctx: ToolServices,
 ): () => void {
   const disposers: Array<() => void> = [];
-  const { repo, md, drawings, conversations, attachmentsDir, settings, taskMeta } = deps;
+  const { repo, md, drawings, conversations, inbox, settings } = deps;
   const reg = (def: unknown) => disposers.push(tools.register(def));
 
   const renderJson = (_args: unknown, value: unknown): { type: 'text'; text: string }[] => [
@@ -557,17 +553,9 @@ export function registerDomainTools(
     },
     output: jsonOutput,
     async execute(args: { todoId: string; filePath: string; mime: string }) {
-      mkdirSync(attachmentsDir, { recursive: true });
-      const id = randomUUID();
-      const filename = `${id}-${basename(args.filePath)}`;
-      const target = join(attachmentsDir, filename);
-      copyFileSync(args.filePath, target);
-      const now = Date.now();
-      // v36 起附件记录住在任务的 todo.json 里，不再是数据库里的一行。
-      taskMeta.update(args.todoId, (meta) => {
-        meta.attachments.push({ id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now });
-      });
-      return { id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now };
+      // 附件写进任务目录，记录写进该任务的 todo.json —— 与 UI 里的附件流程同一条路。
+      const record = inbox.attach(args.todoId as ULID, args.filePath, args.mime);
+      return { ...record };
     },
   }));
 
@@ -584,25 +572,8 @@ export function registerDomainTools(
     },
     output: jsonOutput,
     async execute(args: { todoId: string; dataUrl: string; filename: string; mime: string }) {
-      mkdirSync(attachmentsDir, { recursive: true });
-      const id = randomUUID();
-      const comma = args.dataUrl.indexOf(',');
-      const header = args.dataUrl.slice(0, comma);
-      const isBase64 = /;base64/i.test(header);
-      const payload = args.dataUrl.slice(comma + 1);
-      const buf = isBase64
-        ? Buffer.from(payload, 'base64')
-        : Buffer.from(decodeURIComponent(payload), 'utf8');
-      const ext = mimeExt(args.mime);
-      const filename = `${id}-${sanitizeName(args.filename) || 'pasted'}.${ext}`;
-      const target = join(attachmentsDir, filename);
-      writeFileSync(target, buf);
-      const now = Date.now();
-      // v36 起附件记录住在任务的 todo.json 里，不再是数据库里的一行。
-      taskMeta.update(args.todoId, (meta) => {
-        meta.attachments.push({ id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now });
-      });
-      return { id, todoId: args.todoId, filePath: target, mime: args.mime, createdAt: now };
+      const record = inbox.attachBlob(args.todoId as ULID, args.dataUrl, args.filename, args.mime);
+      return { ...record };
     },
   }));
 

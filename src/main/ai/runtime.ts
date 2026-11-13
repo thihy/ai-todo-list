@@ -20,6 +20,7 @@ import { toolInterruptionState } from '../../shared/tool-interruption';
 import { decodeUserMessage, type UserIntent } from '../../shared/task-creation';
 import { startLoopProbe, stopLoopProbe, logBootDone } from './boot-probe';
 import type { TaskMetaStore } from '../files/task-meta';
+import type { InboxStore } from '../files/inbox';
 
 export interface AIRuntimeDeps {
   getEndpoint: () => ResolvedEndpoint | null;
@@ -28,9 +29,11 @@ export interface AIRuntimeDeps {
   drawings: DrawingStore;
 
   conversations: ConversationStore;
-  /** 附件 / 粘贴图片落盘的目录，首次使用自动 mkdir -p */
-  attachmentsDir: string;
-  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
+  /** 数据目录根 —— 沙箱工作目录与运行时内部状态都从这里派生。 */
+  dataDir: string;
+  /** 附件存储 —— AI 工具的 inbox.attach / attachBlob 走它。 */
+  inbox: InboxStore;
+  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面。 */
   taskMeta: TaskMetaStore;
   /** Settings store —— ai_health / ai_models 工具要看 provider/model/连接态 */
   settings: SettingsStore;

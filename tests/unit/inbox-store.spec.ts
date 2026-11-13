@@ -35,8 +35,6 @@ describe('InboxStore per-task layout', () => {
     repo = new TodoRepo(undefined, { store: taskMeta });
     inbox = new InboxStore(
       taskMeta,
-      join(dir, 'attachments'),
-      todosDir,
       resolveTaskDir,
     );
   });

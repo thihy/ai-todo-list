@@ -975,10 +975,8 @@ export interface BackupManifest {
    *  basename only (e.g. 'todos'), never an absolute path. */
   sections: {
     todos: boolean;
-    drawings: boolean;
-    attachments: boolean;
-    /** 用户配置文件（config.json）—— 应用链接配置等用户配置住在里面，
-     *  不在数据库里。备份必须带上它，否则还原后配置全丢。 */
+    /** 用户配置文件（config.json）—— 应用链接配置等用户配置住在里面。
+     *  备份必须带上它，否则还原后配置全丢。 */
     config: boolean;
     aiSessions: false;
     /** AI 工作区里的对话（列表 + 记录）。1.1.0 起对话只住在这里。 */
@@ -987,8 +985,6 @@ export interface BackupManifest {
   /** Total bytes written per section. Sum = total backup size. */
   sizes: {
     todos: number;
-    drawings: number;
-    attachments: number;
     config: number;
     aiWorkspace: number;
     total: number;

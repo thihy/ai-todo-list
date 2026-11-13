@@ -2,13 +2,7 @@ import { cpSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statS
 import { basename, join } from 'node:path';
 import { app } from 'electron';
 import type { BackupManifest } from '../../shared/ipc-schema';
-import {
-  ATTACHMENTS_SUBDIR,
-  CONFIG_FILENAME,
-  DATA_LAYOUT_VERSION,
-  DRAWINGS_SUBDIR,
-  TODOS_SUBDIR,
-} from '../../shared/constants';
+import { CONFIG_FILENAME, DATA_LAYOUT_VERSION, TODOS_SUBDIR } from '../../shared/constants';
 import { logger } from '../logger';
 
 export interface CreateBackupOptions {
@@ -79,8 +73,8 @@ export function buildManifest(opts: {
   rootDir: string;
   /** AI 工作区目录（对话列表 + 对话记录）。 */
   aiWorkspaceDir?: string;
-  sections: { todos: number; drawings: number; attachments: number; config: number; aiWorkspace: number };
-  includeSections: { todos: boolean; drawings: boolean; attachments: boolean; config: boolean; aiWorkspace: boolean };
+  sections: { todos: number; config: number; aiWorkspace: number };
+  includeSections: { todos: boolean; config: boolean; aiWorkspace: boolean };
   /** 标签目录条数。v35 起目录住在 config.json 里，不再是数据库中的一张表。 */
   tagCount?: number;
   /** 存活任务数。v37 起任务住在文件里，清单要如实报告 —— 由调用方数。 */
@@ -111,8 +105,6 @@ export function buildManifest(opts: {
     },
     sections: {
       todos: opts.includeSections.todos,
-      drawings: opts.includeSections.drawings,
-      attachments: opts.includeSections.attachments,
       config: opts.includeSections.config,
       // 对话工作区（列表 + 记录）。1.1.0 起对话数据只在这里。
       aiWorkspace: opts.includeSections.aiWorkspace,
@@ -124,14 +116,10 @@ export function buildManifest(opts: {
     },
     sizes: {
       todos: opts.sections.todos,
-      drawings: opts.sections.drawings,
-      attachments: opts.sections.attachments,
       config: opts.sections.config,
       aiWorkspace: opts.sections.aiWorkspace,
       total:
         opts.sections.todos +
-        opts.sections.drawings +
-        opts.sections.attachments +
         opts.sections.config +
         opts.sections.aiWorkspace,
     },
@@ -221,14 +209,6 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       join(rootDir, TODOS_SUBDIR),
       join(backupPath, TODOS_SUBDIR),
     );
-    const drawingsBytes = copySectionIfExists(
-      join(rootDir, DRAWINGS_SUBDIR),
-      join(backupPath, DRAWINGS_SUBDIR),
-    );
-    const attachmentsBytes = copySectionIfExists(
-      join(rootDir, ATTACHMENTS_SUBDIR),
-      join(backupPath, ATTACHMENTS_SUBDIR),
-    );
 
     // AI 工作区里的对话（列表 + 记录）。1.1.0 起对话只住在这里 ——
     // 不带走它就等于备份丢了全部聊天历史。
@@ -255,8 +235,6 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       // (defends against the edge case where cpSync encounters a
       // broken symlink and skips silently).
       todos: existsSync(join(rootDir, TODOS_SUBDIR)),
-      drawings: existsSync(join(rootDir, DRAWINGS_SUBDIR)),
-      attachments: existsSync(join(rootDir, ATTACHMENTS_SUBDIR)),
       config: configBytes > 0,
       aiWorkspace: aiWorkspaceBytes > 0,
     };
@@ -268,8 +246,6 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
       todoCount: opts.todoCount,
       sections: {
         todos: todosBytes,
-        drawings: drawingsBytes,
-        attachments: attachmentsBytes,
         config: configBytes,
         aiWorkspace: aiWorkspaceBytes,
       },
@@ -282,8 +258,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
     );
 
     logger.info(
-      `backup: wrote ${backupPath} (todos=${todosBytes}B ` +
-        `drawings=${drawingsBytes}B attachments=${attachmentsBytes}B config=${configBytes}B) ` +
+      `backup: wrote ${backupPath} (todos=${todosBytes}B config=${configBytes}B) ` +
         `in ${Date.now() - t0}ms`,
     );
 

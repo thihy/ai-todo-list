@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -43,10 +43,11 @@ describe('inbox.remove Git history', () => {
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'inbox-remove-git-'));
     todosDir = join(root, 'todos');
+    mkdirSync(todosDir, { recursive: true });
     const taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
     const directories = new TaskDirectoryStore(todosDir, taskMeta);
-    inbox = new InboxStore(taskMeta, join(root, 'legacy-attachments'), todosDir, (id) => directories.resolve(id));
+    inbox = new InboxStore(taskMeta, (id) => directories.resolve(id));
     broadcast = vi.fn();
     await gitHistory.ensureGitRepo(todosDir);
   });

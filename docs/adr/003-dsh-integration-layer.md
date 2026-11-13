@@ -1,9 +1,10 @@
 # ADR-003: DSH enters the application through a stable integration layer
 
-- **Status:** Accepted. Partially implemented — DSH is real, lazy,
-  and behind `getDshRuntime()`. The "stable integration layer" is
-  in place (`src/main/dsh/` boundary); full UI primitive reuse is
-  still in flight.
+- **Status:** **Superseded by [ADR-009](009-pi-sdk-integration-layer.md)**
+  (2.0.0). DSH was replaced by the Pi coding-agent SDK; the
+  "stable integration layer" decision still stands and is now
+  written for the current implementation in ADR-009. Kept for
+  history — `src/main/dsh/` no longer exists.
 - **Date:** 2025-09 (initial); refined 2026-09.
 
 ## Context

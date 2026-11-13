@@ -236,9 +236,9 @@ export class SettingsStore {
         merged.modelLimits = Object.fromEntries(Object.entries(raw.modelLimits).map(([key, value]) => [key, normaliseModelTokenLimits(value as Partial<ModelTokenLimits>)]));
       }
       merged.customProviders = merged.customProviders.map((instance: CustomProviderConfig) => ({ ...instance, ...normaliseModelTokenLimits(instance) }));
-      // Read the former setting once, then persist only the application name.
-      merged.aiWorkspaceDir = typeof raw.aiWorkspaceDir === 'string' ? raw.aiWorkspaceDir
-        : typeof raw.dshWorkspaceDir === 'string' ? raw.dshWorkspaceDir : null;
+      merged.aiWorkspaceDir = typeof raw.aiWorkspaceDir === 'string' ? raw.aiWorkspaceDir : null;
+      // 旧配置里的脏键要显式删掉 —— `{ ...DEFAULTS, ...raw }` 会把它们原样
+      // spread 回来，并在下次 persist 时又写回磁盘。
       delete (merged as Record<string, unknown>).dshWorkspaceDir;
       // 任务配色已固化为应用样式，不再从 config.json 读取。旧配置里残留的
       // 脏键必须显式删掉：`{ ...DEFAULTS, ...raw }` 会把它们原样 spread 回来，

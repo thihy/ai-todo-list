@@ -23,15 +23,15 @@ describe('SettingsStore', () => {
     expect(migrated.patch({ autoUpdate: true }).autoUpdate).toBe(false);
     expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).autoUpdate).toBe(false);
   });
-  it('adopts a former workspace setting without retaining the former config key', () => {
+  it('ignores the retired workspace key and drops it from the saved config', () => {
     const workspace = join(dir, 'existing-work');
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ dshWorkspaceDir: workspace }));
-    const migrated = new SettingsStore(dir);
-    expect(migrated.getAIWorkspaceDir()).toBe(workspace);
-    expect(migrated.publicView().aiWorkspaceDir).toBe(workspace);
-    migrated.patch({ streaming: false });
+    const reloaded = new SettingsStore(dir);
+    // 2.0 不再沿用旧的工作区配置键 —— 工作区固定叫 ai-workspace。
+    expect(reloaded.getAIWorkspaceDir()).not.toBe(workspace);
+    reloaded.patch({ streaming: false });
     const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
-    expect(saved.aiWorkspaceDir).toBe(workspace); expect(saved).not.toHaveProperty('dshWorkspaceDir');
+    expect(saved).not.toHaveProperty('dshWorkspaceDir');
   });
   it('drops the retired theme setting instead of keeping the legacy key', () => {
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ theme: 'dark' }));

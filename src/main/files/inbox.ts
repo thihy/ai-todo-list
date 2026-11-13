@@ -1,21 +1,18 @@
 // Inbox attachment storage. Each attachment is a file on disk plus a record
-// in the task's todo.json (v36+; before that the record was a row in the
-// `inbox_attachments` table).
+// in the task's todo.json.
 //
-// Per-task layout (post-refactor):
+// Layout (2.0):
 //
 //   {dataDir}/todos/{slug}/attachments/{id}-{name}
 //
 // The record stores the absolute on-disk path (so the `attachment://`
 // protocol handler can stream bytes without re-resolving anything).
-// Attachments are NOT documents: they have no task-directory file, so they
-// never got a task_documents row to begin with (schema v21 deletes that
-// table).
+// Attachments are NOT documents: they have no task-directory file of their
+// own beyond the bytes.
 
 import {
   copyFileSync,
   existsSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -34,33 +31,11 @@ import type { TaskMetaStore } from './task-meta';
 export class InboxStore {
   constructor(
     private readonly store: TaskMetaStore,
-    /** Legacy root used to keep any pre-refactor flat files findable for
-     *  the migration sweep (Commit 8). New writes go under per-task
-     *  {todosDir}/{slug}/attachments/. */
-    private attachmentsDir: string,
-    private todosDir: string,
     private resolveTaskDir: (todoId: ULID) => string,
-  ) {
-    mkdirSync(attachmentsDir, { recursive: true });
-    mkdirSync(todosDir, { recursive: true });
-  }
+  ) {}
 
   private taskDirFor(todoId: ULID): string {
     return this.resolveTaskDir(todoId);
-  }
-
-  /** Legacy flat attachments root. New writes go under per-task
-   *  {todosDir}/{slug}/attachments/; the migration sweep (Commit 8) reads
-   *  this directory to relocate pre-refactor attachments. */
-  get legacyAttachmentsDir(): string {
-    return this.attachmentsDir;
-  }
-
-  /** Per-task attachments root (shared parent of all {slug}/attachments/
-   *  subdirs). Kept on the store so the migration sweep can relocate the
-   *  old flat files without re-importing the todosDir constant. */
-  get todosRoot(): string {
-    return this.todosDir;
   }
 
   /** List a task's attachments in upload order (oldest first). */

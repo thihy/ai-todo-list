@@ -53,10 +53,11 @@ describe('backup carries the user config file', () => {
     // 没有数据库这一段。
     expect(result.manifest.sizes).not.toHaveProperty('db');
     // 总大小必须把配置算进去，否则 manifest 报告的字节数对不上磁盘。
+    // 2.0 的备份只有三段：任务数据、AI 工作区、用户配置。
+    expect(result.manifest.sizes).not.toHaveProperty('drawings');
+    expect(result.manifest.sizes).not.toHaveProperty('attachments');
     expect(result.manifest.sizes.total).toBe(
       result.manifest.sizes.todos +
-        result.manifest.sizes.drawings +
-        result.manifest.sizes.attachments +
         result.manifest.sizes.config +
         result.manifest.sizes.aiWorkspace,
     );

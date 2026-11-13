@@ -63,19 +63,25 @@ or on-disk storage. Detailed contracts live in
    confirmation. A report that closes an existing loop must update that task,
    never create a stand-in.
 10. Never invent task IDs, especially `parentId`. Query real rows first.
+11. **The data directory holds three kinds of data and nothing else**: task
+    data (`todos/`), the AI workspace (`ai-workspace/`), and small app-state
+    files (`pet-agent/`, `ai-automations.json`). User configuration lives in
+    `userData/config.json`. Do not add a new top-level directory to the data
+    dir — if a feature needs one, put it inside the workspace or the task
+    directory.
 
 ## Current storage layout
 
 ```text
 {dataDir}/
-  todos/
+  todos/                            # 任务数据
     {taskDir}/
       todo.json
       progress.md
       {noteSlug}.md
       {drawingSlug}.excalidraw
       thumbs/{drawingId}.thumb.png
-      attachments/{attachmentId}-{filename}
+      attachments/{attachmentId}-{filename}   # 附件住在任务目录里
   ai-workspace/                     # AI 工作区（可被用户改到别处）
     conversations/
       {base64url(conversationId)}/
@@ -83,10 +89,17 @@ or on-disk storage. Detailed contracts live in
         sessions/*.jsonl            # 对话记录
     images/                         # 内容寻址图片
     inbox/                          # AI 输入框附件
+    .agent/                         # Pi SDK 自身的 agent 目录（内部状态）
   pet-agent/
     host.json                       # 桌宠宿主状态
     state.json                      # 桌宠协调状态
+  ai-automations.json               # 自动化配置
 ```
+
+数据目录里**只有上面这些**：任务数据、AI 工作区、桌宠状态、自动化配置。
+用户配置（provider、API key、标签目录、应用链接等）在 `userData/config.json`，
+不在数据目录里。绘图与附件都住在任务目录里 —— 根级不再有 `drawings/` 或
+`inbox-attachments/` 这类目录。
 
 Important implementation points:
 

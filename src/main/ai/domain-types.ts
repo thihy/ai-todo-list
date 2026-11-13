@@ -6,6 +6,7 @@ import type { SettingsStore } from '../settings/store';
 import type { DrawingCanvasHost } from '../drawing/canvas-host';
 import type { ResolvedEndpoint } from './endpoints';
 import type { TaskMetaStore } from '../files/task-meta';
+import type { InboxStore } from '../files/inbox';
 
 export interface DomainToolDeps {
   getEndpoint(): ResolvedEndpoint | null;
@@ -14,8 +15,9 @@ export interface DomainToolDeps {
   drawings: DrawingStore;
   conversations: ConversationStore;
   settings: SettingsStore;
-  attachmentsDir: string;
-  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面（v36 起）。 */
+  /** 附件存储 —— 附件落在任务目录里，记录写进 todo.json。 */
+  inbox: InboxStore;
+  /** 任务元数据文件（todo.json）—— 链接 / 附件记录住在里面。 */
   taskMeta: TaskMetaStore;
   drawingCanvasHost?: DrawingCanvasHost | null;
 }

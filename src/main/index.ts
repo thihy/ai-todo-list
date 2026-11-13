@@ -7,7 +7,7 @@ import { CompactWindowController } from './compact-window';
 import { PetService } from './pet/service';
 import { registerAutomations } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, statSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { cpSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { userInfo } from 'node:os';
@@ -52,8 +52,6 @@ import { installAppMenu, showAbout, popupCategory } from './menu';
 import { schedulePlanReminder } from './notification/plan-reminder';
 import {
   TODOS_SUBDIR,
-  DRAWINGS_SUBDIR,
-  ATTACHMENTS_SUBDIR,
   APP_PRODUCT_NAME,
   APP_USER_MODEL_ID,
 } from '../shared/constants';
@@ -262,15 +260,12 @@ function bootstrap(): void {
 
     startupState.setCorePhase('data-dir');
     mkdirSync(rootDir, { recursive: true });
+    // 数据目录里只有两样东西：任务数据（todos/）与 AI 工作区（ai-workspace/）。
+    // 用户配置住在 userData/config.json。
     const todosDir = join(rootDir, TODOS_SUBDIR);
-    const drawingsDir = join(rootDir, DRAWINGS_SUBDIR);
-    const attachmentsDir = join(rootDir, ATTACHMENTS_SUBDIR);
-
     const aiWorkspaceDir = settings.getAIWorkspaceDir();
 
     mkdirSync(todosDir, { recursive: true });
-    mkdirSync(drawingsDir, { recursive: true });
-    mkdirSync(attachmentsDir, { recursive: true });
     mkdirSync(aiWorkspaceDir, { recursive: true });
 
     // 任务数据目录自带 Git 仓库时，写入后自动提交（写入触发 + 定时兜底）。
@@ -363,10 +358,10 @@ function bootstrap(): void {
     // 多个实例会让「分配名字」和「扫描目录」看到两份不同的状态，
     // 于是刚分配出来的名字可能被自己撞掉。
     const taskFiles = new TaskFileIndex();
-    const drawings = new DrawingStore(drawingsDir, resolveTaskDir, taskFiles);
+    const drawings = new DrawingStore(resolveTaskDir, taskFiles);
     const docs = new DocumentStore(taskFiles, resolveTaskDir);
     const links = new LinkStore(taskMeta);
-    const inbox = new InboxStore(taskMeta, attachmentsDir, todosDir, resolveTaskDir);
+    const inbox = new InboxStore(taskMeta, resolveTaskDir);
     mark('file-stores-constructed');
 
     // Schema v24 exported legacy DB-only documents. Runtime reads local files directly.
@@ -445,7 +440,7 @@ function bootstrap(): void {
     });
     registerSettingsHandlers(settings, rootDir);
     const pet = new PetService({ getEndpoint: () => resolveEndpoint(settings.get()), repo, md, drawings,
-      conversations, attachmentsDir, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
+      conversations, dataDir: rootDir, inbox, taskMeta, settings, drawingCanvasHost: getDrawingCanvasHost() }, rootDir);
     // 诊断包与健康检查都读任务数据 —— v37 起任务住在文件里，
     // 由仓储提供视角，不再查库。
     const taskCounts = () => {
@@ -541,7 +536,7 @@ function bootstrap(): void {
           const aiService = createAIService();
           const { registerAiHandlers, bindAiDeps } = await import('./ipc/ai-handlers');
           registerAiHandlers(aiService);
-          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, attachmentsDir, taskMeta, rootDir, getMainWindow: () => main });
+          bindAiDeps({ aiService, settings, repo, conversations, md, drawings, inbox, taskMeta, rootDir, getMainWindow: () => main });
           logger.info(`startup[ai]: Pi SDK handlers registered (${reason}) @ ${Date.now() - aiStart}ms`);
 
           await warmupAIRuntime({
@@ -550,7 +545,8 @@ function bootstrap(): void {
             md,
             drawings,
             conversations,
-            attachmentsDir,
+            dataDir: rootDir,
+            inbox,
             taskMeta,
             settings,
             drawingCanvasHost: getDrawingCanvasHost(),
@@ -634,7 +630,12 @@ function bootstrap(): void {
       },
       (filePath) => {
         const todo = repo.create({ title: `剪贴板图片 ${new Date().toLocaleString()}` });
-        md.writeBody(todo.id, `![clipboard](${filePath})`);
+        // 剪贴板图片按普通附件处理：复制进任务目录，记录写进 todo.json，
+        // 正文用 attachment:// 引用 —— 与 UI 里粘贴图片走同一条路。
+        const record = inbox.attach(todo.id as ULID, filePath, 'image/png');
+        md.writeBody(todo.id, `![clipboard](attachment://${record.id})`);
+        // 临时文件已经进任务目录了，原件用完即删。
+        rmSync(filePath, { force: true });
       },
     );
     tray.setHandlers(
