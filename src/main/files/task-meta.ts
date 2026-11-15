@@ -567,8 +567,13 @@ export class FileProgressLog implements ProgressLogStorage {
     this.store.update(owner, (meta) => {
       meta.progressLog = meta.progressLog.map((entry) => {
         if (entry.id !== entryId) return entry;
-        updated = { ...entry, note: trimmed };
-        return entry;
+        const next = { ...entry, note: trimmed };
+        updated = next;
+        // 必须把新条目写回数组。以前这里返回的是旧 entry —— 返回值看起来
+        // 正确（IPC 把 updated 传给 renderer，界面上立刻显示新备注），但
+        // todo.json 里存的还是旧备注，重新打开任务就没了，用户看到的就是
+        // 「进展描述录入不成功」。
+        return next;
       });
     });
     return updated;
