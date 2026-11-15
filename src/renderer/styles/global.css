@@ -4579,6 +4579,26 @@ a:hover {
   position: relative;
   z-index: 1;
   padding-bottom: var(--space-xl);
+  /* 纵向 flex：让「文档」区靠 flex:1 吃掉剩余高度，其余区块保持自身
+     高度。块级布局做不到这一点 —— 文档区以前写死 600px，比详情面板的
+     可视高度还高，把下面的「动态」整段挤出屏幕。 */
+  display: flex;
+  flex-direction: column;
+}
+/* 默认每个区块按内容高度排布，不参与剩余空间的分配（否则 flex 会把
+   链接/附件/动态一起压扁）。 */
+.editor-pane__scroll > * {
+  flex: 0 0 auto;
+}
+/* 文档区吃掉滚动区的剩余高度：面板变矮它跟着缩，「动态」始终留在可视
+   范围内；面板变高它跟着长，编辑区不会浪费空间。
+   min-height:auto（而不是继承 .editor-pane__section 的 0）是关键 ——
+   0 会让区块缩到比内容还矮，文档卡片就会溢出并压住下面的「动态」。
+   flex 的自动最小尺寸 = 内容高度，下限由 .docs-workspace 的 min-height
+   决定。选择器比 .editor-pane__section 更具体，确保这条覆盖它。 */
+.editor-pane__scroll > .editor-pane__section--docs {
+  flex: 1 1 auto;
+  min-height: auto;
 }
 .editor-pane__section {
   display: flex;
@@ -6473,17 +6493,16 @@ a:hover {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   gap: 0;
-  /* Definite height so the `1fr` editor row resolves to a real pixel value,
-     which lets both the Markdown editor (.md-editor height:100%) and the
-     drawing host (.docs-workspace__excalidraw height:100%) fill the same
-     row. Previously this was min-height:420px (content-driven, indefinite),
-     which forced the drawing to a fixed 600px and let Markdown sit at its
-     content height 鈥?so switching tabs between a 600px drawing and a ~360px
-     Markdown doc jumped vertically. A fixed 600px here makes both tabs fill
-     the same 568px editor row. In fullscreen the `.fullscreen-doc__body >
-     .docs-workspace { flex:1; min-height:0 }` override takes over and fills
-     the viewport instead. */
-  height: 600px;
+  /* 高度不再写死 600px —— 由所属区块决定：普通模式里文档区吃掉详情
+     面板的剩余高度（见 .editor-pane__section--docs），全屏模式里由
+     .fullscreen-doc__body 撑满。grid 的 1fr 编辑器行需要一个确定的
+     高度，才能让 Markdown（.md-editor height:100%）和绘图宿主填满同一
+     行 —— flex 布局给出的高度是确定的，所以这个前提依然成立，切换
+     标签页不会跳高度。 */
+  flex: 1 1 auto;
+  /* 下限：再矮就没法编辑了。这个值保证默认窗口（1280×800）下
+     链接/附件/文档/动态四段能一起塞进详情面板，不用滚动。 */
+  min-height: 260px;
   /* Keep the card on --bg-surface so the tab bar (--bg-canvas) and the
      editor body (also --bg-canvas, see .docs-workspace__editor below) read
      as distinct surfaces inside it. The card itself is now bordered with
@@ -6829,7 +6848,10 @@ a:hover {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 360px;
+  /* 不再自带 360px 下限 —— 高度由文档区（.docs-workspace）决定，
+     下限放在那一层。留在这里会把编辑区顶出卡片，文档区就没法跟着
+     面板高度自适应了。 */
+  min-height: 0;
 }
 /* Single-row topbar that holds tabs, format toolbar, and the status/save
    trailing cluster. Previously tabs and toolbar lived on separate rows; now
@@ -6983,12 +7005,18 @@ a:hover {
 .md-editor__body--split {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  /* 行高跟随可用高度，不被预览内容撑高（否则文档区的高度又被内容驱动）。 */
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-md);
 }
 .md-editor__textarea {
   width: 100%;
   height: 100%;
-  min-height: 320px;
+  /* 不再自带 320px 下限 —— 这个下限会让编辑区的**内容高度**反过来驱动
+     文档区的高度（内容 320px + 工具栏/状态栏），文档区就缩不下去了，
+     详情面板里的「动态」会被顶出屏幕。下限放在 .docs-workspace 那一层，
+     正文区只管跟着可用高度走。 */
+  min-height: 0;
   padding: var(--space-md);
   border: 0;
   /* Match the editor body's --bg-canvas so the textarea reads as a
@@ -7090,7 +7118,9 @@ a:hover {
   background: var(--bg-canvas);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  min-height: 320px;
+  /* 跟 textarea 一样不自带下限：预览内容不该决定文档区的高度，
+     内容多了在框内滚动即可。 */
+  min-height: 0;
   overflow: auto;
   color: var(--fg-primary);
   font-size: var(--font-md);

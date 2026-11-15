@@ -591,7 +591,7 @@ export const TodoEditorPane: React.FC<{
 
         <TaskMetadataEditor key={todo.id} todo={todo} />
 
-        <section className="editor-pane__section">
+        <section className="editor-pane__section editor-pane__section--docs">
           <div className="editor-pane__section-head">
             <h2 className="editor-pane__section-title">文档</h2>
             <button
