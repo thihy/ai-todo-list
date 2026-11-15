@@ -66,11 +66,17 @@ lines.push('## 修改现有箭头标签', '', '优先 update 真实箭头的 tex
   '需要核对完整机器可读字段时再读取同目录的 [operations.schema.json](operations.schema.json)。', '');
 
 const files = { 'operations.md': lines.join('\n'), 'operations.schema.json': JSON.stringify(schema, null, 2) + '\n' };
+// `.gitattributes` 把 `*.md` / `*.json` 固定成 `eol=crlf`，所以 Windows 检出后
+// 磁盘上是 CRLF，而这里生成的是 LF。直接按字节比对会让 `--check` 在任何
+// CRLF 检出上恒定失败（上游只在 LF 检出上跑过这个守卫）。比对前统一
+// 行尾，只让真正的内容差异触发失败。
+const normaliseEol = value => value.replace(/\r\n/g, '\n');
 await mkdir(output, { recursive: true });
 for (const [name, content] of Object.entries(files)) {
   const path = resolve(output, name);
   if (process.argv.includes('--check')) {
-    if (await readFile(path, 'utf8').catch(() => '') !== content) throw new Error(`${name} 与当前 schema 不一致，请重新生成`);
+    const existing = await readFile(path, 'utf8').catch(() => '');
+    if (normaliseEol(existing) !== content) throw new Error(`${name} 与当前 schema 不一致，请重新生成`);
   } else await writeFile(path, content, 'utf8');
 }
 console.log(process.argv.includes('--check') ? 'Drawing operation references match the schema.' : 'Generated drawing operation references.');
