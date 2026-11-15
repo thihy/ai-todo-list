@@ -33,6 +33,9 @@ export const DEFAULT_PROVIDER = 'deepseek' as const;
 export const DEFAULT_AI_USER_AGENT = 'TodoList';
 
 export const ROOT_DIR_NAME = '.todo-list';
+// dev 模式（`!app.isPackaged`）默认 data dir 名称，与生产路径并列但加 -dev
+// 后缀，避免 `pnpm dev` 写入 `%APPDATA%/.todo-list/` 污染 `pnpm dist` 安装。
+export const ROOT_DIR_NAME_DEV = '.todo-list-dev';
 export const CONFIG_FILENAME = 'config.json';
 /**
  * 数据布局版本。2.0 起数据只以文件形式存在 —— 没有数据库，也没有迁移。

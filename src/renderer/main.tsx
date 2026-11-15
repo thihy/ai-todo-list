@@ -8,6 +8,14 @@ const SLOW_THRESHOLD_MS = 4000;
 const startupWatchStart = Date.now();
 let lastPhaseAt = Date.now();
 
+// dev 模式（preload 暴露的 `__DEV__`）给窗口标题加 DEV 后缀。HTML
+// `<title>` 在 page load 后会被 BrowserWindow 选项的 title 覆盖一次，
+// 但 React mount 期间任何代码改 document.title 都会回写到 BrowserWindow。
+// 早设一次让 Alt+Tab / DevTools 看到一致状态。
+if (typeof window !== 'undefined' && window.__DEV__ === true) {
+  document.title = 'AI待办（DEV）';
+}
+
 function showFatal(message: string): void {
   // Splash is the only DOM we can rely on. Render a useful error and let
   // the user reload — do NOT throw, because the static onerror hook in

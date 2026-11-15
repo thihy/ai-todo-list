@@ -352,3 +352,9 @@ contextBridge.exposeInMainWorld('todoList', api);
 
 // Allow-listed event channels for the renderer.
 contextBridge.exposeInMainWorld('__todo_event_channels__', APP_EVENTS);
+
+// dev / prod 标记。main 进程通过 webPreferences.additionalArguments 传入
+// `--todo-list-dev`（`pnpm dev` / `pnpm preview` 会带，`pnpm dist` 安装后
+// 不会）。preload 里拿不到 `app`（主进程专属模块），所以走 process.argv。
+// renderer 入口用它给窗口标题、topbar 品牌加 DEV 后缀。
+contextBridge.exposeInMainWorld('__DEV__', process.argv.includes('--todo-list-dev'));

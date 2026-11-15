@@ -154,7 +154,26 @@ if (!gotLock) {
   const userDataPath = app.getPath('userData');
   app.setName(APP_PRODUCT_NAME);
   app.setAppUserModelId(APP_USER_MODEL_ID);
-  app.setPath('userData', userDataPath);
+  // 用户自己指定了 userData（`--user-data-dir`）就尊重它 —— e2e / CI 靠这个
+  // 开关给每个实例隔离一份数据，重定向会把它们全写进同一个
+  // %APPDATA%\AI待办-dev，测试之间互相污染。
+  const customUserData =
+    Boolean(app.commandLine.getSwitchValue('user-data-dir')) ||
+    process.argv.some((arg) => arg.startsWith('--user-data-dir'));
+  if (!app.isPackaged && !customUserData) {
+    // dev 模式（`pnpm dev` / `pnpm preview`，`!app.isPackaged`）：把 userData
+    // 重定向到 `<appData>/AI待办-dev`，dev 写入的 config / cache 不再落到
+    // 生产安装路径 `<appData>/AI待办`，避免 `pnpm dist` 升级/卸载后残留
+    // 一堆 dev 留下的"垃圾数据"。`setPath` 必须在第一次访问 userData
+    // （SettingsStore 构造）之前完成，所以放在 bootstrap() 之前。
+    app.setPath('userData', join(app.getPath('appData'), 'AI待办-dev'));
+  } else {
+    // userData preservation: 显式 re-assert `setName` 之前的原始 userData
+    // 路径。当前 package.json 的 productName 已经等于 APP_PRODUCT_NAME
+    // 所以是 no-op，但未来 productName 漂移时仍能兜底。带
+    // --user-data-dir 启动时这就是用户指定的那个目录，同样保留。
+    app.setPath('userData', userDataPath);
+  }
 
   bootstrap();
 }
@@ -780,7 +799,7 @@ function createMainWindow(): BrowserWindow {
     // tree mounts. The app is light-only — the old #0F172A was a leftover
     // from the dropped dark theme and showed up as a dark flash.
     backgroundColor: '#FFFFFF',
-    title: 'AI待办',
+    title: isDev ? 'AI待办（DEV）' : 'AI待办',
     // Frameless with themed native caption buttons (Window Controls Overlay):
     // removes the Windows title bar so the top bar blends with the app chrome.
     // Overlay colours MUST match the renderer's topbar --chrome-bg
@@ -800,6 +819,10 @@ function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // dev 标记传给 preload：renderer 需要同步知道「未打包」才能显示 DEV
+      // 标记。preload 里拿不到 `app`（主进程专属模块），所以走
+      // additionalArguments → process.argv 这条通道。
+      additionalArguments: isDev ? ['--todo-list-dev'] : [],
     },
   });
 

@@ -19,6 +19,11 @@ import type { ListFilter, SortKey } from '../router';
 
 const MENU_CATEGORIES = ['文件', '编辑', '视图', '窗口', '帮助'] as const;
 
+// `pnpm dev` / `pnpm preview` 下由 preload 暴露为 true（`!app.isPackaged`），
+// 在标题栏品牌后追加 DEV 标记，跟 main 进程的窗口标题一致。
+const IS_DEV = typeof window !== 'undefined' && window.__DEV__ === true;
+const BRAND_NAME = IS_DEV ? 'AI 待办（DEV）' : 'AI 待办';
+
 export const Topbar: React.FC<{
   onOpenPalette: () => void;
   listFilter: ListFilter;
@@ -35,7 +40,7 @@ export const Topbar: React.FC<{
          header itself. */}
       <div className="topbar__brand">
         <Logo />
-        <span className="topbar__name">AI 待办</span>
+        <span className="topbar__name">{BRAND_NAME}</span>
       </div>
 
       <div className="topbar__tools">

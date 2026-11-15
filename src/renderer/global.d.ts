@@ -14,6 +14,8 @@ export interface SplashApi {
 declare global {
   interface Window {
     __splash: SplashApi;
+    /** dev 模式标记（preload 暴露）。`pnpm dev` / `pnpm preview` 为 true。 */
+    __DEV__: boolean;
   }
 }
 

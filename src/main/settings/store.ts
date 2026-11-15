@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { normaliseCompactPreferences } from '../../shared/compact-preferences';
-import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
+import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
 import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, LogLevel } from '../../shared/ai-types';
 import type { TagCatalogEntry } from '../../shared/todo-types';
 import { linkAppEntrySchema, type LinkAppEntry } from '../../shared/app-links';
@@ -189,9 +189,21 @@ function normaliseLogLevel(raw: unknown): LogLevel {
   return raw === 'debug' || raw === 'info' || raw === 'warn' || raw === 'error' ? raw : 'info';
 }
 
-/** Default data root when the user has not picked a directory. */
+/** Default data root when the user has not picked a directory. dev 模式
+ *  （`!app.isPackaged`）落到 `.todo-list-dev`，跟生产 `.todo-list` 完全
+ *  隔离，避免 `pnpm dev` 写入污染 `pnpm dist` 安装的产物。 */
 export function defaultDataDir(): string {
-  return join(safeUserDataDir(), '..', ROOT_DIR_NAME);
+  const rootName = isDevBuild() ? ROOT_DIR_NAME_DEV : ROOT_DIR_NAME;
+  return join(safeUserDataDir(), '..', rootName);
+}
+
+/** `!app.isPackaged` —— vitest 下 electron 的 `app` 可能不存在，兜底 false。 */
+function isDevBuild(): boolean {
+  try {
+    return !app.isPackaged;
+  } catch {
+    return false;
+  }
 }
 
 /** Resolve the userData directory without throwing under vitest (where
