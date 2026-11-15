@@ -588,7 +588,7 @@ export interface IpcRegistry {
   'document.rename': IpcChannel<DocumentRenameReq, IpcResult<DocumentRenameRes>>;
   'document.remove': IpcChannel<DocumentRemoveReq, IpcResult<void>>;
   'document.import': IpcChannel<DocumentImportReq, IpcResult<DocumentListRes>>;
-  'document.versionList': IpcChannel<import('./document-versions').DocumentVersionTarget, IpcResult<import('./document-versions').DocumentVersion[]>>;
+  'document.versionList': IpcChannel<import('./document-versions').DocumentVersionTarget, IpcResult<import('./document-versions').DocumentVersionList>>;
   'document.versionRead': IpcChannel<import('./document-versions').DocumentVersionTarget & { version: number }, IpcResult<import('./document-versions').DocumentVersionContent>>;
   'document.versionCreate': IpcChannel<import('./document-versions').DocumentVersionTarget & { description: string; expectedContent?: string }, IpcResult<import('./document-versions').DocumentVersion>>;
 

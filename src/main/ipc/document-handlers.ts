@@ -11,7 +11,7 @@ import { statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { okResult, failResult, register } from './router';
 import { broadcastDataChanged } from './broadcast';
-import type { DocumentStore, LinkStore } from '../files/documents';
+import { VERSION_CONFLICT_MESSAGE, type DocumentStore, type LinkStore } from '../files/documents';
 import * as gitHistory from '../git-history';
 import { labelForFileName } from '../files/task-files';
 import type { ULID } from '../../shared/todo-types';
@@ -20,6 +20,7 @@ import { LinkAppStore } from '../settings/link-app-store';
 import { directAppLinkSchema, directAppLinkScheme, recognizeAppLink, renderAppLink } from '../../shared/app-links';
 import { dialog, BrowserWindow, shell } from 'electron';
 import {
+  hasWorkingCopy,
   nextVersionNumber,
   purgeLegacySnapshots,
   readDocumentVersions,
@@ -27,7 +28,7 @@ import {
   splitVersions,
   writeDocumentVersions,
 } from '../files/document-versions';
-import type { DocumentVersion } from '../../shared/document-versions';
+import { WORKING_COPY_VERSION, type DocumentVersion, type DocumentVersionWorkingCopy } from '../../shared/document-versions';
 
 /** Resolver injected from src/main/index.ts so handlers don't reach back into
  *  the wiring layer. Mirrors the same closure given to MarkdownStore. */
@@ -40,19 +41,71 @@ export function registerDocumentHandlers(
   todosDir: string,
   appLinks?: LinkAppStore,
 ): void {
+  // Resolve the git relPath (the doc's file relative to the todosDir repo
+  // root). Forward slashes for git.
+  const docRelPath = (todoId: ULID, fileName: string): string =>
+    relative(todosDir, join(resolveTaskDir(todoId), fileName)).split(sep).join('/');
+
+  /** 文档文件最后修改时间（毫秒）。文件不在时用 0。 */
+  const modifiedAt = (taskDir: string, fileName: string): number => {
+    try {
+      return statSync(join(taskDir, fileName)).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+
+  /** 当前工作副本：磁盘上的正文跟最新版本不一样时才存在。
+   *
+   *  基线是最新版本在 Git 里的那份正文 —— 版本正文只存在于 Git 提交里，
+   *  文档自己只留账本（版本号 / 时间 / 描述）。取不到基线就判断不了有没有
+   *  改动，这时不显示工作副本。
+   */
+  const resolveWorkingCopy = async (
+    todoId: ULID,
+    fileName: string,
+    body: string,
+    newest: DocumentVersion | undefined,
+  ): Promise<DocumentVersionWorkingCopy | null> => {
+    if (!newest) return null;
+    const relPath = docRelPath(todoId, fileName);
+    const sha = await gitHistory.findVersionCommit(todosDir, relPath, newest.version)
+      ?? await gitHistory.findFileCommitAt(todosDir, relPath, newest.createdAt);
+    const raw = sha ? await gitHistory.getFileAtSha(todosDir, relPath, sha) : null;
+    if (!hasWorkingCopy(fileName, body, raw == null ? null : splitVersions(fileName, raw).body)) return null;
+    return {
+      version: WORKING_COPY_VERSION,
+      createdAt: modifiedAt(resolveTaskDir(todoId), fileName),
+      description: '当前工作副本',
+    };
+  };
+
   // 版本记录住在文档里：Markdown 是文件尾部的注释块，绘图是顶层字段。
   // 这里只读写这份账本；某个版本的正文去 Git 历史里取。
-  register('document.versionList', (_event, req) => {
+  register('document.versionList', async (_event, req) => {
     const taskDir = resolveTaskDir(req.todoId);
     // 1.x 遗留的旧快照目录，新版本不再写它，顺手清掉。
     purgeLegacySnapshots(taskDir);
     // 文件里按时间正序追加，接口按新→旧返回（和 Git 历史一致）：
     // 面板默认预览最新的一条。
-    const { versions } = readDocumentVersions(taskDir, req.fileName);
-    return okResult([...versions].sort((left, right) => right.version - left.version));
+    const { body, versions } = readDocumentVersions(taskDir, req.fileName);
+    const sorted = [...versions].sort((left, right) => right.version - left.version);
+    const workingCopy = await resolveWorkingCopy(req.todoId, req.fileName, body, sorted[0]);
+    return okResult({ versions: sorted, workingCopy });
   });
   register('document.versionRead', async (_event, req) => {
     const taskDir = resolveTaskDir(req.todoId);
+    // 工作副本（版本号 0）不在账本里 —— 它就是磁盘上的当前正文。
+    if (req.version === WORKING_COPY_VERSION) {
+      const { body } = readDocumentVersions(taskDir, req.fileName);
+      return okResult({
+        version: WORKING_COPY_VERSION,
+        createdAt: modifiedAt(taskDir, req.fileName),
+        description: '当前工作副本',
+        content: body,
+        available: true,
+      });
+    }
     const { versions } = readDocumentVersions(taskDir, req.fileName);
     const record = versions.find(version => version.version === req.version);
     if (!record) return failResult('version_not_found', `找不到版本 ${req.version}`);
@@ -73,8 +126,10 @@ export function registerDocumentHandlers(
     const taskDir = resolveTaskDir(req.todoId);
     const { body, versions } = readDocumentVersions(taskDir, req.fileName);
     // 版本号说的是「这一刻的内容」；正文被别的路径改过就别记了。
+    // 抛出去会被 router 统一包成 handler_error，渲染层分不出冲突，
+    // 所以这里自己返回带 code 的失败结果。
     if (req.expectedContent !== undefined && !sameBody(req.fileName, body, req.expectedContent)) {
-      throw new Error('文档内容已发生变化，请刷新后重新创建版本');
+      return failResult('version_conflict', VERSION_CONFLICT_MESSAGE);
     }
     const version = nextVersionNumber(versions);
     const description = (req.description ?? '').trim();
@@ -107,11 +162,6 @@ export function registerDocumentHandlers(
       /* swallow — git is best-effort */
     });
   };
-
-  // Resolve the git relPath (the doc's file relative to the todosDir repo
-  // root). Forward slashes for git.
-  const docRelPath = (todoId: ULID, fileName: string): string =>
-    relative(todosDir, join(resolveTaskDir(todoId), fileName)).split(sep).join('/');
 
   register('document.list', (_e, req) => {
     try {
@@ -195,7 +245,10 @@ export function registerDocumentHandlers(
       const message = (err as Error).message;
       const isConflict = message.startsWith('version_conflict');
       return Promise.resolve(
-        failResult(isConflict ? 'version_conflict' : 'document_write_failed', message),
+        failResult(
+          isConflict ? 'version_conflict' : 'document_write_failed',
+          isConflict ? VERSION_CONFLICT_MESSAGE : message,
+        ),
       );
     }
   });

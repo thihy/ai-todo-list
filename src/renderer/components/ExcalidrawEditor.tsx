@@ -355,7 +355,7 @@ export const ExcalidrawEditor: React.FC<{
           .finally(() => { applyingCountRef.current--; applyingRef.current = applyingCountRef.current > 0; setRestoring(false); });
       }}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14" /></svg>{restoring ? '正在撤销…' : '撤销 AI 修改'}</button>}
     <div className="drawing-inline-annotations" ref={setAnnotationControls} />
-    <DocumentVersions todoId={todoId} fileName={decodeURIComponent(drawingId.split(':')[2] ?? '')} labelled label="版本" style={canvasActionStyle}
+    <DocumentVersions todoId={todoId} fileName={decodeURIComponent(drawingId.split(':')[2] ?? '')} style={canvasActionStyle}
       beforeCreate={async () => {
         const api = apiRef.current;
         if (!api || api.getAppState().isLoading || applyingRef.current) throw Error('画布正在加载或更新，请稍后重试');

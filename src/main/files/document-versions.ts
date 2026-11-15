@@ -159,6 +159,17 @@ export function sameBody(fileName: string, left: string, right: string): boolean
   }
 }
 
+/**
+ * 当前正文相对最新版本的基线有没有改动 —— 也就是「要不要给用户看一条工作副本」。
+ *
+ * 基线取不到（Git 不可用 / 没有对应提交）时一律当作没有改动：版本正文只存在
+ * 于 Git 提交里，没有基线就说不准，多显示一条反而会误导。
+ */
+export function hasWorkingCopy(fileName: string, body: string, baseline: string | null): boolean {
+  if (baseline == null) return false;
+  return !sameBody(fileName, baseline, body);
+}
+
 /** 读一个任务目录下的文档，返回正文与版本记录。 */
 export function readDocumentVersions(taskDir: string, fileName: string): { body: string; versions: DocumentVersion[] } {
   const path = join(taskDir, fileName);

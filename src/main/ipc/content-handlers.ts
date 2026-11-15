@@ -4,6 +4,7 @@ import { relative, sep } from 'node:path';
 import { okResult, failResult, register } from './router';
 import { broadcastDataChanged } from './broadcast';
 import type { MarkdownStore } from '../files/markdown';
+import { VERSION_CONFLICT_MESSAGE } from '../files/documents';
 import type { DrawingStore } from '../files/drawings';
 import type { TodoRepo } from '../files/todo-repo';
 import { logger } from '../logger';
@@ -95,7 +96,10 @@ export function registerContentHandlers(
       const message = (err as Error).message;
       const isConflict = message.startsWith('version_conflict');
       return Promise.resolve(
-        failResult(isConflict ? 'version_conflict' : 'write_failed', message),
+        failResult(
+          isConflict ? 'version_conflict' : 'write_failed',
+          isConflict ? VERSION_CONFLICT_MESSAGE : message,
+        ),
       );
     }
   });

@@ -540,9 +540,12 @@ export const MarkdownEditor: React.FC<{
         >
           <IconSave size={14} />
         </button>
-        {todoId && <DocumentVersions todoId={todoId} fileName={docId} labelled beforeCreate={async () => {
+        {todoId && <DocumentVersions todoId={todoId} fileName={docId} beforeCreate={async () => {
           const content = mdRef.current;
-          await onSaveWrapped(content);
+          // 没有未保存的改动就别写盘。写盘会带上编辑器记住的 expectVersion，
+          // 磁盘内容一旦被别处改过（AI 工具、外部编辑器）就会误判成版本冲突，
+          // 把「创建版本」卡死 —— 而其实根本没有要保存的东西。
+          if (dirty) await onSaveWrapped(content);
           return content;
         }} />}
         {view !== 'preview' && (

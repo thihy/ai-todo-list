@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  hasWorkingCopy,
   joinVersions,
   nextVersionNumber,
   readDocumentVersions,
@@ -70,5 +71,14 @@ describe('document version records live inside the document', () => {
   it('compares bodies structurally for drawings', () => {
     expect(sameBody('绘图.excalidraw', '{"elements":[]}', '{"elements":[]}')).toBe(true);
     expect(sameBody('progress.md', 'a', 'b')).toBe(false);
+  });
+
+  it('reports a working copy only when the body differs from the latest version', () => {
+    expect(hasWorkingCopy('progress.md', 'body', 'body')).toBe(false);
+    expect(hasWorkingCopy('progress.md', 'body', 'other')).toBe(true);
+    // 基线取不到（Git 不可用）就判断不了有没有改动 —— 不显示工作副本。
+    expect(hasWorkingCopy('progress.md', 'body', null)).toBe(false);
+    // 绘图按 JSON 结构比：键序不同也算没改。
+    expect(hasWorkingCopy('绘图.excalidraw', '{"elements":[]}', '{"elements":[]}')).toBe(false);
   });
 });

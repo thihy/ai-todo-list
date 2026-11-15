@@ -1,9 +1,14 @@
-.document-versions-trigger { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:5px; border:0; border-radius:5px; color:var(--fg-secondary); background:transparent; cursor:pointer; }
+/* 工具栏里只有图标 —— 尺寸跟旁边的格式按钮对齐（28×28）。
+   绘图那边用内联样式覆盖 padding，min-* 只是下限，不影响它跟邻居齐平。 */
+.document-versions-trigger { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:28px; min-height:28px; padding:0 6px; border:0; border-radius:5px; color:var(--fg-secondary); background:transparent; cursor:pointer; }
 .document-versions-trigger:hover { background:var(--bg-hover); }
 .document-versions-dialog { width:min(1080px, calc(100vw - 48px)); height:min(700px, calc(100vh - 48px)); max-width:none; max-height:none; padding:0; border:1px solid var(--border-default); border-radius:12px; color:var(--fg-primary); background:var(--bg-surface); }
 .document-versions-dialog[open] { display:flex; flex-direction:column; }
 .document-versions-dialog::backdrop { background:#0005; }
-.document-versions-dialog.is-create { width:min(460px, calc(100vw - 32px)); height:auto; }
+/* 创建模式只有一张表单：贴合内容高度。
+   注意不能用 `height:auto` —— 模态 dialog 是 position:fixed + inset:0，
+   auto 会被解析成「拉伸铺满视口」，而不是「按内容收缩」。 */
+.document-versions-dialog.is-create { width:min(460px, calc(100vw - 32px)); height:fit-content; max-height:calc(100vh - 48px); overflow:auto; }
 .document-versions-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid var(--border-default); }
 .document-versions-dialog button, .document-versions-dialog select { font:inherit; color:inherit; padding:6px 9px; border:1px solid var(--border-default); border-radius:5px; background:var(--bg-surface); cursor:pointer; }
 .document-versions-dialog button:disabled { opacity:.45; cursor:default; }
@@ -44,3 +49,4 @@
 .document-versions-unavailable { margin:0 0 8px; color:var(--fg-muted); font-size:12px; }
 .document-versions-error { padding:10px 18px; color:var(--accent-danger); }
 .document-versions-error button { margin-left:10px; }
+.document-versions-error-hint { display:block; margin-top:4px; color:var(--fg-secondary); font-size:12px; }

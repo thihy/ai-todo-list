@@ -8,9 +8,12 @@ import { TaskDirectoryStore } from '../../src/main/files/task-directories';
 import { DocumentStore, LinkStore } from '../../src/main/files/documents';
 import { TaskMetaStore } from '../../src/main/files/task-meta';
 import { registerDocumentHandlers } from '../../src/main/ipc/document-handlers';
+import { joinVersions } from '../../src/main/files/document-versions';
 
 const harness = vi.hoisted(() => ({ handlers: new Map<string, (event: unknown, req: any) => any>(),
-  pick: vi.fn(), open: vi.fn(), reveal: vi.fn(), broadcast: vi.fn() }));
+  pick: vi.fn(), open: vi.fn(), reveal: vi.fn(), broadcast: vi.fn(),
+  /** Git 里那一份正文（版本基线）；null = 取不到基线。 */
+  baseline: null as string | null }));
 vi.mock('../../src/main/ipc/router', () => ({
   register: (name: string, handler: any) => harness.handlers.set(name, handler),
   okResult: (data: unknown) => ({ ok: true, data }), failResult: (code: string, message: string) => ({ ok: false, code, message }),
@@ -18,7 +21,9 @@ vi.mock('../../src/main/ipc/router', () => ({
 vi.mock('electron', () => ({ dialog: { showOpenDialog: harness.pick },
   BrowserWindow: { fromWebContents: () => null }, shell: { openPath: harness.open, showItemInFolder: harness.reveal } }));
 vi.mock('../../src/main/ipc/broadcast', () => ({ broadcastDataChanged: harness.broadcast }));
-vi.mock('../../src/main/git-history', () => ({ ensureGitRepo: async () => {}, commitAll: async () => null }));
+vi.mock('../../src/main/git-history', () => ({ ensureGitRepo: async () => {}, commitAll: async () => null,
+  findVersionCommit: async () => 'sha', findFileCommitAt: async () => 'sha',
+  getFileAtSha: async () => harness.baseline }));
 vi.mock('../../src/main/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 
 describe('local document and link IPC', () => {
@@ -26,6 +31,7 @@ describe('local document and link IPC', () => {
   const call = (name: string, req: any) => harness.handlers.get(name)!({ sender: {} }, req);
   beforeEach(() => {
     vi.clearAllMocks();
+    harness.baseline = null;
     root = mkdtempSync(join(tmpdir(), 'document-ipc-'));
     const todosDir = join(root, 'todos');
     const taskMeta = new TaskMetaStore(todosDir);
@@ -59,6 +65,68 @@ describe('local document and link IPC', () => {
     harness.pick.mockResolvedValueOnce({ canceled: true, filePaths: [] });
     expect((await call('document.import', { todoId: taskId })).data.files).toEqual([]);
   });
+  it('lists the current working copy only when the document changed after the latest version', async () => {
+    const fileName = '笔记.md';
+    const file = join(taskDir, fileName);
+    const record = { version: 1, createdAt: Date.parse('2026-01-01T00:00:00.000Z'), description: '第一版' };
+    // Git 里 v1 那一份正文。
+    harness.baseline = joinVersions(fileName, '第一版正文', [record]);
+    writeFileSync(file, joinVersions(fileName, '第一版正文', [record]));
+
+    // 没改过 → 没有工作副本，面板里不该多出一条跟 v1 重复的条目。
+    let list = await call('document.versionList', { todoId: taskId, fileName });
+    expect(list.data.versions.map((v: { version: number }) => v.version)).toEqual([1]);
+    expect(list.data.workingCopy).toBeNull();
+
+    // 改了 → 出现工作副本，版本号 0，能读出当前正文。
+    writeFileSync(file, joinVersions(fileName, '改过的正文', [record]));
+    list = await call('document.versionList', { todoId: taskId, fileName });
+    expect(list.data.workingCopy.version).toBe(0);
+    expect(list.data.workingCopy.description).toBe('当前工作副本');
+    const working = await call('document.versionRead', { todoId: taskId, fileName, version: 0 });
+    expect(working.data.content).toBe('改过的正文');
+    expect(working.data.available).toBe(true);
+  });
+
+  it('hides the working copy when the baseline cannot be read', async () => {
+    const fileName = '笔记.md';
+    const record = { version: 1, createdAt: Date.parse('2026-01-01T00:00:00.000Z'), description: '第一版' };
+    writeFileSync(join(taskDir, fileName), joinVersions(fileName, '正文', [record]));
+    harness.baseline = null;
+    const list = await call('document.versionList', { todoId: taskId, fileName });
+    expect(list.data.workingCopy).toBeNull();
+  });
+
+  it('reports a version conflict as a readable failure instead of the raw expected/current pair', async () => {
+    const fileName = '冲突.md';
+    const file = join(taskDir, fileName);
+    writeFileSync(file, '原始正文');
+    const read = await call('document.read', { todoId: taskId, fileName });
+    // 文件在应用外被改过 —— 编辑器手上的 expectVersion 过期了。
+    writeFileSync(file, '外部改过的正文');
+    const result = await call('document.write', {
+      todoId: taskId, fileName, content: '编辑器正文', expectVersion: read.data.version,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('version_conflict');
+    // 原始串里的 expected / current 是正文哈希，给用户看没有意义。
+    expect(result.message).not.toMatch(/expected \d+/);
+    expect(result.message).not.toMatch(/version_conflict:/);
+    expect(result.message).not.toMatch(/current \d+/);
+    // 冲突时不能把编辑器的内容盖上去 —— 磁盘上的外部改动得留着。
+    expect(readFileSync(file, 'utf8')).toBe('外部改过的正文');
+  });
+
+  it('refuses to record a version whose expected content no longer matches the file', async () => {
+    const fileName = '笔记.md';
+    writeFileSync(join(taskDir, fileName), '磁盘正文');
+    const result = await call('document.versionCreate', {
+      todoId: taskId, fileName, description: '第一版', expectedContent: '编辑器里的旧正文',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('version_conflict');
+  });
+
   it('local links reference source files and invoke the requested OS action without copying', async () => {
     const path = join(root, '外部 PDF.pdf'); writeFileSync(path, 'pdf');
     harness.pick.mockResolvedValueOnce({ canceled: false, filePaths: [path] });

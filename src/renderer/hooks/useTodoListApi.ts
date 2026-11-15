@@ -359,7 +359,8 @@ export function useDocument(
           expectVersion ?? version ?? undefined,
         );
         if (!res.ok) {
-          throw new Error(res.message ?? '文档保存失败');
+          // 把 IPC 的错误码带上：版本冲突要跟别的失败区分开（提示和补救动作都不同）。
+          throw Object.assign(new Error(res.message ?? '文档保存失败'), { code: res.code });
         }
         setVersion(res.data.version);
       } catch (cause) {

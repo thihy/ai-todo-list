@@ -13,6 +13,14 @@ import type { TaskMetaStore } from './task-meta';
 export function fileVersion(content: string): number {
   return parseInt(createHash('sha256').update(content).digest('hex').slice(0, 12), 16);
 }
+
+/** 乐观并发检查失败时的用户可读提示。
+ *
+ *  磁盘内容被别的途径（AI 工具、外部编辑器、另一个窗口）改过了，编辑手上
+ *  拿的是旧的一份。原始报错里的 expected / current 是正文哈希，给用户看
+ *  没有意义 —— 换成「怎么办」。
+ */
+export const VERSION_CONFLICT_MESSAGE = '文档已被其他途径修改，请重新载入后再保存';
 export function assertDocumentName(name: string): void {
   if (!name || basename(name) !== name || /[/\\:\x00]/.test(name) || name.startsWith('.') || !/\.(md|excalidraw)$/i.test(name)) {
     throw new Error('仅支持任务目录中的 .md 和 .excalidraw 文件');
