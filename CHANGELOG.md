@@ -4,6 +4,38 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] - 2026-11-16
+
+### Added
+
+- **文档版本历史里出现「当前工作副本」。** 磁盘上的正文跟最新版本不一样时，
+  版本面板多一条「工作副本」，可以预览、可以跟任意版本对比；没改过就不出现，
+  不会多一条跟最新版本重复的条目。
+
+### Changed
+
+- **版本冲突提示改成人话。** 之前点「创建版本」报的是 `version_conflict:
+  expected 190796011579694, current 278578873710249` 这种正文哈希；现在提示
+  「文档已被其他途径修改，请重新载入后再保存」，机器可读的 code 仍保留。
+- 编辑器没有改动时不再为「创建版本」偷偷写盘 —— 那次多余写盘撞上磁盘已被别处
+  改过时就会被判成冲突，「点创建版本」于是变成了「先假装存一次盘，再撞上冲突」。
+- 冲突时不再显示没用的「重试读取」按钮，改成给出出路：点文档工具栏的「重新扫描」
+  重新载入后再创建版本。
+- 工具栏的「版本历史」改成纯图标按钮（title / aria-label 保留完整名称，读屏念得全）。
+- 详情面板改为纵向 flex：「文档」区吃掉剩余高度，不再写死 600px 把「动态」整段
+  挤出屏幕；面板变高时编辑区也不再浪费空间。
+
+### Fixed
+
+- **进展描述真的写进 `todo.json`。** 以前算出了带新备注的条目，却把旧条目写回
+  文件 —— 界面当场显示新描述，重新打开任务就没了。
+- `pnpm dev` 不再污染生产数据目录：dev 模式下 userData 走 `%APPDATA%/AI待办-dev`，
+  数据目录走 `%APPDATA%/.todo-list-dev`，窗口标题带 DEV 后缀（显式给了
+  `--user-data-dir` 时尊重用户的选择）。
+- dev 启动不再刷一串 "does not provide an export named 'default'"：Excalidraw 的
+  CommonJS 运行时依赖现在被显式纳入 Vite 预构建。
+- 打包前的绘图操作参考校验不再被 CRLF 检出卡住。
+
 ## [2.0.2] - 2026-11-13
 
 ### Added
