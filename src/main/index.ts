@@ -31,6 +31,7 @@ import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
 import { TaskAutoCommit } from './files/task-auto-commit';
+import { startArchiveSweep } from './files/auto-archive';
 import { newId } from './ids';
 import { FileProgressLog, TaskMetaStore } from './files/task-meta';
 import { TodoRepo } from './files/todo-repo';
@@ -694,35 +695,20 @@ function bootstrap(): void {
     // stays decluttered. 0 = auto-archive disabled (the sweep is a no-op).
     // Idempotent — only newly-eligible tasks get touched.
     //
-    // The sweep interval tracks the configured threshold so a short threshold
-    // actually takes effect in minutes rather than waiting for the next hourly
-    // tick. The minimum is one minute; a long threshold still gets swept hourly.
-    const ARCHIVE_SWEEP_MIN_INTERVAL_MS = 60_000;
-    const ARCHIVE_SWEEP_MAX_INTERVAL_MS = 3_600_000;
-    const runArchiveSweep = (): number => {
-      const minutes = settings.get().archiveAfterMinutes;
-      if (!minutes || minutes <= 0) return 0;
-      const cutoff = Date.now() - minutes * 60_000;
-      const n = repo.archiveStale(cutoff);
-      if (n > 0) {
-        logger.info(`startup[maintenance]: auto-archived ${n} completed or cancelled task(s) older than ${minutes} minute(s)`);
+    // 扫描周期固定 1 分钟，与阈值解耦 —— 阈值是「多久算过期」，周期是「多久
+    // 检查一次」。绑在一起时实际延迟是阈值的 1～2 倍（任务在扫描点之后被
+    // 取消，要等下一个扫描点，而那个点的 cutoff 恰好等于取消时刻，严格小于
+    // 不成立，得再等一轮）。1440 分钟的旧配置会因此拖成最多 2 天。
+    // 详见 files/auto-archive.ts。
+    const stopArchiveSweep = startArchiveSweep({
+      thresholdMinutes: () => settings.get().archiveAfterMinutes,
+      archive: cutoff => repo.archiveStale(cutoff),
+      onArchived: (count, minutes) => {
+        logger.info(`startup[maintenance]: auto-archived ${count} completed or cancelled task(s) older than ${minutes} minute(s)`);
         broadcastDataChanged('todos');
-      }
-      return minutes;
-    };
-    // One timer that re-arms itself after every tick, so the period always
-    // matches the current threshold (read fresh each tick — a settings change
-    // takes effect without a restart). Only ever ONE timer is alive.
-    let archiveTimer: NodeJS.Timeout | undefined;
-    const tickArchiveSweep = (): void => {
-      const minutes = runArchiveSweep();
-      const interval = minutes > 0
-        ? Math.min(ARCHIVE_SWEEP_MAX_INTERVAL_MS, Math.max(ARCHIVE_SWEEP_MIN_INTERVAL_MS, minutes * 60_000))
-        : ARCHIVE_SWEEP_MAX_INTERVAL_MS;
-      archiveTimer = setTimeout(tickArchiveSweep, interval);
-    };
-    tickArchiveSweep();
-    app.on('before-quit', () => { if (archiveTimer) clearTimeout(archiveTimer); });
+      },
+    });
+    app.on('before-quit', stopArchiveSweep);
 
     // "今天安排些什么？" 定时提醒 —— 每小时 tick 一次，到 dailyPlanReminderTime
     // 且今天还没有任何 planned_for 时弹一条系统通知；点击通知聚焦主窗口并

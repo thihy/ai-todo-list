@@ -4,6 +4,16 @@ All notable changes to todo-list are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **已取消 / 已完成的任务不再「不会自动归档」。** 自动归档的扫描周期原本等于
+  归档阈值，于是实际延迟是阈值的 1～2 倍 —— 任务在某个扫描点之后被取消，要等
+  下一个扫描点，而那个扫描点的 cutoff 恰好等于取消时刻（严格小于不成立），得
+  再等一轮。旧配置「1 天」换算成 1440 分钟后，取消的任务实际要 1～2 天才进
+  归档箱。现在扫描周期固定 1 分钟、与阈值解耦，实际延迟 = 阈值 + 最多 1 分钟。
+
 ## [2.0.3] - 2026-11-16
 
 ### Added
