@@ -2,15 +2,6 @@
 //
 // 各视图下任务列表显示哪些 section —— 回归测试。
 //
-// 背景：Sidebar 提供 今日 / 非今日 / 全部 三个切换入口。最初「全部」
-// 视图下三个 section（今日待办 / 后续待办 / 全部待办）会同时出现，于是
-// 同一条任务在「今日待办」或「后续待办」里出现过一次，又在「全部待办」
-// 里再出现一次 —— 完整列表被按今日/非今日拆开重复呈现，计数也对不上
-// （实测 17 个根任务被拆成 2 + 15）。用户要求「全部」只显示「全部待办」。
-//
-// 这里锁死每个视图的 section 组合，锁的是"恰好一个 section"这个契约：
-// 多渲染任何一个 section 都会让断言失败，避免以后又被改回三段式。
-
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,17 +84,17 @@ const sectionTitles = () =>
   )].map((e) => e.textContent);
 
 describe('TodoListPane 视图 → section 组合', () => {
-  it('「全部」只显示「全部待办」，不显示今日/后续分组', () => {
+  it('「任务」同时显示今日任务和完整任务树', () => {
     renderWith({ kind: 'all' });
-    expect(sectionTitles()).toEqual(['全部待办']);
+    expect(sectionTitles()).toEqual(['今日任务', '全部任务']);
   });
 
-  it('「全部」下每个根任务只出现一次（不再被拆成 2 + 3 重复）', () => {
+  it('完整任务树保留所有根任务，今日任务在上区也可见', () => {
     renderWith({ kind: 'all' });
     // 5 个根任务（t1/t2/n1/n2/n3），子任务 s1 嵌在 n1 下，不占根位。
     const roots = container.querySelectorAll('.other-section__list > li');
     expect(roots).toHaveLength(5);
-    expect(container.querySelector('.planned-section')).toBeNull();
+    expect(container.querySelectorAll('.planned-section__list > li')).toHaveLength(2);
     expect(container.querySelector('.non-today-section')).toBeNull();
   });
 
@@ -119,8 +110,8 @@ describe('TodoListPane 视图 → section 组合', () => {
     expect(sectionTitles()).toEqual(['后续待办']);
   });
 
-  it('任一视图都恰好渲染一个 section', () => {
-    for (const kind of ['all', 'today', 'non-today'] as const) {
+  it('旧筛选仍显示各自的单独区域', () => {
+    for (const kind of ['today', 'non-today'] as const) {
       renderWith({ kind } as ListFilter);
       expect(container.querySelectorAll('.planned-section, .non-today-section, .other-section')).toHaveLength(1);
     }

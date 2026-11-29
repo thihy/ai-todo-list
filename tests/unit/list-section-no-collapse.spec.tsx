@@ -84,7 +84,7 @@ const headers = () =>
     '.planned-section__header, .non-today-section__header, .other-section__header',
   )];
 
-describe('任务列表分组标题不可折叠', () => {
+describe('任务面板区域交互', () => {
   it('切换密度保留任务节点，并在重新挂载时恢复偏好', () => {
     render({ kind: 'all' } as ListFilter);
     const pane = container.querySelector('.task-list')!;
@@ -103,51 +103,25 @@ describe('任务列表分组标题不可折叠', () => {
     expect(localStorage.getItem('todo-list-density')).toBe('card');
   });
 
-  it('header 不是 <button>，没有 section-toggle 类', () => {
-    render({ kind: 'all' } as ListFilter);
-    expect(headers()).toHaveLength(1);
-    for (const h of headers()) {
-      expect(h.tagName).not.toBe('BUTTON');
-      expect(h.className).not.toContain('section-toggle');
+  it('可以分别折叠和恢复今日任务与全部任务', () => {
+    render({ kind: 'all' });
+    expect(headers()).toHaveLength(2);
+    for (const header of headers()) {
+      const region = document.getElementById(header.getAttribute('aria-controls') ?? '');
+      expect(region?.hidden).toBe(false);
+      act(() => header.click());
+      expect(header.getAttribute('aria-expanded')).toBe('false');
+      expect(region?.hidden).toBe(true);
+      act(() => header.click());
+      expect(region?.hidden).toBe(false);
     }
   });
 
-  it('header 不带 aria-expanded / aria-controls（不再是折叠开关）', () => {
-    render({ kind: 'all' } as ListFilter);
-    for (const h of headers()) {
-      expect(h.hasAttribute('aria-expanded')).toBe(false);
-      expect(h.hasAttribute('aria-controls')).toBe(false);
-    }
-  });
-
-  it('没有渲染 chevron 图标', () => {
-    render({ kind: 'all' } as ListFilter);
-    expect(container.querySelector('.section-toggle__chevron')).toBeNull();
-  });
-
-  it('内容容器不带 is-collapsed，永远展开', () => {
-    render({ kind: 'all' } as ListFilter);
-    const wraps = [...container.querySelectorAll('.section-collapse')];
-    expect(wraps.length).toBeGreaterThan(0);
-    for (const w of wraps) {
-      expect(w.classList.contains('is-collapsed')).toBe(false);
-      expect(w.hasAttribute('aria-hidden')).toBe(false);
-    }
-  });
-
-  it('点击 header 不会隐藏任何任务（无 onClick 可挂）', () => {
-    render({ kind: 'all' } as ListFilter);
-    const before = container.querySelectorAll('.task-row').length;
-    expect(before).toBeGreaterThan(0);
-    for (const h of headers()) h.click();
-    expect(container.querySelectorAll('.task-row').length).toBe(before);
-  });
-
-  it('今日视图只用工具栏标题，其余分组标题仍不可折叠', () => {
-    for (const kind of ['all', 'today', 'non-today'] as const) {
-      render({ kind } as ListFilter);
-      expect(headers()).toHaveLength(kind === 'today' ? 0 : 1);
-      expect((headers()[0] ?? container.querySelector('.task-list__view-label'))?.tagName).not.toBe('BUTTON');
-    }
+  it('用方向键调整两个区域的高度比例', () => {
+    render({ kind: 'all' });
+    const separator = container.querySelector('[role="separator"]')!;
+    expect(separator.getAttribute('aria-valuenow')).toBe('38');
+    act(() => separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    expect(separator.getAttribute('aria-valuenow')).toBe('43');
   });
 });
