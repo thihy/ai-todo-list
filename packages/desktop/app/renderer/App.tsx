@@ -390,7 +390,10 @@ export const App: React.FC<AppProps> = ({
     location.hash = to;
   }, []);
   const selectTodo = useCallback(
-    (id: string) => navigate(routeToHash({ name: 'todo', id })),
+    (id: string) => {
+      setComposing(null);
+      navigate(routeToHash({ name: 'todo', id }));
+    },
     [navigate],
   );
   const selectFilter = useCallback(
