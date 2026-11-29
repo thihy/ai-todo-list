@@ -54,6 +54,7 @@ export function registerDocumentHandlers(
   taskMeta?: TaskMetaStore,
   importers?: DocumentImportService,
   documentEditors?: DocumentEditorBackendService,
+  openOfficeDocument?: (path: string) => Promise<boolean>,
 ): void {
   const requireVersionCodec = (fileName: string) => {
     const codec = documentEditors?.versionCodecForFileName(fileName);
@@ -488,8 +489,10 @@ export function registerDocumentHandlers(
       if (!statSync(path).isFile()) throw new Error('本地文件不存在或已移动');
       if (req.action === 'reveal') shell.showItemInFolder(path);
       else if (req.action === 'open') {
-        const error = await shell.openPath(path);
-        if (error) throw new Error(error);
+        if (!(await openOfficeDocument?.(path))) {
+          const error = await shell.openPath(path);
+          if (error) throw new Error(error);
+        }
       } else throw new Error('不支持的打开方式');
       return okResult(undefined as never);
     } catch (error) { return failResult('local_link_open_failed', (error as Error).message); }

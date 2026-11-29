@@ -515,6 +515,15 @@ function bootstrap(userDataDir: string): void {
       installRouter();
       const appLinks = new LinkAppStore(settings);
       const { registerAppFocusHandlers } = await import('./ipc/app-handlers');
+      const officeEntry = './office-host.js';
+      let officeOpener: ((path: string) => Promise<boolean>) | undefined;
+      const openOfficeDocument = async (path: string): Promise<boolean> => {
+        if (!/\.(docx|xlsx|pptx)$/i.test(path)) return false;
+        officeOpener ??= (await import(officeEntry)).createOfficeDocumentOpener(
+          __dirname, process.env['ELECTRON_RENDERER_URL'],
+        ) as (path: string) => Promise<boolean>;
+        return officeOpener(path);
+      };
       coreHandlers.capture(() => {
         registerStartupHandler(retryHooks);
         registerInteractionHandlers();
@@ -537,6 +546,7 @@ function bootstrap(userDataDir: string): void {
           taskMeta,
           documentImporters,
           documentEditors,
+          openOfficeDocument,
         );
         registerAppLinkHandlers(appLinks, links);
         registerLinkHandlers();
