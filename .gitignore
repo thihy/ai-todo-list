@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp.*
+.pnpm-store/
+
+# Build output
+out/
+dist/
+release/
+
+# Electron / Vite caches
+.electron-vite/
+*.tsbuildinfo
+out-tsc/
+
+# Data (runtime DB + content) — never commit user data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.todo-list/
+data/
+
+# Logs
+npm-debug.log*
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.vs/
+.idea/
+
+# Local dev scripts (not part of the app)
+check.ps1
+scripts/cdp.mjs
+
+# CodeGraph
+.codegraph/
+
+# Build-time font copies (rebuilt by resources/copy-excalidraw-fonts.mjs)
+packages/desktop/app/renderer/public/excalidraw/
+
+/.claude
+
+# Playwright e2e artifacts
+test-results/
+playwright-report/
+
+# Local audit output (screenshots, traces, logs)
+artifacts/
+
+# Scratch scripts
+.temp/
+# agent working dirs
+.agent-teams/

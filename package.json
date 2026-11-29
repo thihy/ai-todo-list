@@ -1,0 +1,220 @@
+{
+  "name": "todo-list",
+  "version": "2.0.5",
+  "private": true,
+  "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
+  "appId": "com.todolist.app",
+  "productName": "AI待办",
+  "author": "todo-list",
+  "copyright": "Copyright 漏 2026 todo-list",
+  "packageManager": "pnpm@10.17.0",
+  "main": "out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build",
+    "build:packages": "pnpm -r --filter \"./packages/*\" run build",
+    "build:document-plugins": "pnpm build && node scripts/stage-document-plugins.mjs",
+    "build:release": "pnpm build && node scripts/stage-document-plugins.mjs --thin",
+    "manifests:generate": "node scripts/generate-renderer-manifests.mjs",
+    "manifests:check": "node scripts/generate-renderer-manifests.mjs --check",
+    "preview": "electron-vite preview",
+    "start": "electron-vite preview",
+    "typecheck": "pnpm typecheck:packages && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "typecheck:packages": "pnpm -r --filter \"./packages/*\" run typecheck",
+    "check:boundaries": "node scripts/check-package-boundaries.mjs",
+    "check:packages": "pnpm typecheck:packages && pnpm test:packages && pnpm check:boundaries",
+    "pretypecheck": "pnpm --dir packages/pet-agent build",
+    "lint": "eslint . --ext .ts,.tsx,.mjs,.cjs",
+    "format": "prettier --write \"src/**/*.{ts,tsx,md,json}\"",
+    "test": "vitest run",
+    "test:packages": "pnpm -r --filter \"./packages/*\" run test",
+    "test:watch": "vitest",
+    "test:cov": "vitest run --coverage",
+    "e2e": "playwright test",
+    "assets": "node resources/build-icons.mjs",
+    "copy:excalidraw-fonts": "node resources/copy-excalidraw-fonts.mjs",
+    "predev": "pnpm --dir packages/pet-agent build && node resources/copy-excalidraw-fonts.mjs",
+    "prebuild": "pnpm --dir packages/pet-agent build && node scripts/generate-drawing-operation-reference.mjs --check && node resources/copy-excalidraw-fonts.mjs",
+    "prepreview": "node resources/copy-excalidraw-fonts.mjs",
+    "dist": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder",
+    "dist:win": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --win",
+    "dist:mac": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --mac",
+    "dist:linux": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --linux",
+    "dist:dir": "cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --dir",
+    "audit": "pnpm audit --prod"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "0.85.1",
+    "@earendil-works/pi-ai": "0.85.1",
+    "@earendil-works/pi-coding-agent": "0.85.1",
+    "@microsoft/mxc-sdk": "1.0.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@shikijs/langs": "^4.4.3",
+    "@xmldom/xmldom": "0.8.15",
+    "anser": "^2.3.5",
+    "clsx": "2.1.1",
+    "diff": "8.0.4",
+    "dompurify": "^3.4.15",
+    "elkjs": "^0.12.1",
+    "gray-matter": "^4.0.3",
+    "jszip": "3.10.2",
+    "katex": "^0.16.47",
+    "koffi": "3.2.1",
+    "marked": "^16.4.2",
+    "mdast-util-from-markdown": "^2.0.3",
+    "mdast-util-gfm": "^3.1.0",
+    "mdast-util-math": "^3.0.0",
+    "mermaid": "^11.17.2",
+    "micromark-core-commonmark": "^2.0.3",
+    "micromark-extension-gfm": "^3.0.0",
+    "micromark-extension-math": "^3.1.0",
+    "micromark-factory-space": "^2.0.1",
+    "micromark-util-character": "^2.1.1",
+    "micromark-util-classify-character": "^2.0.1",
+    "micromark-util-sanitize-uri": "^2.0.1",
+    "micromark-util-symbol": "^2.0.1",
+    "nanoid": "^5.0.9",
+    "pdf-lib": "1.17.1",
+    "pet-agent": "workspace:*",
+    "re2js": "^2.9.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "shiki": "^4.4.3",
+    "ulid": "^2.3.0",
+    "zod": "^3.23.8",
+    "zustand": "^5.0.1"
+  },
+  "optionalDependencies": {
+    "@img/sharp-win32-x64": "0.35.4",
+    "@koromix/koffi-win32-x64": "3.2.1",
+    "@vscode/ripgrep-win32-x64": "1.18.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@excalidraw/excalidraw": "^0.18.0",
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^2.1.6",
+    "cross-env": "^7.0.3",
+    "dmg-builder": "^26.16.0",
+    "electron": "^44.10.1",
+    "electron-builder": "^26.16.0",
+    "electron-builder-squirrel-windows": "^26.16.0",
+    "electron-vite": "^2.3.0",
+    "eslint": "^10.10.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "happy-dom": "^15.11.6",
+    "playwright": "^1.49.0",
+    "prettier": "^3.4.1",
+    "simple-mind-map": "0.14.0-fix.3",
+    "tsx": "^4.23.13",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.70.0",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.6"
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "pnpm": ">=9"
+  },
+  "pnpm": {
+    "overrides": {
+      "@electron/node-gyp": "10.2.0-electron.2"
+    },
+    "patchedDependencies": {
+      "simple-mind-map@0.14.0-fix.3": "patches/simple-mind-map@0.14.0-fix.3.patch"
+    }
+  },
+  "build": {
+    "appId": "com.todolist.app",
+    "productName": "AI待办",
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "out/main/**",
+      "out/preload/**",
+      "out/renderer/**",
+      "package.json",
+      "!**/node_modules/@microsoft/mxc-sdk/bin/**",
+      "!**/node_modules/@img/sharp-darwin-*/**",
+      "!**/node_modules/@img/sharp-linux*/**",
+      "!**/node_modules/@img/sharp-libvips-darwin-*/**",
+      "!**/node_modules/@img/sharp-libvips-linux*/**",
+      "!**/node_modules/@img/sharp-libvips-linuxmusl-*/**",
+      "!**/node_modules/@img/sharp-wasm32/**",
+      "!**/node_modules/@img/sharp-webcontainers-wasm32/**",
+      "!**/node_modules/@img/sharp-freebsd-*/**",
+      "!**/node_modules/@img/sharp-win32-ia32/**",
+      "!**/node_modules/@img/sharp-win32-arm64/**",
+      "!**/node_modules/@vscode/ripgrep-darwin-*/**",
+      "!**/node_modules/@vscode/ripgrep-linux-*/**",
+      "!**/node_modules/@vscode/ripgrep-win32-arm64/**",
+      "!**/node_modules/@vscode/ripgrep-win32-ia32/**"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/@microsoft/mxc-sdk/bin/x64",
+        "to": "ai/mxc/x64",
+        "filter": [
+          "*.dll",
+          "*.exe"
+        ]
+      },
+      {
+        "from": "resources/ai",
+        "to": "ai"
+      },
+      {
+        "from": "resources/tray.png",
+        "to": "tray.png"
+      },
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "resources/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "icon": "resources/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "ai-todo-list-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI待办"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    }
+  }
+}

@@ -1,0 +1,128 @@
+import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import react from '@vitejs/plugin-react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { excalidrawNativeActionsPlugin } from './build/excalidraw-native-actions';
+import { EXCALIDRAW_CJS_RUNTIME_DEPS } from './build/excalidraw-dev-deps';
+
+const workspacePackages = [
+  '@ai-todo/contracts',
+  '@ai-todo/kernel',
+  '@ai-todo/platform',
+  '@ai-todo/tasks',
+  '@ai-todo/documents',
+  '@ai-todo/ai',
+  '@ai-todo/desktop',
+  '@ai-todo/app-ui',
+  '@ai-todo/plugin-automation',
+  '@ai-todo/plugin-pet',
+  '@ai-todo/plugin-editor-drawing',
+  '@ai-todo/plugin-editor-mindmap',
+  'pet-agent',
+];
+
+interface PackageManifest {
+  readonly name?: string;
+  readonly todoPackage?: {
+    readonly documentPlugin?: {
+      readonly rendererEntry: string;
+      readonly sourceEntry: string;
+    };
+  };
+}
+
+const packagesRoot = resolve('packages');
+const documentPluginInputs = Object.fromEntries(
+  readdirSync(packagesRoot, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .flatMap(entry => {
+      const manifestPath = resolve(packagesRoot, entry.name, 'package.json');
+      let manifest: PackageManifest;
+      try {
+        manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as PackageManifest;
+      } catch {
+        return [];
+      }
+      const documentPlugin = manifest.todoPackage?.documentPlugin;
+      if (!documentPlugin) return [];
+      return [[
+        documentPlugin.rendererEntry,
+        resolve(packagesRoot, entry.name, documentPlugin.sourceEntry),
+      ]];
+    }),
+);
+
+// Keep SDK and native dependencies external for runtime module resolution.
+export default defineConfig({
+  main: {
+    plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
+    resolve: {
+      alias: {
+        '@shared': resolve('packages/desktop/app/shared'),
+        '@main': resolve('packages/desktop/app/main'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        input: { index: resolve('src/main/index.ts') },
+      },
+    },
+  },
+  preload: {
+    plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
+    resolve: {
+      alias: { '@shared': resolve('packages/desktop/app/shared') },
+    },
+    // Electron 33's sandboxed preload must be CommonJS; with package.json
+    // "type": "module", the default output is .mjs (ESM), which sandbox mode
+    // refuses to load and leaves window.todoList undefined. Force CJS + .cjs so
+    // the preload actually runs.
+    build: {
+      rollupOptions: {
+        input: { index: resolve('src/preload/index.ts') },
+        output: {
+          format: 'cjs',
+          entryFileNames: '[name].cjs',
+        },
+      },
+    },
+  },
+  renderer: {
+    root: resolve('packages/desktop/app/renderer'),
+    resolve: {
+      alias: {
+        '@shared': resolve('packages/desktop/app/shared'),
+        '@renderer': resolve('packages/desktop/app/renderer'),
+      },
+    },
+    plugins: [excalidrawNativeActionsPlugin(), react()],
+    optimizeDeps: {
+      // The native-actions plugin has to rewrite Excalidraw's published
+      // source, so the package itself stays out of the pre-bundler. The side
+      // effect is that Vite's dependency scanner never walks into it, and the
+      // CommonJS runtime dependencies it imports stay un-pre-bundled: Vite
+      // serves them raw from /@fs/ and the browser parses them as ESM, which
+      // fails with "does not provide an export named 'default'".
+      // Force them through the optimizer so esbuild performs the interop.
+      exclude: ['@excalidraw/excalidraw'],
+      include: [...EXCALIDRAW_CJS_RUNTIME_DEPS],
+    },
+    server: {
+      port: 8001,
+      strictPort: true,
+    },
+    build: {
+      manifest: true,
+      rollupOptions: {
+        preserveEntrySignatures: 'exports-only',
+        input: {
+          index: resolve('packages/desktop/app/renderer/index.html'),
+          capture: resolve('packages/desktop/app/renderer/capture.html'),
+          screenshot: resolve('packages/desktop/app/renderer/screenshot.html'),
+          pet: resolve('packages/desktop/app/renderer/pet.html'),
+          ...documentPluginInputs,
+        },
+      },
+    },
+  },
+});

@@ -1,0 +1,20 @@
+packages:
+  - .
+  - packages/*
+
+allowBuilds:
+  '@google/genai': true
+  # Downloads the Electron binary in postinstall. Without this the package
+  # resolves but `require('electron')` throws "Electron failed to install
+  # correctly" 鈥?which takes down every spec that transitively imports it.
+  electron: true
+  electron-winstaller: true
+  esbuild: true
+  koffi: true
+  node-pty: true
+  protobufjs: true
+
+overrides:
+  '@electron/node-gyp': 10.2.0-electron.2
+
+verifyDepsBeforeRun: false
