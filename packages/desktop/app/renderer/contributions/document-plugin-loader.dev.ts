@@ -18,5 +18,9 @@ export async function importDevelopmentDocumentPluginPayload(
   if (payloadId === 'mindmap') {
     return import('@ai-todo/plugin-editor-mindmap/payload');
   }
+  if (payloadId === 'office') {
+    const { documentPlugin } = await import('@ai-todo/plugin-editor-office/payload');
+    return { documentPlugin };
+  }
   throw new Error(`没有可用的开发版编辑器载荷：${payloadId}`);
 }

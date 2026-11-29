@@ -8,7 +8,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -70,7 +70,17 @@ for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
       });
     }
   }
+  const manifestPath = packageManifest.exports?.['./manifest']?.import;
+  const contributionModule = await import(pathToFileURL(
+    resolve(packagesRoot, entry.name, manifestPath),
+  ).href);
+  const contribution = contributionModule[documentPlugin.manifestExport];
+  if (!contribution?.pluginId || !documentPlugin.display?.name) {
+    throw new Error('Missing document plugin metadata: ' + documentPlugin.id);
+  }
   plugins[documentPlugin.id] = {
+    contribution,
+    display: documentPlugin.display,
     packageName: packageManifest.name,
     packageVersion: packageManifest.version,
     entry: manifestEntries[0][0],
@@ -162,6 +172,8 @@ for (const [id, plugin] of Object.entries(plugins)) {
     bytes,
     sha256,
     capabilities: plugin.capabilities,
+    contribution: plugin.contribution,
+    display: plugin.display,
     packageResources: plugin.packageFiles.map(file => file.target),
   };
   const metadata = JSON.stringify({ id, ...plan[id] }, null, 2) + '\n';
@@ -181,7 +193,15 @@ if (thin) {
   const optionalFiles = new Set(Object.values(plan).flatMap(plugin =>
     plugin.files.filter(file => !packageResources.has(file))));
   for (const file of optionalFiles) await unlink(join(renderer, file));
-  await writeFile(join(renderer, 'document-plugin-inventory.json'), JSON.stringify(plan));
+  const inventory = Object.fromEntries(Object.entries(plan).map(([id, payload]) => {
+    const { contribution, display, ...assets } = payload;
+    const metadata = JSON.stringify({ ...display, contribution });
+    return [id, {
+      ...assets,
+      metadataSha256: createHash('sha256').update(metadata).digest('hex'),
+    }];
+  }));
+  await writeFile(join(renderer, 'document-plugin-inventory.json'), JSON.stringify(inventory));
   for (const file of optionalFiles) {
     await readFile(join(renderer, file)).then(
       () => {

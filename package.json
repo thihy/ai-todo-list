@@ -45,6 +45,7 @@
     "audit": "pnpm audit --prod"
   },
   "dependencies": {
+    "@ai-todo/plugin-editor-office": "workspace:*",
     "@bitclub.ai/opendesk-office": "0.3.9",
     "@earendil-works/pi-agent-core": "0.85.1",
     "@earendil-works/pi-ai": "0.85.1",

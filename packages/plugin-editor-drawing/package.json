@@ -67,6 +67,8 @@
     "mainSource": "src/main",
     "documentPlugin": {
       "id": "drawing",
+      "manifestExport": "drawingManifest",
+      "display": {"name": "Excalidraw", "description": "绘制流程图、示意图和手绘草稿。", "icon": "E"},
       "rendererEntry": "document-plugin-drawing",
       "sourceEntry": "src/document-plugin-drawing.tsx",
       "publicDirectories": ["excalidraw"],

@@ -48,7 +48,17 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
         Object.assign(contents, { officeTestErrors: errors });
       });
     });
-    expect(await action('status')).toMatchObject({ ok: true, data: { editors: { office: packaged } } });
+    expect(await action('status')).toMatchObject({
+      ok: true,
+      data: {
+        editors: { office: packaged },
+        catalog: { office: { name: 'Office', contribution: { editorEntries: [
+          expect.objectContaining({ documentKinds: ['docx'] }),
+          expect.objectContaining({ documentKinds: ['xlsx'] }),
+          expect.objectContaining({ documentKinds: ['pptx'] }),
+        ] } } },
+      },
+    });
     if (!packaged) expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
     for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
       expect(existsSync(resolve(installed, page))).toBe(true);
@@ -80,10 +90,10 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
         const guestId = await getGuestId();
         expect(guestId).toBeDefined();
         await win.getByRole('button', { name: '全屏编辑', exact: true }).click();
-        await expect(win.locator('.docs-workspace--office-expanded')).toBeVisible();
+        await expect(win.locator('.docs-workspace--workspace-expanded')).toBeVisible();
         expect(await getGuestId()).toBe(guestId);
         await win.getByRole('button', { name: '退出全屏', exact: true }).click();
-        await expect(win.locator('.docs-workspace--office-expanded')).toHaveCount(0);
+        await expect(win.locator('.docs-workspace--workspace-expanded')).toHaveCount(0);
         expect(await getGuestId()).toBe(guestId);
         if (format === 'slides') {
           await app.evaluate(async ({ webContents }, id) => {
@@ -143,6 +153,19 @@ test('loads independently installed editors and preserves documents on removal',
   const { app, win, dataDir } = await launchApp({ compactWindow: { enabled: false } });
   const action = (action: 'status' | 'install' | 'remove', id?: 'drawing' | 'mindmap') =>
     win.evaluate(request => window.todoList.app.documentPlugins(request), { action, id });
+  const refreshPluginStatus = async () => {
+    const taskHash = await win.evaluate(() => {
+      const hash = location.hash;
+      location.hash = '/settings';
+      return hash;
+    });
+    const settings = win.getByRole('dialog', { name: '设置', exact: true });
+    await settings.getByRole('button', { name: '插件管理', exact: true }).click();
+    await settings.getByRole('button', { name: '刷新状态' }).click();
+    await expect(settings.getByRole('button', { name: '刷新状态' })).toBeEnabled();
+    await settings.getByRole('button', { name: '关闭', exact: true }).click();
+    await win.evaluate(hash => { location.hash = hash; }, taskHash);
+  };
   try {
     expect(await action('status')).toMatchObject({ ok: true, data: { managed: true, drawing: false, mindmap: false } });
     await win.evaluate(async () => {
@@ -168,6 +191,7 @@ test('loads independently installed editors and preserves documents on removal',
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [archive] });
       }, archive);
       expect(await action('install', id)).toMatchObject({ ok: true });
+      await refreshPluginStatus();
       await add.click();
       await win.getByRole('button', { name: label, exact: true }).click();
       await expect(win.locator(canvas)).toBeVisible();
@@ -182,7 +206,8 @@ test('loads independently installed editors and preserves documents on removal',
       await expect(id === 'drawing' ? preview.locator('.excalidraw') : preview.getByText('思维导图', { exact: true })).toBeVisible();
       await versions.getByRole('button', { name: '关闭' }).click();
       expect(await action('remove', id)).toMatchObject({ ok: true });
-      await expect(tab).toBeVisible();
+      await refreshPluginStatus();
+      await tab.click();
       await expect(win.locator(canvas)).toHaveCount(0);
       expect(existsSync(resolve(dirname(dataDir), 'document-plugins', id))).toBe(false);
       await win.locator('.docs-workspace__editor').getByRole('button', { name: '安装' + label + '插件' }).click();

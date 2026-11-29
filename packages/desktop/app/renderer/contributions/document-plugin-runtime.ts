@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  composeRendererContributions,
   documentPluginAvailable,
   useDocumentPluginController,
   type DocumentPluginController,
@@ -46,12 +47,17 @@ function payloadIdOf(
 }
 
 export function useDocumentPluginRuntime(
-  editorEntries: readonly RendererEditorEntryContribution[],
-  toolPresentationEntries: readonly RendererToolPresentationContribution[],
+
 ): DocumentPluginRuntime {
   const controller = useDocumentPluginController();
   const status = controller.status;
   const generation = controller.generation;
+  const { editorEntries, toolPresentations: toolPresentationEntries } = useMemo(
+    () => composeRendererContributions(
+      Object.values(status?.catalog ?? {}).map(metadata => metadata.contribution),
+    ),
+    [status],
+  );
   const payloadIds = useMemo(() => {
     const ids = new Set<string>();
     for (const entry of editorEntries) {

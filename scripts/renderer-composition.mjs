@@ -19,10 +19,12 @@ export const rendererManifestSources = [
   {
     module: '@ai-todo/plugin-editor-drawing/manifest',
     exportName: 'drawingManifest',
+    pushEventsOnly: true,
   },
   {
     module: '@ai-todo/plugin-editor-mindmap/manifest',
     exportName: 'mindmapManifest',
+    pushEventsOnly: true,
   },
   {
     module: '@ai-todo/plugin-pet/manifest',

@@ -19,6 +19,9 @@ importers:
 
   .:
     dependencies:
+      '@ai-todo/plugin-editor-office':
+        specifier: workspace:*
+        version: link:packages/plugin-editor-office
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
         version: 0.3.9(patch_hash=af7fd3147353bb9a65595f8cd315e64429d4371bd0f70c972035bc2568da9b8e)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
@@ -331,6 +334,9 @@ importers:
       '@ai-todo/plugin-editor-mindmap':
         specifier: workspace:*
         version: link:../plugin-editor-mindmap
+      '@ai-todo/plugin-editor-office':
+        specifier: workspace:*
+        version: link:../plugin-editor-office
       '@ai-todo/plugin-pet':
         specifier: workspace:*
         version: link:../plugin-pet
@@ -490,6 +496,9 @@ importers:
 
   packages/plugin-editor-office:
     dependencies:
+      '@ai-todo/app-ui':
+        specifier: workspace:*
+        version: link:../app-ui
       '@ai-todo/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -499,6 +508,12 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@3.25.76)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
       zod:
         specifier: ^3.23.8
         version: 3.25.76
