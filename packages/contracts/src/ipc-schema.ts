@@ -567,7 +567,7 @@ export interface IpcRegistry {
   'automation.run': IpcChannel<{ id: string }, IpcResult<AutomationRun>>;
   'app.compact': IpcChannel<{ enabled: boolean; todoId?: string }, IpcResult<void>>;
   'app.documentPlugins': IpcChannel<
-    { action: 'status' | 'install' | 'remove'; id?: 'drawing' | 'mindmap' },
+    { action: 'status' | 'install' | 'remove'; id?: 'drawing' | 'mindmap' | 'office' },
     IpcResult<{
       managed: boolean;
       editors: Record<string, boolean>;
@@ -601,6 +601,8 @@ export interface IpcRegistry {
   'document.create': IpcChannel<DocumentCreateReq, IpcResult<TaskFileEntry>>;
   'document.refresh': IpcChannel<DocumentRefreshReq, IpcResult<DocumentRefreshRes>>;
   'document.read': IpcChannel<DocumentReadReq, IpcResult<DocumentReadRes>>;
+  'document.openOffice': IpcChannel<DocumentReadReq, IpcResult<{ src: string; partition: string }>>;
+  'document.closeOffice': IpcChannel<void, IpcResult<boolean>>;
   'document.write': IpcChannel<DocumentWriteReq, IpcResult<DocumentWriteRes>>;
   'document.rename': IpcChannel<DocumentRenameReq, IpcResult<DocumentRenameRes>>;
   'document.remove': IpcChannel<DocumentRemoveReq, IpcResult<void>>;

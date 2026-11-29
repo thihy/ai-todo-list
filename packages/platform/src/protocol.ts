@@ -21,6 +21,7 @@ const NOT_FOUND = (): Response => new Response('not found', { status: 404 });
 
 export function registerPrivilegedApplicationSchemes(
   protocol: PrivilegedSchemeAdapter,
+  additionalSchemes: Parameters<Protocol['registerSchemesAsPrivileged']>[0] = [],
 ): void {
   protocol.registerSchemesAsPrivileged([
     {
@@ -40,6 +41,7 @@ export function registerPrivilegedApplicationSchemes(
         corsEnabled: true,
       },
     },
+    ...additionalSchemes,
   ]);
 }
 

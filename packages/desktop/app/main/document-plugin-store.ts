@@ -67,7 +67,7 @@ export class DocumentPluginStore {
     }
   }
 
-  async initialize(): Promise<void> {
+  async initialize(defaultSource?: string): Promise<void> {
     let changed = false;
     for (const id of Object.keys(this.inventory)) {
       const manifest = this.inventory[id];
@@ -94,6 +94,12 @@ export class DocumentPluginStore {
       }
     }
     if (changed) this.emitChange();
+    if (defaultSource) {
+      for (const id of Object.keys(this.inventory)) {
+        const disabled = await stat(join(this.root, `${id}.removed`)).catch(() => null);
+        if (!disabled) await this.install(id, join(defaultSource, id));
+      }
+    }
   }
 
   available(id: DocumentPluginId): boolean {
@@ -213,6 +219,7 @@ export class DocumentPluginStore {
         await writeFile(join(temporary, '.ready'), fingerprint(payload));
         await rm(join(this.root, id), { recursive: true, force: true });
         await rename(temporary, join(this.root, id));
+        await rm(join(this.root, `${id}.removed`), { force: true });
         this.installed.add(id);
         this.emitChange();
       } finally {
@@ -227,6 +234,7 @@ export class DocumentPluginStore {
       const path = join(this.root, id);
       const removed = await mkdtemp(join(this.root, '.remove-'));
       try {
+        await writeFile(join(this.root, `${id}.removed`), '');
         await rename(path, join(removed, id));
         this.installed.delete(id);
         this.emitChange();

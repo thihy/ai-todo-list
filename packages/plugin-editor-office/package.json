@@ -1,0 +1,20 @@
+{
+  "name": "@ai-todo/plugin-editor-office",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "todoPackage": {
+    "documentPlugin": {
+      "id": "office",
+      "rendererEntry": "office-word",
+      "sourceEntry": "../desktop/app/renderer/office-word.html",
+      "pages": ["office-word.html", "office-sheets.html", "office-slides.html"]
+    }
+  },
+  "dependencies": {
+    "@bitclub.ai/opendesk-office": "0.3.9"
+  },
+  "devDependencies": {
+    "electron": "^44.10.1"
+  }
+}

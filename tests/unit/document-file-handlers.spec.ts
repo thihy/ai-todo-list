@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import JSZip from 'jszip';
+import { officeFileTypes } from '../../packages/desktop/app/main/files/office-templates';
 import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
 import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import {
@@ -50,6 +52,7 @@ describe('local document and link IPC', () => {
   let root: string; let taskId: string; let taskDir: string; let links: LinkStore;
   let taskMeta: TaskMetaStore;
   const describeVersion = vi.fn();
+  const officeAvailable = vi.fn(() => true);
   const call = (name: string, req: any) => harness.handlers.get(name)!({ sender: {} }, req);
   it('hands only valid web URLs over to the system browser', async () => {
     expect(await call('link.openWeb', { url: 'https://example.test/文档?q=1#章节' })).toMatchObject({ ok: true });
@@ -70,6 +73,7 @@ describe('local document and link IPC', () => {
     taskDir = dirs.resolve(taskId);
     links = new LinkStore(taskMeta);
     const documentEditors = new DocumentEditorBackendRegistry();
+    for (const type of officeFileTypes) documentEditors.registerCatalog(type);
     documentEditors.register({
       id: 'mindmap',
       kinds: ['mindmap'],
@@ -105,9 +109,40 @@ describe('local document and link IPC', () => {
       taskMeta,
       importers,
       documentEditors,
+      officeAvailable,
     );
   });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+  it('creates Office files as task documents with unique names and IDs', async () => {
+    for (const [kind, mainPart] of [
+      ['docx', 'word/document.xml'],
+      ['xlsx', 'xl/workbook.xml'],
+      ['pptx', 'ppt/presentation.xml'],
+    ]) {
+      const request = { todoId: taskId, kind };
+      const first = await call('document.create', request);
+      const second = await call('document.create', request);
+      expect(first.ok && second.ok).toBe(true);
+      expect(second.data.fileName).not.toBe(first.data.fileName);
+      const path = join(taskDir, first.data.fileName);
+      const pack = await JSZip.loadAsync(readFileSync(path));
+      expect(pack.file(mainPart)).not.toBeNull();
+      expect(taskMeta.documentIdOf(taskId, first.data.fileName)).toBeTruthy();
+      const document = { todoId: taskId, fileName: first.data.fileName };
+      const opened = await call('document.read', document);
+      expect(Buffer.from(opened.data.content, 'base64')).toEqual(readFileSync(path));
+      const xml = await pack.file(mainPart)!.async('string');
+      pack.file(mainPart, xml + '<!-- edited -->');
+      const content = await pack.generateAsync({ type: 'base64' });
+      expect(await call('document.write', { ...document, content, expectVersion: opened.data.version })).toMatchObject({ ok: true });
+      expect((await call('document.read', document)).data.content).toBe(content);
+      expect(await call('document.write', { ...document, content: opened.data.content, expectVersion: opened.data.version })).toMatchObject({ ok: false, code: 'version_conflict' });
+    }
+    officeAvailable.mockReturnValueOnce(false);
+    const files = readdirSync(taskDir);
+    expect(await call('document.create', { todoId: taskId, kind: 'docx' })).toMatchObject({ ok: false });
+    expect(readdirSync(taskDir)).toEqual(files);
+  });
   it('keeps the mind map UUID through a rename and rejects online version descriptions', async () => {
     const created = await call('document.create', { todoId: taskId, kind: 'mindmap' });
     const original = taskMeta.documentIdOf(taskId, created.data.fileName);

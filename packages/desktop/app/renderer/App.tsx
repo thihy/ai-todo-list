@@ -220,8 +220,17 @@ export const App: React.FC<AppProps> = ({
   useAppEvent('app:plan-guide', openPlanGuide);
 
   useEffect(() => {
-    const onHash = () => {
-      setRoute(parseHash(location.hash));
+    const onHash = async (event: HashChangeEvent) => {
+      const hash = location.hash;
+      if (document.querySelector('.docs-workspace__office')) {
+        const result = await window.todoList.document.closeOffice().catch(() => null);
+        if (location.hash !== hash) return;
+        if (!result?.ok || !result.data) {
+          history.replaceState(history.state, '', event.oldURL);
+          return;
+        }
+      }
+      setRoute(parseHash(hash));
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -255,18 +264,26 @@ export const App: React.FC<AppProps> = ({
     };
   }, []);
 
+  const exitFullscreen = useCallback(async () => {
+    if (document.querySelector('.docs-workspace__office')) {
+      const result = await window.todoList.document.closeOffice().catch(() => null);
+      if (!result?.ok || !result.data) return;
+    }
+    setFullscreenTodoId(null);
+  }, []);
+
   // Esc drops out of fullscreen doc mode (the inverse of clicking the fullscreen icon).
   useEffect(() => {
     if (!fullscreenTodoId) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setFullscreenTodoId(null);
+        void exitFullscreen();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fullscreenTodoId]);
+  }, [fullscreenTodoId, exitFullscreen]);
 
   // 手动与自动的可见性统一交给 usePaneVisibility：它内部把"用户意图"
   // （prefers*）和"响应式降级"（按视口宽度）合成最终的 aiVisible /
@@ -529,7 +546,7 @@ export const App: React.FC<AppProps> = ({
         },
         navigate,
         onFullscreen: (todoId) => setFullscreenTodoId(todoId),
-        onExitFullscreen: () => setFullscreenTodoId(null),
+        onExitFullscreen: () => void exitFullscreen(),
         selectedDocId,
         onSelectDoc,
         defaultPlannedToday: listFilter.kind === 'today',

@@ -11,15 +11,15 @@
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build",
+    "dev": "pnpm build && electron-vite preview --skipBuild",
+    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build && node scripts/stage-document-plugins.mjs --thin",
     "build:packages": "pnpm -r --filter \"./packages/*\" run build",
-    "build:document-plugins": "pnpm build && node scripts/stage-document-plugins.mjs",
-    "build:release": "pnpm build && node scripts/stage-document-plugins.mjs --thin",
+    "build:document-plugins": "pnpm build",
+    "build:release": "pnpm build",
     "manifests:generate": "node scripts/generate-renderer-manifests.mjs",
     "manifests:check": "node scripts/generate-renderer-manifests.mjs --check",
-    "preview": "electron-vite preview",
-    "start": "electron-vite preview",
+    "preview": "electron-vite preview --skipBuild",
+    "start": "electron-vite preview --skipBuild",
     "typecheck": "pnpm typecheck:packages && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "typecheck:packages": "pnpm -r --filter \"./packages/*\" run typecheck",
     "check:boundaries": "node scripts/check-package-boundaries.mjs",
@@ -45,6 +45,7 @@
     "audit": "pnpm audit --prod"
   },
   "dependencies": {
+    "@bitclub.ai/opendesk-office": "0.3.9",
     "@earendil-works/pi-agent-core": "0.85.1",
     "@earendil-works/pi-ai": "0.85.1",
     "@earendil-works/pi-coding-agent": "0.85.1",
@@ -126,7 +127,8 @@
       "@electron/node-gyp": "10.2.0-electron.2"
     },
     "patchedDependencies": {
-      "simple-mind-map@0.14.0-fix.3": "patches/simple-mind-map@0.14.0-fix.3.patch"
+      "simple-mind-map@0.14.0-fix.3": "patches/simple-mind-map@0.14.0-fix.3.patch",
+      "@bitclub.ai/opendesk-office@0.3.9": "patches/@bitclub.ai__opendesk-office@0.3.9.patch"
     }
   },
   "build": {
@@ -159,6 +161,15 @@
       "!**/node_modules/@vscode/ripgrep-win32-ia32/**"
     ],
     "extraResources": [
+      {
+        "from": "out/document-plugins",
+        "to": "document-plugins"
+      },
+      {
+        "from": "node_modules/@bitclub.ai/opendesk-office",
+        "to": "licenses/opendesk-office",
+        "filter": ["LICENSE", "NOTICE"]
+      },
       {
         "from": "node_modules/@microsoft/mxc-sdk/bin/x64",
         "to": "ai/mxc/x64",

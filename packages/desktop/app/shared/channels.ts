@@ -53,6 +53,8 @@ const RUNTIME_CHANNEL_KEYS = [
   'document.create',
   'document.refresh',
   'document.read',
+  'document.openOffice',
+  'document.closeOffice',
   'document.write',
   'document.rename',
   'document.remove',

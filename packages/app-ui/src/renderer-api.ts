@@ -125,6 +125,8 @@ export interface RendererTodoListApi {
     ): Promise<RendererIpcResult<{ version: number }>>;
   };
   readonly document: {
+    openOffice(todoId: string, fileName: string): Promise<RendererIpcResult<{ src: string; partition: string }>>;
+    closeOffice(): Promise<RendererIpcResult<boolean>>;
     mindMapSuggest(request: import('@ai-todo/contracts').MindMapSuggestionRequest): Promise<RendererIpcResult<import('@ai-todo/contracts').MindMapProposal>>;
     mindMapCanvasRegister(request: import('@ai-todo/contracts').MindMapCanvasRegistration): Promise<RendererIpcResult<void>>;
     mindMapCanvasResponse(request: import('@ai-todo/contracts').MindMapCanvasResponse): Promise<RendererIpcResult<void>>;

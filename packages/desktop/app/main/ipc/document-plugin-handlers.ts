@@ -1,36 +1,46 @@
 import { BrowserWindow, dialog } from 'electron';
+import { join } from 'node:path';
 import { showOpenDialog } from '@ai-todo/platform';
 import type { DocumentPluginStore } from '../document-plugin-store';
 import { failResult, okResult, register } from './router';
 
-export function registerDocumentPluginHandlers(plugins: DocumentPluginStore | null): void {
+export function registerDocumentPluginHandlers(
+  plugins: DocumentPluginStore,
+  defaultSource?: string,
+): void {
   register('app.documentPlugins', async (event, request) => {
-    const state = () =>
-      okResult({
-        managed: plugins !== null,
-        editors: plugins?.snapshot() ?? {},
+    const state = () => {
+      const editors = plugins.snapshot();
+      return okResult({
+        managed: true,
+        editors,
         entries: Object.fromEntries(
-          Object.keys(plugins?.snapshot() ?? {}).map(id => [
+          Object.keys(editors).map(id => [
             id,
-            plugins?.entry(id) ?? null,
+            plugins.entry(id),
           ]),
         ),
         styles: Object.fromEntries(
-          Object.keys(plugins?.snapshot() ?? {}).map(id => [
+          Object.keys(editors).map(id => [
             id,
-            plugins?.styles(id) ?? [],
+            plugins.styles(id),
           ]),
         ),
-        drawing: plugins?.available('drawing') ?? true,
-        mindmap: plugins?.available('mindmap') ?? true,
+        drawing: plugins.available('drawing'),
+        mindmap: plugins.available('mindmap'),
       });
-    if (!plugins || request?.action === 'status') return state();
+    };
+    if (request?.action === 'status') return state();
     const id = request?.id;
     if (typeof id !== 'string' || !plugins.has(id)) {
       return failResult('invalid_plugin', '未知的文档插件');
     }
     try {
       if (request.action === 'install') {
+        if (defaultSource) {
+          await plugins.install(id, join(defaultSource, id));
+          return state();
+        }
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) return failResult('missing_window', '找不到当前窗口');
         const selected = await showOpenDialog(dialog, owner, {

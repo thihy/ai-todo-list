@@ -6,6 +6,7 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 
 | 软件包 / Package | 版本 / Version | 许可证 / License |
 | --- | --- | --- |
+| `@bitclub.ai/opendesk-office`（基于 GenOffice / based on GenOffice） | `0.3.9` | `Apache-2.0` |
 | `@earendil-works/pi-agent-core` | `0.85.1` | `MIT` |
 | `@earendil-works/pi-ai` | `0.85.1` | `MIT` |
 | `@earendil-works/pi-coding-agent` | `0.85.1` | `MIT` |
@@ -53,4 +54,5 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 | `zustand` | `5.0.15` | `MIT` |
 
 - [Simple Mind Map license](./packages/desktop/app/renderer/public/licenses/simple-mind-map.txt)
+- [GenOffice](https://gitcode.com/IntelliOS/GenOffice) © 2026 Mainfunc, Inc.。OpenDesk Office 集成包 © 2026 BitClub。许可证与上游声明随发行包提供，位于 `licenses/opendesk-office/LICENSE` 和 `licenses/opendesk-office/NOTICE`。
 - Electron 第三方组件声明随 Electron 发行包提供，文件名为 `LICENSES.chromium.html`。

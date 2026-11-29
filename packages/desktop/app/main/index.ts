@@ -23,6 +23,7 @@ import {
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
 import { installOfflineNetworkPolicy } from './security/offline-network';
+import { officeMediaSchemes } from '../shared/network-policy';
 import { join } from 'node:path';
 import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
@@ -42,6 +43,7 @@ import { getFocus } from './app-context';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
+import { officeFileTypes } from './files/office-templates';
 import { registerDocumentPluginHandlers } from './ipc/document-plugin-handlers';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
 import { registerHealthHandlers } from './ipc/health-handler';
@@ -216,7 +218,16 @@ let optionalPluginsStart: Promise<PluginManifestRuntime | undefined> | undefined
 // app.ready so the scheme is recognised by all subsequent load calls.
 // Attachment URLs are also privileged so documents can embed attachment bytes
 // without exposing main-process absolute paths.
-registerPrivilegedApplicationSchemes(protocol);
+registerPrivilegedApplicationSchemes(protocol, officeMediaSchemes.map(scheme => ({
+  scheme,
+  privileges: {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
+    stream: true,
+  },
+})));
 
 function bootstrap(userDataDir: string): void {
   const coreServicesStart = startCoreServices({
@@ -251,20 +262,47 @@ function bootstrap(userDataDir: string): void {
       // Cheap (just installs a handler); not timing-meaningful.
       const rendererRoot = join(__dirname, '../renderer');
       const inventoryPath = join(rendererRoot, 'document-plugin-inventory.json');
-      const plugins = existsSync(inventoryPath)
-        ? new DocumentPluginStore(
-            join(app.getPath('userData'), 'document-plugins'),
-            JSON.parse(readFileSync(inventoryPath, 'utf8')),
-          )
-        : null;
-      await plugins?.initialize();
-      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins));
-      if (!process.env['ELECTRON_RENDERER_URL']) {
-        installApplicationProtocol(protocol, {
-          rendererRoot,
-          resolveAsset: (relativePath) => plugins?.asset(relativePath),
-          fetchFile: (path) => net.fetch(pathToFileURL(path).href),
+      const plugins = new DocumentPluginStore(
+        join(app.getPath('userData'), 'document-plugins'),
+        JSON.parse(readFileSync(inventoryPath, 'utf8')),
+      );
+      const stagedPlugins = app.isPackaged
+        ? join(process.resourcesPath, 'document-plugins')
+        : join(rendererRoot, '../document-plugins');
+      const useStagedDefaults = app.isPackaged ||
+        !hasExplicitUserDataArgument(app.commandLine, process.argv);
+      const defaultPluginSource = useStagedDefaults && existsSync(stagedPlugins) ? stagedPlugins : undefined;
+      await plugins.initialize(defaultPluginSource);
+      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins, defaultPluginSource));
+      const rendererAssets = {
+        rendererRoot,
+        resolveAsset: (relativePath: string) => plugins.asset(relativePath),
+        fetchFile: (path: string) => net.fetch(pathToFileURL(path).href),
+      };
+      type OfficeOpener = {
+        prepare(path: string): Promise<{ src: string; partition: string }>;
+        closeAll(): Promise<boolean>;
+      };
+      let officeOpener: Promise<OfficeOpener> | undefined;
+      let officeAttachReady = false;
+      const openOffice = async (path: string, senderId: number) => {
+        if (senderId !== main.webContents.id) throw new Error('Office 编辑器只能在主窗口打开');
+        const moduleUrl = pathToFileURL(join(__dirname, 'office-host.js')).href;
+        officeOpener ??= import(moduleUrl).then(module => {
+          const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
+            main,
+            __dirname,
+            (editorSession: Electron.Session) => installApplicationProtocol(editorSession.protocol, rendererAssets),
+          );
+          officeAttachReady = true;
+          return embedder;
         });
+        return (await officeOpener).prepare(path);
+      };
+      const closeOffice = async (senderId: number) =>
+        senderId === main.webContents.id && (!officeOpener || await (await officeOpener).closeAll());
+      if (!process.env['ELECTRON_RENDERER_URL']) {
+        installApplicationProtocol(protocol, rendererAssets);
       }
 
       // Phase: window-ready comes very early so the renderer's static splash
@@ -282,6 +320,9 @@ function bootstrap(userDataDir: string): void {
           : join(process.resourcesPath, iconName),
         isDevelopment: isDevWindow,
         rendererUrl: process.env['ELECTRON_RENDERER_URL'],
+      });
+      main.webContents.on('will-attach-webview', event => {
+        if (!officeAttachReady) event.preventDefault();
       });
       main.once('ready-to-show', () => {
         logger.info(`startup[core]: window shown @ ${Date.now() - bootStart}ms`);
@@ -362,7 +403,10 @@ function bootstrap(userDataDir: string): void {
       if (!documentImporters) {
         throw new Error('documents.importers is unavailable');
       }
-      for (const fileType of plugins?.catalogFileTypes() ?? []) {
+      for (const fileType of plugins.catalogFileTypes()) {
+        documentEditors.registerCatalog(fileType);
+      }
+      for (const fileType of officeFileTypes) {
         documentEditors.registerCatalog(fileType);
       }
 
@@ -537,6 +581,9 @@ function bootstrap(userDataDir: string): void {
           taskMeta,
           documentImporters,
           documentEditors,
+          () => plugins.available('office'),
+          openOffice,
+          closeOffice,
         );
         registerAppLinkHandlers(appLinks, links);
         registerLinkHandlers();
@@ -674,10 +721,7 @@ function bootstrap(userDataDir: string): void {
         ? join(__dirname, '../../resources/tray.png')
         : join(process.resourcesPath, 'tray.png');
 
-      const editorAvailability = plugins ?? {
-        available: () => true,
-        subscribe: () => () => undefined,
-      };
+      const editorAvailability = plugins;
       const editorPlugins: DocumentEditorRuntime[] = [{
         id: 'editor-drawing',
         plugin: createAvailabilityGatePlugin(
@@ -1027,6 +1071,10 @@ function bootstrap(userDataDir: string): void {
         if (shutdownComplete) return;
         event.preventDefault();
         shutdown ??= (async () => {
+          if (officeOpener && !await (await officeOpener).closeAll()) {
+            shutdown = undefined;
+            return false;
+          }
           try {
             const plugins = await optionalPluginsStart;
             await (plugins ?? optionalPlugins)?.dispose();
@@ -1041,9 +1089,14 @@ function bootstrap(userDataDir: string): void {
             compact.destroy();
             await coreServices?.dispose();
           }
+          return true;
         })()
-          .catch((error) => logger.warn(`shutdown cleanup failed: ${(error as Error).message}`))
-          .finally(() => {
+          .catch((error) => {
+            logger.warn(`shutdown cleanup failed: ${(error as Error).message}`);
+            return true;
+          })
+          .then((closed) => {
+            if (!closed) return;
             shutdownComplete = true;
             app.quit();
           });

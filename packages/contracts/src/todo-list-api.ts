@@ -262,6 +262,8 @@ export interface TodoListApi {
     refresh(todoId: string): Promise<IpcResponse<'document.refresh'>>;
     /** Read the current local file with a content fingerprint for optimistic concurrency. */
     read(todoId: string, fileName: string): Promise<IpcResponse<'document.read'>>;
+    openOffice(todoId: string, fileName: string): Promise<IpcResponse<'document.openOffice'>>;
+    closeOffice(): Promise<IpcResponse<'document.closeOffice'>>;
     write(
       todoId: string,
       fileName: string,
