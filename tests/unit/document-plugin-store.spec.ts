@@ -40,6 +40,9 @@ it('verifies offline payloads and independently removes and reinstalls an editor
     expect(restarted.asset(drawing)).toBeNull();
     await expect(readFile(join(installed, 'drawing', drawing))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await readFile(restarted.asset(shared)!, 'utf8')).toBe(shared);
+    const afterRemoval = new DocumentPluginStore(installed, inventory);
+    await afterRemoval.initialize(source);
+    expect(afterRemoval.snapshot()).toEqual({ drawing: false, mindmap: true });
     await restarted.install('drawing', source);
     expect(await readFile(restarted.asset(drawing)!, 'utf8')).toBe(drawing);
   } finally {

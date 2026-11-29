@@ -1543,29 +1543,68 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
   </div>
 );
 
-function DocumentPluginsPane() {
-  const { status, pending, error, install, remove } = useDocumentPluginController();
+const documentPluginCatalog = [
+  { id: 'drawing', name: 'Excalidraw', description: '绘制流程图、示意图和手绘草稿。', icon: 'E' },
+  { id: 'mindmap', name: '思维导图', description: '用分支梳理想法和任务结构。', icon: '脑' },
+  { id: 'office', name: 'Office', description: '编辑文档、电子表格和演示文稿。', icon: 'O' },
+] as const;
 
-  return <>
+function DocumentPluginsPane() {
+  const { status, pending, loading, error, refresh, install, remove } = useDocumentPluginController();
+  const [query, setQuery] = React.useState('');
+  const search = query.trim().toLocaleLowerCase();
+  const plugins = status ? documentPluginCatalog.filter(({ id, name, description }) =>
+    Object.hasOwn(status.editors, id) &&
+    `${id} ${name} ${description}`.toLocaleLowerCase().includes(search),
+  ) : [];
+  const busy = loading || pending !== null;
+
+  return <section className="settings-plugin-manager" aria-labelledby="settings-plugin-title">
+    <header className="settings-plugin-manager__toolbar">
+      <h3 id="settings-plugin-title">插件管理</h3>
+      <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refresh()}>
+        {loading ? '刷新中…' : '刷新状态'}
+      </button>
+    </header>
+    {status && <input
+      className="settings-plugin-manager__search"
+      type="search"
+      aria-label="搜索插件"
+      placeholder="搜索插件名称或功能"
+      value={query}
+      onChange={event => setQuery(event.currentTarget.value)}
+    />}
+    {error && <p role="alert">{error}</p>}
     {!status && !error && <p role="status">正在读取插件状态…</p>}
-    {status && !status.managed && <p role="status">当前构建使用内置编辑器。</p>}
-    {status?.managed && ([['drawing', 'Excalidraw'], ['mindmap', '思维导图'], ['office', 'Office']] as const).filter(([id]) => Object.hasOwn(status.editors, id)).map(([id, name]) => {
-      const installed = status.editors[id] === true;
-      return <section className="field" key={id} aria-label={name}>
-        <div className="field-label">{name}</div>
-        <div className="field-hint">{installed ? '已安装' : '未安装'}</div>
-        <div>
-          <button type="button" className="btn-secondary" disabled={pending !== null} onClick={() => {
-            if (!installed) void install(id);
-            else if (window.confirm(`卸载「${name}」插件？现有文档和历史版本会保留。`)) void remove(id);
-          }}>
-            {pending?.id === id ? pending.action === 'install' ? '安装中…' : '卸载中…' : installed ? '卸载' : '从本地安装'}
-          </button>
-        </div>
+    {status && plugins.length === 0 && <p role="status">
+      {search ? '没有符合条件的插件。' : '当前构建没有可管理的插件。'}
+    </p>}
+    {status && plugins.length > 0 && [true, false].map(installed => {
+      const group = plugins.filter(({ id }) => (status.editors[id] === true) === installed);
+      const label = installed ? '已安装' : '可安装';
+      return <section key={label} aria-label={label}>
+        <h4>{label} <span className="field-hint">{group.length}</span></h4>
+        {group.length === 0 ? <p className="field-hint">{search ? '没有匹配项。' : '暂无插件。'}</p> :
+          <ul className="settings-plugin-manager__list">
+            {group.map(({ id, name, description, icon }) => <li key={id}>
+              <span className="settings-plugin-manager__icon" aria-hidden="true">{icon}</span>
+              <div>
+                <strong>{name}</strong>
+                <div className="field-hint">{description}</div>
+              </div>
+              <button type="button" className="btn-secondary" disabled={busy}
+                aria-label={pending?.id === id ? undefined : `${installed ? '卸载' : '安装'} ${name}`}
+                onClick={() => {
+                  if (!installed) void install(id);
+                  else if (window.confirm(`卸载「${name}」插件？现有文档和历史版本会保留。`)) void remove(id);
+                }}>
+                {pending?.id === id ? pending.action === 'install' ? '安装中…' : '卸载中…' : installed ? '卸载' : '安装'}
+              </button>
+            </li>)}
+          </ul>}
       </section>;
     })}
-    {error && <p role="alert">{error}</p>}
-  </>;
+  </section>;
 }
 
 const SETTINGS_SECTION_ADAPTERS: Readonly<

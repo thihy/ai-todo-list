@@ -1,6 +1,7 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { excalidrawNativeActionsPlugin } from './build/excalidraw-native-actions';
 import { EXCALIDRAW_CJS_RUNTIME_DEPS } from './build/excalidraw-dev-deps';
@@ -72,7 +73,7 @@ export default defineConfig({
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
+    plugins: [externalizeDepsPlugin({ exclude: [...workspacePackages, '@bitclub.ai/opendesk-office'] })],
     resolve: {
       alias: { ...officeAliases, '@shared': resolve('packages/desktop/app/shared') },
     },
@@ -101,7 +102,25 @@ export default defineConfig({
         '@renderer': resolve('packages/desktop/app/renderer'),
       },
     },
-    plugins: [excalidrawNativeActionsPlugin(), react()],
+    plugins: [
+      excalidrawNativeActionsPlugin(),
+      react(),
+      {
+        name: 'office-react-resolution',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (!importer || !/^(react|react-dom)(\/|$)/.test(source)) return;
+          // Office runs in its own renderer and needs the React copy selected by pnpm.
+          try {
+            const browserSource = /^(react-dom\/(server|static))$/.test(source) ? `${source}.browser` : source;
+            const dependency = createRequire(importer.split('?')[0]).resolve(browserSource);
+            if (/[/\\]\.pnpm[/\\]react(?:-dom)?@19\./.test(dependency)) return dependency.replaceAll('\\', '/');
+          } catch {
+            // Virtual module IDs use Vite's default resolver.
+          }
+        },
+      },
+    ],
     optimizeDeps: {
       ...officeRenderer.optimizeDeps,
       // The native-actions plugin has to rewrite Excalidraw's published
@@ -111,7 +130,10 @@ export default defineConfig({
       // serves them raw from /@fs/ and the browser parses them as ESM, which
       // fails with "does not provide an export named 'default'".
       // Force them through the optimizer so esbuild performs the interop.
-      exclude: ['@excalidraw/excalidraw'],
+      exclude: [
+        ...(officeRenderer.optimizeDeps?.exclude ?? []),
+        '@excalidraw/excalidraw',
+      ],
       include: [...EXCALIDRAW_CJS_RUNTIME_DEPS],
     },
     server: {

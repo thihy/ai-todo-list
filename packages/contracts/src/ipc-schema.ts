@@ -601,6 +601,8 @@ export interface IpcRegistry {
   'document.create': IpcChannel<DocumentCreateReq, IpcResult<TaskFileEntry>>;
   'document.refresh': IpcChannel<DocumentRefreshReq, IpcResult<DocumentRefreshRes>>;
   'document.read': IpcChannel<DocumentReadReq, IpcResult<DocumentReadRes>>;
+  'document.openOffice': IpcChannel<DocumentReadReq, IpcResult<{ src: string; partition: string }>>;
+  'document.closeOffice': IpcChannel<void, IpcResult<boolean>>;
   'document.write': IpcChannel<DocumentWriteReq, IpcResult<DocumentWriteRes>>;
   'document.rename': IpcChannel<DocumentRenameReq, IpcResult<DocumentRenameRes>>;
   'document.remove': IpcChannel<DocumentRemoveReq, IpcResult<void>>;

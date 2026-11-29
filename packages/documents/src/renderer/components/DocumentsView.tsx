@@ -29,6 +29,7 @@ import {
   IconClose,
   IconDoc,
   IconFullscreen,
+  IconFullscreenExit,
   IconImport,
   IconPlus,
   IconRefresh,
@@ -150,6 +151,28 @@ const DocEditor: React.FC<{
   );
 };
 
+function OfficeDocumentView({ todoId, fileName }: { todoId: string; fileName: string }) {
+  const [guest, setGuest] = useState<{ src: string; partition: string }>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void window.todoList.document.openOffice(todoId, fileName).then(result => {
+      if (!active) return;
+      if (result.ok) setGuest(result.data);
+      else setError(result.message ?? '无法打开 Office 文档');
+    }).catch(cause => { if (active) setError(String(cause)); });
+    return () => { active = false; };
+  }, [todoId, fileName]);
+
+  if (error) return <div className="docs-workspace__empty" role="alert">{error}</div>;
+  if (!guest) return <div className="docs-workspace__empty" role="status">正在加载 Office 编辑器…</div>;
+  return React.createElement('webview', {
+    ...guest,
+    className: 'docs-workspace__office',
+    'aria-label': 'Office 编辑器',
+  });
+}
+
 export const DocumentsView: React.FC<{
   todoId: string;
   /** Task title — included in the focus push so the AI sees it without a
@@ -189,6 +212,17 @@ export const DocumentsView: React.FC<{
     : selectedDocId !== undefined && onSelectDoc != null;
   const [internalSelected, setInternalSelected] = useState<string | null>(null);
   const effectiveSelected = isControlled ? selectedDocId : internalSelected;
+  const allowOfficeTransition = useCallback(async () => {
+    if (!effectiveSelected || !/\.(docx|xlsx|pptx)$/i.test(effectiveSelected)) return true;
+    try {
+      const result = await window.todoList.document.closeOffice();
+      if (result.ok) return result.data;
+      setCreateError(result.message ?? '无法关闭 Office 编辑器');
+    } catch (cause) {
+      setCreateError(String(cause));
+    }
+    return false;
+  }, [effectiveSelected]);
   const setSelected = useCallback(
     (id: string): void => {
       if (isControlled && onSelectDoc) {
@@ -311,6 +345,7 @@ export const DocumentsView: React.FC<{
     const tab = tabs.find((t) => tabId(t) === id);
     if (!tab) return;
     if (next === tab.label) return;
+    if (id === effectiveSelected && !await allowOfficeTransition()) return;
     const contribution = documentEditors[tab.kind];
     if (contribution?.rename) {
       const res = await contribution.rename(todoId, {
@@ -333,6 +368,8 @@ export const DocumentsView: React.FC<{
     todoId,
     documentEditors,
     refresh,
+    effectiveSelected,
+    allowOfficeTransition,
   ]);
 
   const cancelEdit = useCallback((): void => {
@@ -343,14 +380,16 @@ export const DocumentsView: React.FC<{
   // 实际落地的那个文件，标签跟着它走。
   const addDocument = useCallback(async (
     kind?: RendererDocumentEditorId,
+    title?: string,
   ): Promise<void> => {
+    if (!await allowOfficeTransition()) return;
     setCreateError(null);
     const contribution = kind ? documentEditors[kind] : undefined;
     const res = contribution?.create
       ? await contribution.create(todoId)
       : await window.todoList.document.create({
           todoId,
-          title: kind ? contribution?.defaultTitle ?? editorLabel(kind, documentEditors) : '文档',
+          title: title ?? (kind ? contribution?.defaultTitle ?? editorLabel(kind, documentEditors) : '文档'),
           ...(kind ? { kind } : {}),
         });
     if (res.ok) {
@@ -370,6 +409,7 @@ export const DocumentsView: React.FC<{
     refresh,
     setSelected,
     addCreated,
+    allowOfficeTransition,
   ]);
 
   // Close the add menu on outside click.
@@ -384,6 +424,16 @@ export const DocumentsView: React.FC<{
   }, [addOpen]);
 
   const selected = tabs.find((t) => tabId(t) === effectiveSelected) ?? null;
+  const isOffice = selected && ['docx', 'xlsx', 'pptx'].includes(selected.kind);
+  const [officeExpanded, setOfficeExpanded] = useState(false);
+  useEffect(() => {
+    if (!officeExpanded) return;
+    const exitOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOfficeExpanded(false);
+    };
+    window.addEventListener('keydown', exitOnEscape);
+    return () => window.removeEventListener('keydown', exitOnEscape);
+  }, [officeExpanded]);
   const activeTabId = selected ? tabId(selected) : null;
   const creatableEditors = Object.values(documentEditors).filter(
     editor => editor.createsDocuments
@@ -450,7 +500,7 @@ export const DocumentsView: React.FC<{
   useFocusSync(focus);
 
   return (
-    <div className="docs-workspace docs-workspace--tabs">
+    <div className={`docs-workspace docs-workspace--tabs${officeExpanded ? ' docs-workspace--office-expanded' : ''}`}>
       <div className="docs-workspace__tabbar">
         <div className="docs-workspace__tabs" role="tablist">
           {tabs.map((t) => {
@@ -469,7 +519,9 @@ export const DocumentsView: React.FC<{
                 role="tab"
                 aria-selected={id === effectiveSelected}
                 className={`docs-workspace__tab${id === effectiveSelected ? ' is-active' : ''}${isEditing ? ' is-editing' : ''}`}
-                onClick={() => setSelected(id)}
+                onClick={async () => {
+                  if (id !== effectiveSelected && await allowOfficeTransition()) setSelected(id);
+                }}
                 onDoubleClick={(e) => { e.stopPropagation(); startEdit(t); }}
                 title={title}
               >
@@ -498,8 +550,9 @@ export const DocumentsView: React.FC<{
                     role="button"
                     className="docs-workspace__tab-close"
                     aria-label="删除"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation();
+                      if (id === effectiveSelected && !await allowOfficeTransition()) return;
                       removeTab(
                         t,
                         todoId,
@@ -517,7 +570,9 @@ export const DocumentsView: React.FC<{
           })}
         </div>
         <div className="docs-workspace__add">
-          <button type="button" className="docs-workspace__add-btn" onClick={() => setImportOpen(true)}
+          <button type="button" className="docs-workspace__add-btn" onClick={async () => {
+            if (await allowOfficeTransition()) setImportOpen(true);
+          }}
             title="导入本地文档" aria-label="导入文档"><IconImport size={16} /></button>
           {/* 重新扫描目录。文档就是文件，用户在应用外丢进来的 .md / 删掉
               的文件不会触发任何 IPC 广播 —— 这个按钮清掉 main 的扫描缓存
@@ -526,6 +581,7 @@ export const DocumentsView: React.FC<{
             type="button"
             className="docs-workspace__add-btn"
             onClick={() => { void (async () => {
+              if (!await allowOfficeTransition()) return;
               await refreshFromDisk();
               setDiskRevision((value) => value + 1);
             })(); }}
@@ -534,15 +590,18 @@ export const DocumentsView: React.FC<{
           >
             <IconRefresh size={16} />
           </button>
-          {onFullscreen && selected && (
+          {selected && (onFullscreen || officeExpanded) && (
             <button
               type="button"
               className="docs-workspace__add-btn"
-              onClick={onFullscreen}
-              title="全屏编辑 (隐藏任务列表，保留 AI 助手)"
-              aria-label="全屏编辑"
+              onClick={() => {
+                if (officeExpanded || isOffice) setOfficeExpanded(!officeExpanded);
+                else onFullscreen?.();
+              }}
+              title={officeExpanded ? '退出全屏' : '全屏编辑'}
+              aria-label={officeExpanded ? '退出全屏' : '全屏编辑'}
             >
-              <IconFullscreen size={16} />
+              {officeExpanded ? <IconFullscreenExit size={16} /> : <IconFullscreen size={16} />}
             </button>
           )}
           <button
@@ -571,6 +630,15 @@ export const DocumentsView: React.FC<{
                   </button>
                 );
               })}
+              {plugins?.editors.office && [
+                ['docx', 'Word', 'Word 文档'],
+                ['xlsx', 'Excel', 'Excel 工作簿'],
+                ['pptx', 'PPT', 'PowerPoint 演示文稿'],
+              ].map(([kind, label, title]) => (
+                <button key={kind} type="button" onClick={() => void addDocument(kind, title)}>
+                  <IconDoc size={14} /> {label}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -582,7 +650,15 @@ export const DocumentsView: React.FC<{
         }</div>
       )}
       <div className="docs-workspace__editor">
-        {selected && documentEditors[selected.kind] && !plugins ? (
+        {selected && isOffice ? (
+          plugins?.editors.office
+            ? <OfficeDocumentView key={`${todoId}:${selected.fileName}:${diskRevision}`} todoId={todoId} fileName={selected.fileName} />
+            : <div className="docs-workspace__empty">
+                <button type="button" disabled={pluginBusy || !plugins} onClick={() => void changePlugin('install', 'office')}>
+                  安装 Office 插件
+                </button>
+              </div>
+        ) : selected && documentEditors[selected.kind] && !plugins ? (
           <div className="docs-workspace__empty" role="status">正在检查文档插件…</div>
         ) : selected
           && documentEditors[selected.kind]

@@ -74,7 +74,6 @@ export function documentPluginAvailable(
   id: string,
 ): boolean {
   if (!status) return false;
-  if (!status.managed) return true;
   return status.editors[id] === true;
 }
 

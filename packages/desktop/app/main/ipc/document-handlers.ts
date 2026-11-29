@@ -7,7 +7,7 @@
 // 返回 null：git 失败绝不能让用户的保存失败。
 
 import { basename, join, relative, sep } from 'node:path';
-import { statSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { createOfficeTemplate, isOfficeKind, readOfficePayload } from '../files/office-templates';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { okResult, failResult, register } from './router';
@@ -56,6 +56,8 @@ export function registerDocumentHandlers(
   importers?: DocumentImportService,
   documentEditors?: DocumentEditorBackendService,
   officeAvailable?: () => boolean,
+  openOffice?: (path: string, senderId: number) => Promise<{ src: string; partition: string }>,
+  closeOffice?: (senderId: number) => Promise<boolean>,
 ): void {
   const requireVersionCodec = (fileName: string) => {
     const codec = documentEditors?.versionCodecForFileName(fileName);
@@ -382,6 +384,26 @@ export function registerDocumentHandlers(
       return Promise.resolve(okResult(entry));
     } catch (err) {
       return Promise.resolve(failResult('document_create_failed', (err as Error).message));
+    }
+  });
+
+  register('document.openOffice', async (event, req) => {
+    try {
+      if (!officeAvailable?.() || !openOffice) throw new Error('请先安装 Office 插件');
+      docs.assertFileName(req.fileName);
+      if (!isOfficeKind(docs.kindForFileName(req.fileName) ?? undefined)) throw new Error('不支持此 Office 文件格式');
+      const path = join(resolveTaskDir(req.todoId), req.fileName);
+      if (!lstatSync(path).isFile()) throw new Error('文档不存在');
+      return okResult(await openOffice(path, event.sender.id));
+    } catch (error) {
+      return failResult('office_open_failed', (error as Error).message);
+    }
+  });
+  register('document.closeOffice', async event => {
+    try {
+      return okResult(await closeOffice?.(event.sender.id) ?? true);
+    } catch (error) {
+      return failResult('office_close_failed', (error as Error).message);
     }
   });
 

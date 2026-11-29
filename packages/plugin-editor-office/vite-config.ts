@@ -1,6 +1,6 @@
 import {
+  createOpenDeskOfficeRendererViteConfig,
   createOpenDeskOfficeSlidesViteAliases,
-  createOpenDeskOfficeSheetsRendererViteConfig,
 } from '@bitclub.ai/opendesk-office/vite';
 import { fileURLToPath } from 'node:url';
 
@@ -17,4 +17,4 @@ export const officePages = Object.fromEntries(formats.map(format => [
   fileURLToPath(new URL(`../desktop/app/renderer/office-${format}.html`, import.meta.url)),
 ]));
 export const officeAliases = createOpenDeskOfficeSlidesViteAliases();
-export const officeRenderer = createOpenDeskOfficeSheetsRendererViteConfig();
+export const officeRenderer = createOpenDeskOfficeRendererViteConfig();

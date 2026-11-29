@@ -8,6 +8,9 @@ overrides:
   '@electron/node-gyp': 10.2.0-electron.2
 
 patchedDependencies:
+  '@bitclub.ai/opendesk-office@0.3.9':
+    hash: a3c3bf6bacfa9f405f1383b6692fe47bcfc26eef72b1ba87f44238d156eafc06
+    path: patches/@bitclub.ai__opendesk-office@0.3.9.patch
   simple-mind-map@0.14.0-fix.3:
     hash: 90ce46e5be7360bfa6da0d711a8f614b7e50b1e3f8126faab9fa39ef439bf883
     path: patches/simple-mind-map@0.14.0-fix.3.patch
@@ -18,7 +21,7 @@ importers:
     dependencies:
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
-        version: 0.3.9(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
+        version: 0.3.9(patch_hash=a3c3bf6bacfa9f405f1383b6692fe47bcfc26eef72b1ba87f44238d156eafc06)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
       '@earendil-works/pi-agent-core':
         specifier: 0.85.1
         version: 0.85.1(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(ws@8.21.3)(zod@3.25.76)
@@ -489,7 +492,7 @@ importers:
     dependencies:
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
-        version: 0.3.9(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
+        version: 0.3.9(patch_hash=a3c3bf6bacfa9f405f1383b6692fe47bcfc26eef72b1ba87f44238d156eafc06)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
     devDependencies:
       electron:
         specifier: ^44.10.1
@@ -7098,7 +7101,7 @@ snapshots:
 
   '@bcoe/v8-coverage@0.2.3': {}
 
-  '@bitclub.ai/opendesk-office@0.3.9(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)':
+  '@bitclub.ai/opendesk-office@0.3.9(patch_hash=a3c3bf6bacfa9f405f1383b6692fe47bcfc26eef72b1ba87f44238d156eafc06)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)':
     dependencies:
       '@fluentui/react-icons': 2.0.316(react@19.3.1)
       '@ironcalc/wasm': 0.8.4

@@ -124,6 +124,8 @@ const api: TodoListApi = {
     create: (req) => invoke('document.create', req),
     refresh: (todoId) => invoke('document.refresh', { todoId }),
     read: (todoId, fileName) => invoke('document.read', { todoId, fileName }),
+    openOffice: (todoId, fileName) => invoke('document.openOffice', { todoId, fileName }),
+    closeOffice: () => invoke('document.closeOffice', undefined),
     write: (todoId, fileName, content, expectVersion) =>
       invoke('document.write', { todoId, fileName, content, expectVersion }),
     rename: (todoId, fileName, title) => invoke('document.rename', { todoId, fileName, title }),
