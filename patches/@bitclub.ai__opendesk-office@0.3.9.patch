@@ -1,5 +1,5 @@
 diff --git a/dist/main.js b/dist/main.js
-index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..652de23ac8ddbf31e796d7e1124314b5ea8962bf 100644
+index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..6ec6a4639f16bade13b0648a9df2369a5f40db0a 100644
 --- a/dist/main.js
 +++ b/dist/main.js
 @@ -215482,7 +215482,8 @@ function configuredAuthorName(app5) {
@@ -12,16 +12,17 @@ index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..652de23ac8ddbf31e796d7e1124314b5
  var INSTALLED3 = Symbol.for("genoffice.drop-open-installed");
  
  // dist/vendor/packages/electron-utils/src/safe-external-url.ts
-@@ -232474,6 +232475,6 @@
- }
+@@ -232474,7 +232475,7 @@ async function createHarfBuzz(moduleArg = {}) {
  var harfbuzz_default = createHarfBuzz;
  
  // dist/vendor/apps/slides/src/main/shaped-metrics.ts
 -import hbWasmPath from "@opendesk-office/harfbuzz-wasm?asset";
 +const hbWasmPath = `${bundleDirname(require.resolve("harfbuzzjs"))}/harfbuzz.wasm`;
  var SCRIPT_RES = [
+   ["arabic", /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/],
+   ["hebrew", /[\u0590-\u05ff\ufb1d-\ufb4f]/],
 diff --git a/dist/sheets-main.js b/dist/sheets-main.js
-index b0484cce92d429dd3a49e60256aba5931cab0b83..3dfce8f0afa4f45ca98d76476299a854ce6b2ffe 100644
+index b0484cce92d429dd3a49e60256aba5931cab0b83..53e64b5be5b05d48db519b9e1331446fb80daf31 100644
 --- a/dist/sheets-main.js
 +++ b/dist/sheets-main.js
 @@ -213723,7 +213723,8 @@ function configuredDefaultSaveDir(app3) {
@@ -34,10 +35,31 @@ index b0484cce92d429dd3a49e60256aba5931cab0b83..3dfce8f0afa4f45ca98d76476299a854
  var INSTALLED3 = Symbol.for("genoffice.drop-open-installed");
  
  // dist/vendor/packages/electron-utils/src/safe-external-url.ts
+@@ -251017,6 +251018,11 @@ function sheetsSuggestedPathTaken(path) {
+   return readUnsavedNewIndex().includes(path);
+ }
+ var mcpWritablePaths = /* @__PURE__ */ new Map();
++function authorizeMcpSheetWrite(wcId, filePath) {
++  const set = mcpWritablePaths.get(wcId) ?? /* @__PURE__ */ new Set();
++  set.add(filePath);
++  mcpWritablePaths.set(wcId, set);
++}
+ function canMcpSheetWrite(wcId, filePath) {
+   return mcpWritablePaths.get(wcId)?.has(filePath) === true;
+ }
+@@ -253053,5 +253059,6 @@ function createOpenDeskOfficeSheetsHost(options) {
+   };
+ }
+ export {
++  authorizeMcpSheetWrite,
+   createOpenDeskOfficeSheetsHost
+ };
 diff --git a/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx b/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx
+index efe1eb124eae9654160f34d3eb52466870dd93f3..c7415061d39484edf9b8a3564fe7b5735d872113 100644
 --- a/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx
 +++ b/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx
-@@ -1752,11 +1752,11 @@
+@@ -1751,12 +1751,12 @@ export function SlideCanvas({
+           // Pictures default to proportional scaling (corner handles); shapes/text boxes scale freely
            keepRatio={ratioLocked}
            centeredScaling={ctrlHeld && !isMac}
 -          borderStroke={selStroke}

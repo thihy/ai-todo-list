@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
-import { launchApp } from './helpers';
+import { launchApp, openAiPane } from './helpers';
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 test('installs and reinstalls the Office plugin without restarting', async () => {
@@ -214,5 +215,352 @@ test('loads independently installed editors and preserves documents on removal',
     }
   } finally {
     await app.close();
+  }
+});
+
+test('AI edits Word, Excel and PPT through the installed Office MCP', async () => {
+  test.skip(!process.env.TODO_E2E_DOCUMENT_PLUGINS, 'Requires the thin release build and local plugin payloads');
+  test.setTimeout(240_000);
+  let serverError = '';
+  let advertised: string[] = [];
+  let wordAfter = '';
+  let sheetAfter = '';
+  let slidesAfter = '';
+
+  const messageText = (value: unknown): string => {
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) {
+      return value.map(part => (
+        part && typeof part === 'object' && 'text' in part
+          ? String(part.text)
+          : ''
+      )).join('');
+    }
+    return JSON.stringify(value ?? '');
+  };
+  const parseTool = (message: { content?: unknown }) => {
+    const raw = messageText(message.content).replace(/^Error:\s*/, '');
+    try {
+      return JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return { raw } as Record<string, unknown>;
+    }
+  };
+  const server = createServer((request, result) => {
+    void (async () => {
+      if (request.method === 'GET') {
+        result.end(JSON.stringify({ data: [] }));
+        return;
+      }
+      let raw = '';
+      for await (const chunk of request) raw += chunk;
+      const body = JSON.parse(raw) as {
+        tools?: Array<{ function: { name: string } }>;
+        messages?: Array<{ role?: string; content?: unknown }>;
+      };
+      const messages = body.messages ?? [];
+      const lastUserIndex = messages.findLastIndex(message => message.role === 'user');
+      const turnMessages = messages.slice(lastUserIndex + 1);
+      const tools = turnMessages.filter(message => message.role === 'tool');
+      const prompt = messages
+        [lastUserIndex]
+        ? messageText(messages[lastUserIndex]?.content)
+        : '';
+      let call: { name: string; arguments: Record<string, unknown> } | undefined;
+
+      if (body.tools?.length) {
+        advertised = body.tools.map(tool => tool.function.name);
+        const inspectResult = parseTool(tools[0] ?? { content: '{}' });
+        const session = typeof inspectResult['session'] === 'string'
+          ? inspectResult['session']
+          : undefined;
+
+        if (prompt.includes('OFFICE_WORD_EDIT')) {
+          if (tools.length === 0) {
+            call = { name: 'office_inspect', arguments: {} };
+          } else if (tools.length === 1) {
+            call = {
+              name: 'word_read_document',
+              arguments: { session },
+            };
+          } else if (tools.length === 2) {
+            const read = parseTool(tools[1]!);
+            call = {
+              name: 'word_edit_document',
+              arguments: {
+                session,
+                revision: read['revision'],
+                operation: 'insert_content',
+                afterBlockIndex: -1,
+                html: '<h1>OFFICE_WORD_MARKER</h1><p>由本地 MCP 编辑。</p>',
+              },
+            };
+          } else if (tools.length === 3) {
+            call = { name: 'office_save', arguments: { session } };
+          } else if (tools.length === 4) {
+            call = { name: 'word_read_document', arguments: { session } };
+          } else if (tools.length >= 5) {
+            wordAfter = messageText(tools.at(-1)?.content);
+          }
+        } else if (prompt.includes('OFFICE_EXCEL_EDIT')) {
+          if (tools.length === 0) {
+            call = { name: 'office_inspect', arguments: {} };
+          } else if (tools.length === 1) {
+            call = {
+              name: 'sheet_read_workbook',
+              arguments: { session },
+            };
+          } else if (tools.length === 2) {
+            const read = parseTool(tools[1]!);
+            const content = read['content'];
+            const context = content && typeof content === 'object'
+              ? (content as Record<string, unknown>)['context']
+              : undefined;
+            const sheetId = context && typeof context === 'object'
+              ? (context as Record<string, unknown>)['sheetId']
+              : undefined;
+            call = {
+              name: 'sheet_edit_workbook',
+              arguments: {
+                session,
+                revision: read['revision'],
+                ops: [
+                  {
+                    op: 'set_cell',
+                    sheetId,
+                    address: 'A1',
+                    value: 'OFFICE_EXCEL_MARKER',
+                  },
+                  { op: 'set_cell', sheetId, address: 'B1', value: 2 },
+                  { op: 'set_cell', sheetId, address: 'B2', value: 3 },
+                  {
+                    op: 'set_cell',
+                    sheetId,
+                    address: 'B3',
+                    value: '=SUM(B1:B2)',
+                  },
+                ],
+              },
+            };
+          } else if (tools.length === 3) {
+            call = { name: 'office_save', arguments: { session } };
+          } else if (tools.length === 4) {
+            call = {
+              name: 'sheet_read_workbook',
+              arguments: { session, addresses: ['A1', 'B3'] },
+            };
+          } else if (tools.length >= 5) {
+            sheetAfter = messageText(tools.at(-1)?.content);
+          }
+        } else if (prompt.includes('OFFICE_PPT_EDIT')) {
+          if (tools.length === 0) {
+            call = { name: 'office_inspect', arguments: {} };
+          } else if (tools.length === 1) {
+            call = {
+              name: 'slides_get_capabilities',
+              arguments: {
+                topics: ['inspection'],
+                detail: 'summary',
+                operation: 'read',
+              },
+            };
+          } else if (tools.length === 2) {
+            call = {
+              name: 'slides_read_presentation',
+              arguments: { session },
+            };
+          } else if (tools.length === 3) {
+            const read = parseTool(tools[2]!);
+            call = {
+              name: 'slides_edit_presentation',
+              arguments: {
+                session,
+                revision: read['revision'],
+                program: [
+                  "const slide = deck.slide(0)",
+                  "slide.add({ kind: 'text', text: 'OFFICE_PPT_MARKER', box: { x: 80, y: 80, w: 720, h: 72 }, style: { fontSize: 32, bold: true }, paragraph: { align: 'left' } })",
+                  "return deck.inspect({ level: 'elements' })",
+                ].join('; '),
+              },
+            };
+          } else if (tools.length === 4) {
+            call = {
+              name: 'slides_read_presentation',
+              arguments: { session },
+            };
+          } else if (tools.length >= 5) {
+            slidesAfter = messageText(tools.at(-1)?.content);
+          }
+        }
+      }
+
+      const delta = call
+        ? {
+            role: 'assistant',
+            tool_calls: [{
+              index: 0,
+              id: `office-${tools.length}`,
+              type: 'function',
+              function: {
+                name: call.name,
+                arguments: JSON.stringify(call.arguments),
+              },
+            }],
+          }
+        : {
+            role: 'assistant',
+            content: prompt.includes('OFFICE_WORD_EDIT')
+              ? 'OFFICE_WORD_OK'
+              : prompt.includes('OFFICE_EXCEL_EDIT')
+                ? 'OFFICE_EXCEL_OK'
+                : prompt.includes('OFFICE_PPT_EDIT')
+                  ? 'OFFICE_PPT_OK'
+                  : 'Office 验证',
+          };
+      const frame = (value: unknown, finishReason: string | null) =>
+        `data: ${JSON.stringify({
+          id: 'office-test',
+          object: 'chat.completion.chunk',
+          model: 'office-test',
+          created: 1,
+          choices: [{
+            index: 0,
+            delta: value,
+            finish_reason: finishReason,
+          }],
+        })}\n\n`;
+      result.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      result.write(frame(delta, null));
+      result.write(frame({}, call ? 'tool_calls' : 'stop'));
+      result.end('data: [DONE]\n\n');
+    })().catch(error => {
+      serverError = String(error);
+      if (!result.headersSent) result.writeHead(500);
+      result.end(serverError);
+    });
+  });
+  await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
+  const port = (server.address() as { port: number }).port;
+  const { app, win } = await launchApp({ compactWindow: { enabled: false } });
+
+  try {
+    const archive = resolve('dist', `ai-todo-list-plugin-office-${version}.zip`);
+    await app.evaluate(({ dialog }, pluginArchive) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [pluginArchive],
+      });
+    }, archive);
+    const action = (value: 'status' | 'install') =>
+      win.evaluate(request => window.todoList.app.documentPlugins(request), {
+        action: value,
+        id: 'office' as const,
+      });
+    if (!(await action('status')).ok) throw new Error('Office plugin status failed');
+    expect(await action('install')).toMatchObject({
+      ok: true,
+      data: { editors: { office: true } },
+    });
+
+    await openAiPane(win);
+    await win.evaluate(async portValue => {
+      await window.todoList.settings.set({
+        provider: 'custom',
+        customProviderId: 'office-test',
+        customProviders: [{
+          id: 'office-test',
+          name: 'Office Test',
+          protocol: 'openai',
+          baseUrl: `http://127.0.0.1:${portValue}/v1`,
+          apiKey: 'test',
+          model: 'office-test',
+        }],
+      });
+      const task = await window.todoList.todo.create({ title: 'Office MCP 验证' });
+      if (!task.ok) throw new Error(task.message);
+      location.hash = `/todo/${task.data.id}`;
+    }, port);
+    const guide = win.getByRole('dialog', { name: '今日待办', exact: true });
+    if (await guide.isVisible()) {
+      await guide.getByRole('button', { name: '关闭', exact: true }).click();
+    }
+
+    const createAndWait = async (label: string, format: string) => {
+      await win.getByRole('button', { name: '新增文档', exact: true }).click();
+      await win.getByRole('button', { name: label, exact: true }).click();
+      const view = win.locator('.docs-workspace__editor webview');
+      await expect(view).toBeVisible();
+      await expect(view).toHaveAttribute(
+        'src',
+        new RegExp(`office-${format}\\.html`),
+      );
+      await expect.poll(() => app.evaluate(async ({ webContents }, kind) => {
+        const guest = webContents.getAllWebContents().find(contents =>
+          contents.getType() === 'webview'
+          && contents.getURL().includes(`office-${kind}.html`));
+        return guest ? guest.executeJavaScript(
+          "document.querySelector('.autosave-toggle input')?.checked ? 'ready' : document.body.innerText || 'loading'",
+        ) : 'no guest';
+      }, format), { timeout: 30_000, message: label }).toBe('ready');
+    };
+    const ask = async (prompt: string) => {
+      const result = await win.evaluate(async ({ prompt: text, portValue }) => {
+        const conversation = await window.todoList.conversation.create({
+          title: text,
+        });
+        if (!conversation.ok) throw new Error(conversation.message);
+        const conversationId = conversation.data.conversation.id;
+        await window.todoList.aiPermissionPreset.set({
+          conversationId,
+          preset: 'danger-full-access',
+        });
+        return window.todoList.ai.ask({
+          conversationId,
+          prompt: text,
+          history: [],
+        });
+      }, { prompt, portValue: port });
+      expect(result.ok).toBe(true);
+      return result.ok ? result.data.content ?? '' : '';
+    };
+
+    await createAndWait('Word', 'word');
+    expect(await ask('OFFICE_WORD_EDIT：请修改当前 Word。')).toContain(
+      'OFFICE_WORD_OK',
+    );
+    expect(advertised).toEqual(expect.arrayContaining([
+      'office_inspect',
+      'word_read_document',
+      'word_edit_document',
+      'office_save',
+    ]));
+    expect(wordAfter).toContain('OFFICE_WORD_MARKER');
+
+    await createAndWait('Excel', 'sheets');
+    expect(await ask('OFFICE_EXCEL_EDIT：请修改当前 Excel。')).toContain(
+      'OFFICE_EXCEL_OK',
+    );
+    expect(advertised).toEqual(expect.arrayContaining([
+      'sheet_read_workbook',
+      'sheet_edit_workbook',
+    ]));
+    expect(sheetAfter).toContain('OFFICE_EXCEL_MARKER');
+    expect(sheetAfter).toContain('5');
+
+    await createAndWait('PPT', 'slides');
+    expect(await ask('OFFICE_PPT_EDIT：请修改当前 PPT。')).toContain(
+      'OFFICE_PPT_OK',
+    );
+    expect(advertised).toEqual(expect.arrayContaining([
+      'slides_get_capabilities',
+      'slides_read_presentation',
+      'slides_edit_presentation',
+    ]));
+    expect(slidesAfter).toContain('OFFICE_PPT_MARKER');
+    expect(serverError).toBe('');
+  } finally {
+    await app.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolveClose => server.close(() => resolveClose()));
   }
 });

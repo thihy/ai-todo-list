@@ -7,7 +7,11 @@
     "documentPlugin": {
       "id": "office",
       "manifestExport": "officeManifest",
-      "display": {"name": "Office", "description": "编辑文档、电子表格和演示文稿。", "icon": "O"},
+      "display": {
+        "name": "Office",
+        "description": "编辑文档、电子表格和演示文稿。",
+        "icon": "O"
+      },
       "rendererEntry": "document-plugin-office",
       "sourceEntry": "src/renderer/payload.tsx",
       "pages": [
@@ -27,7 +31,9 @@
     "@ai-todo/app-ui": "workspace:*",
     "@ai-todo/contracts": "workspace:*",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "electron": "^44.10.1"
@@ -44,6 +50,6 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.renderer.json && node ../../scripts/copy-package-renderer-css.mjs renderer",
-    "typecheck": "tsc --noEmit -p tsconfig.renderer.json"
+    "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.typecheck.json"
   }
 }
