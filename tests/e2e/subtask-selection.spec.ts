@@ -4,18 +4,18 @@ import { launchApp } from './helpers';
 test('opening a newly created child keeps the selected row and detail on the same task', async () => {
   const { app, win } = await launchApp({ compactWindow: { enabled: false } });
   try {
-    const groupId = await win.evaluate(async () => {
-      await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });
-      const group = await window.todoList.todo.create({ title: '回归目录', kind: 'group' });
-      if (!group.ok) throw Error(group.message);
-      location.hash = '/todo/' + group.data.id;
-      return group.data.id;
-    });
+    await win.evaluate(() => window.todoList.settings.set({
+      lastPlanGuideDate: new Date().toLocaleDateString('sv-SE'),
+    }));
+    await win.getByRole('button', { name: '新增分组', exact: true }).click();
+    await win.getByPlaceholder('输入分组名称').fill('回归目录');
+    await win.getByRole('button', { name: '创建分组', exact: true }).click();
     const row = (title: string) => win.locator('.task-row[role="button"]')
       .filter({ has: win.getByText(title, { exact: true }) });
     const group = row('回归目录');
     const detail = win.locator('.task-detail');
     await expect(detail.getByRole('heading', { name: '回归目录' })).toBeVisible();
+    const groupId = await win.evaluate(() => location.hash.split('/').at(-1));
     await group.hover();
     await group.getByRole('button', { name: '添加子任务', exact: true }).click();
     const input = win.getByPlaceholder('添加子任务…（回车创建，Esc 取消）');
