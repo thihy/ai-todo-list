@@ -24,11 +24,15 @@ export function createOfficeDocumentOpener(
   configureSession?: (editorSession: Electron.Session) => void,
 ) {
   const hosts = new Map<Format, Promise<OfficeHost>>();
-  const windows = new Map<Format, { path: string; window: BrowserWindow }>();
+  const windows = new Map<Format, {
+    path: string;
+    window: BrowserWindow;
+    close: () => Promise<boolean>;
+  }>();
   const editorSession = session.fromPartition('office-editor');
   configureSession?.(editorSession);
 
-  return async (path: string): Promise<boolean> => {
+  const open = async (path: string): Promise<boolean> => {
     const format = formats.get(extname(path).toLowerCase() as Extension);
     if (!format) return false;
     const current = windows.get(format);
@@ -68,7 +72,6 @@ export function createOfficeDocumentOpener(
       show: false,
       webPreferences: preferences,
     });
-    windows.set(format, { path, window });
     host.attachWindow(window);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
@@ -76,14 +79,15 @@ export function createOfficeDocumentOpener(
     window.webContents.on('dom-ready', () => host.activateContents(window.webContents));
     window.once('closed', () => windows.delete(format));
 
-    let closing = false;
+    let closing: Promise<boolean> | undefined;
+    const close = () => closing ??= host.requestCloseAll().then(allowed => {
+      if (allowed && !window.isDestroyed()) window.destroy();
+      return allowed;
+    }).finally(() => { closing = undefined; });
+    windows.set(format, { path, window, close });
     window.on('close', event => {
       event.preventDefault();
-      if (closing) return;
-      closing = true;
-      void host.requestCloseAll().then(allowed => {
-        if (allowed && !window.isDestroyed()) window.destroy();
-      }).catch(error => console.error(error)).finally(() => { closing = false; });
+      void close().catch(error => console.error(error));
     });
 
     try {
@@ -101,4 +105,12 @@ export function createOfficeDocumentOpener(
       throw error;
     }
   };
+  return Object.assign(open, {
+    async closeAll(): Promise<boolean> {
+      for (const editor of windows.values()) {
+        if (!(await editor.close())) return false;
+      }
+      return true;
+    },
+  });
 }

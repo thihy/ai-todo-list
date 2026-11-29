@@ -3,7 +3,10 @@ import { showOpenDialog } from '@ai-todo/platform';
 import type { DocumentPluginStore } from '../document-plugin-store';
 import { failResult, okResult, register } from './router';
 
-export function registerDocumentPluginHandlers(plugins: DocumentPluginStore | null): void {
+export function registerDocumentPluginHandlers(
+  plugins: DocumentPluginStore | null,
+  removeOffice: (remove: () => Promise<void>) => Promise<void>,
+): void {
   register('app.documentPlugins', async (event, request) => {
     const state = () =>
       okResult({
@@ -41,7 +44,8 @@ export function registerDocumentPluginHandlers(plugins: DocumentPluginStore | nu
         const archive = selected.filePaths[0];
         if (!selected.canceled && archive) await plugins.install(id, archive);
       } else if (request.action === 'remove') {
-        await plugins.remove(id);
+        if (id === 'office') await removeOffice(() => plugins.remove(id));
+        else await plugins.remove(id);
       } else {
         return failResult('invalid_action', '未知的文档插件操作');
       }

@@ -567,7 +567,7 @@ export interface IpcRegistry {
   'automation.run': IpcChannel<{ id: string }, IpcResult<AutomationRun>>;
   'app.compact': IpcChannel<{ enabled: boolean; todoId?: string }, IpcResult<void>>;
   'app.documentPlugins': IpcChannel<
-    { action: 'status' | 'install' | 'remove'; id?: 'drawing' | 'mindmap' },
+    { action: 'status' | 'install' | 'remove'; id?: 'drawing' | 'mindmap' | 'office' },
     IpcResult<{
       managed: boolean;
       editors: Record<string, boolean>;
