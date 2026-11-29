@@ -7519,3 +7519,55 @@ a:hover {
 .task-load-error { padding: 10px 12px; margin: 8px; border: 1px solid var(--accent-danger); border-radius: 6px; display: flex; gap: 12px; align-items: center; color: var(--accent-danger); font-size: var(--font-sm); }
 .task-load-error span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .task-load-error button { flex: none; color: var(--accent-primary); cursor: pointer; }
+
+.task-list__body--combined {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.task-list__body--combined :is(.planned-section, .other-section) {
+  flex: 1 1 0;
+  min-height: 0;
+  padding-bottom: 0;
+}
+.task-list__body--combined section:has(> .task-list__section-toggle[aria-expanded="false"]) {
+  flex: 0 0 auto;
+}
+.task-list__body--combined .section-collapse {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+.task-list__body--combined .section-collapse[hidden] {
+  display: none;
+}
+.task-list__section-toggle {
+  flex: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.task-list__section-toggle:hover {
+  background: var(--bg-hover);
+}
+.task-list__section-divider {
+  flex: none;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+.task-list__section-empty {
+  padding: var(--space-sm);
+  color: var(--text-muted);
+}
+.task-list__section-empty button {
+  margin-inline-start: var(--space-sm);
+}

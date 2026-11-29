@@ -165,11 +165,10 @@ export const TodoListPane: React.FC<{
   const todayView = filter.kind === 'today';
   // 后续待办 view: 仅显示「后续待办」section，其他两个隐藏。
   const nonTodayView = filter.kind === 'non-today';
-  // 全部 view: 仅显示「全部待办」section —— 隐藏「今日待办」和「后续待办」。
-  // Sidebar 的「全部」语义就是"不分组的完整列表"，此时上面两个分组 section
-  // 只会把它再按今日/非今日拆开重复一遍（每条任务都会出现两次），反而干扰
-  // 浏览。根任务在「全部待办」里已全部列出，不丢任何信息。
   const allView = filter.kind === 'all';
+  const [todayExpanded, setTodayExpanded] = useState(true);
+  const [allExpandedInPanel, setAllExpandedInPanel] = useState(true);
+  const [todayHeight, setTodayHeight] = useState(38);
   const onRestore = useCallback(async (id: string) => {
     const result = await window.todoList.todo.restore(id);
     if (!result.ok) { toastBus.push({ kind: 'error', message: result.message ?? '恢复失败', ttl: 5000 }); return; }
@@ -383,7 +382,7 @@ export const TodoListPane: React.FC<{
       </header>
 
       <div className="task-list__view-toolbar">
-        <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : filter.kind === 'all' ? '全部待办' : '当前筛选'}</span>
+        <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : filter.kind === 'all' ? '任务' : '当前筛选'}</span>
         <span className="task-list__view-count">{data.filter(t => t.kind !== 'group' &&
           (!todayView || plannedSet.has(t.id)) && (!nonTodayView || !plannedSet.has(t.id))).length}</span>
         {allView && <ArchiveVisibility value={archiveRange} onChange={setArchiveRange} />}
@@ -393,7 +392,7 @@ export const TodoListPane: React.FC<{
       </div>
       </div>
 
-      <div className="task-list__body">
+      <div className={`task-list__body${allView ? ' task-list__body--combined' : ''}`}>
         <>
           {loading && data.length === 0 && (
             <div className="task-loading" role="status" aria-label="加载任务中"><span /><span /><span /></div>
@@ -421,7 +420,7 @@ export const TodoListPane: React.FC<{
               和"下一步做什么"，而不是留一片空白。今日视图带一个「添加今日待办」
               主行动：此时打开 Composer 会因 defaultPlannedToday 自动勾选「加入
               今日待办」，新建的任务直接落在这个视图里，不用再手动安排一次。 */}
-          {viewEmpty && (
+          {viewEmpty && !allView && (
             <div className="task-list__empty">
               {todayEmpty ? (
                 <IconCalendar size={28} className="task-list__empty-glyph" />
@@ -462,19 +461,30 @@ export const TodoListPane: React.FC<{
           ) : (
             <>
               {/* === 上半区：今日待办 === */}
-              {/* 只有 active 列表才显示今日区；归档视图只显示归档行。单 section
-                  view（后续待办 / 全部）下也隐藏今日区，避免重复。 */}
-              {!archivedView && plannedRoots.length > 0 && !nonTodayView && !allView && (
-                <section className="planned-section" aria-label="今日待办">
-                  {/* 分组标题是静态的，不是折叠开关 —— 视图切换由 Sidebar 的
-                      今日 / 后续待办 / 全部三个入口负责，列表内再挂一套折叠
-                      就是对同一件事做两次控制，还多出一个能把自己藏起来、
-                      用户却不知道为什么内容消失的状态。 */}
-                  {!todayView && <div className="planned-section__header">
-                    <span className="planned-section__title">今日待办</span>
-                    <span className="planned-section__count">{plannedSet.size}</span>
-                  </div>}
-                  <div id="planned-section-list" className="section-collapse">
+              {!archivedView && !nonTodayView && (allView || plannedRoots.length > 0) && (
+                <section className="planned-section" aria-label={allView ? '今日任务' : '今日待办'}
+                  style={allView && todayExpanded && allExpandedInPanel ? { flexGrow: 0, flexBasis: `${todayHeight}%` } : undefined}>
+                  {allView ? (
+                    <button type="button" className="planned-section__header task-list__section-toggle"
+                      aria-expanded={todayExpanded} aria-controls="planned-section-list"
+                      onClick={() => setTodayExpanded(value => !value)}>
+                      <span aria-hidden="true">{todayExpanded ? '⌄' : '›'}</span>
+                      <span className="planned-section__title">今日任务</span>
+                      <span className="planned-section__count">{plannedSet.size}</span>
+                    </button>
+                  ) : !todayView && (
+                    <div className="planned-section__header">
+                      <span className="planned-section__title">今日待办</span>
+                      <span className="planned-section__count">{plannedSet.size}</span>
+                    </div>
+                  )}
+                  <div id="planned-section-list" className="section-collapse" hidden={allView && !todayExpanded}>
+                    {allView && !loading && !error && plannedRoots.length === 0 && (
+                      <div className="task-list__section-empty">
+                        今天还没有安排任务
+                        {onArrangeToday && <button type="button" onClick={onArrangeToday}>安排今日待办</button>}
+                      </div>
+                    )}
                     <ul className="planned-section__list task-list__root-tasks">
                       {plannedRoots.map((t) => (
                         <PlannedBranch
@@ -549,18 +559,49 @@ export const TodoListPane: React.FC<{
                 </section>
               )}
 
-              {/* === 下半区：全部待办 === */}
-              {/* 下半区展示完整任务树，已被安排到今日的子任务在该任务行有今日图标
-                  标识（不影响任务本身是否还"完整"出现在下半区 —— 用户可以从下半区
-                  直接看到所有任务，再叠加判断哪些今天要做）。「全部」视图下它是
-                  唯一的 section；今日 / 后续待办视图则隐藏，避免和上半/中区重复。 */}
-              {rootTasks.length > 0 && !todayView && !nonTodayView && (
-                <section className="other-section" aria-label="全部待办">
-                  <div className="other-section__header">
-                    <span className="other-section__title">{archivedView ? '归档' : '全部待办'}</span>
-                    <span className="other-section__count">{rootTasks.length}</span>
-                  </div>
-                  <div id="other-section-list" className="section-collapse">
+              {allView && todayExpanded && allExpandedInPanel && (
+                <div className="task-list__section-divider" role="separator" tabIndex={0}
+                  aria-label="调整今日任务区域高度" aria-orientation="horizontal"
+                  aria-valuemin={20} aria-valuemax={75} aria-valuenow={todayHeight}
+                  onPointerDown={event => {
+                    if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={event => {
+                    const divider = event.currentTarget;
+                    if (!divider.hasPointerCapture(event.pointerId)) return;
+                    const bounds = divider.parentElement?.getBoundingClientRect();
+                    if (bounds?.height) {
+                      setTodayHeight(Math.min(75, Math.max(20,
+                        Math.round((event.clientY - bounds.top) * 100 / bounds.height))));
+                    }
+                  }}
+                  onKeyDown={event => {
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                    event.preventDefault();
+                    const step = event.key === 'ArrowUp' ? -5 : 5;
+                    setTodayHeight(value => Math.min(75, Math.max(20, value + step)));
+                  }}>
+                  <span aria-hidden="true">⠿</span>
+                </div>
+              )}
+              {(allView || rootTasks.length > 0) && !todayView && !nonTodayView && (
+                <section className="other-section" aria-label={allView ? '全部任务' : '全部待办'}>
+                  {allView ? (
+                    <button type="button" className="other-section__header task-list__section-toggle"
+                      aria-expanded={allExpandedInPanel} aria-controls="other-section-list"
+                      onClick={() => setAllExpandedInPanel(value => !value)}>
+                      <span aria-hidden="true">{allExpandedInPanel ? '⌄' : '›'}</span>
+                      <span className="other-section__title">全部任务</span>
+                      <span className="other-section__count">{rootTasks.length}</span>
+                    </button>
+                  ) : (
+                    <div className="other-section__header">
+                      <span className="other-section__title">{archivedView ? '归档' : '全部待办'}</span>
+                      <span className="other-section__count">{rootTasks.length}</span>
+                    </div>
+                  )}
+                  <div id="other-section-list" className="section-collapse" hidden={allView && !allExpandedInPanel}>
+                    {allView && allEmpty && <p className="task-list__section-empty">暂无任务</p>}
                     <ul className="other-section__list task-list__root-tasks">
                       {rootTasks.map((t) => (
                         <TaskBranch
