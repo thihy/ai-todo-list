@@ -1,0 +1,37 @@
+{
+  "name": "@ai-todo/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Electron main and preload composition root",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "todoPackage": {
+    "surface": "main"
+  },
+  "dependencies": {
+    "@ai-todo/ai": "workspace:*",
+    "@ai-todo/app-ui": "workspace:*",
+    "@ai-todo/contracts": "workspace:*",
+    "@ai-todo/documents": "workspace:*",
+    "@ai-todo/plugin-editor-drawing": "workspace:*",
+    "@ai-todo/plugin-editor-mindmap": "workspace:*",
+    "@ai-todo/kernel": "workspace:*",
+    "@ai-todo/platform": "workspace:*",
+    "@ai-todo/plugin-automation": "workspace:*",
+    "@ai-todo/plugin-pet": "workspace:*",
+    "@ai-todo/tasks": "workspace:*"
+  }
+}

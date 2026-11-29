@@ -1,0 +1,43 @@
+// Compatibility facade. Runtime-neutral task contracts now live in the
+// contracts package so packages never need to import the application tree.
+
+export {
+  PRIORITIES,
+  TODO_STATUSES,
+  drawingFileId,
+  localDateKey,
+  selectCompactTasks,
+  validateTaskMetadata,
+  workElapsed,
+  workPinRank,
+  workReminderAt,
+} from '@ai-todo/contracts';
+export type {
+  DocumentKind,
+  DrawingMeta,
+  DrawingScene,
+  GitHistoryEntry,
+  InboxAttachment,
+  Priority,
+  ProgressLogEntry,
+  SearchHit,
+  TagCatalogEntry,
+  TagDef,
+  TaskAppLinkSnapshot,
+  TaskDirectAppLink,
+  TaskFileEntry,
+  TaskLinkParameter,
+  TaskLinkTemplate,
+  TaskWorkCommand,
+  TaskWorkEvent,
+  TaskWorkSession,
+  Todo,
+  TodoCreate,
+  TodoFilter,
+  TodoKind,
+  TodoLink,
+  TodoPatch,
+  TodoStats,
+  TodoStatus,
+  ULID,
+} from '@ai-todo/contracts';
