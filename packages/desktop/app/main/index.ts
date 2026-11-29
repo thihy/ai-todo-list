@@ -19,6 +19,7 @@ import type { DocumentEditorRuntime } from '@ai-todo/desktop';
 import {
   APP_SERVICE_KEYS,
   DRAWING_EXTENSION_SERVICE_ID,
+  type AICapabilityPack,
   type DrawingExtensionService,
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
@@ -282,25 +283,35 @@ function bootstrap(userDataDir: string): void {
       type OfficeOpener = {
         prepare(path: string): Promise<{ src: string; partition: string }>;
         closeAll(): Promise<boolean>;
+        createAICapabilityPack(): AICapabilityPack | undefined;
+        dispose(): void;
       };
       let officeOpener: Promise<OfficeOpener> | undefined;
       let officeAttachReady = false;
-      const openOffice = async (path: string, senderId: number) => {
-        if (senderId !== main.webContents.id) throw new Error('Office 编辑器只能在主窗口打开');
-        const moduleUrl = pathToFileURL(join(__dirname, 'office-host.js')).href;
-        officeOpener ??= import(moduleUrl).then(module => {
+      let focusedOfficePath: () => string | undefined = () => undefined;
+      const loadOfficeOpener = () => {
+        officeOpener ??= import(
+          pathToFileURL(join(__dirname, 'office-host.js')).href
+        ).then(module => {
           const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
             main,
             __dirname,
-            (editorSession: Electron.Session) => installApplicationProtocol(editorSession.protocol, rendererAssets),
+            (editorSession: Electron.Session) =>
+              installApplicationProtocol(editorSession.protocol, rendererAssets),
+            { focusedPath: () => focusedOfficePath() },
           );
           officeAttachReady = true;
           return embedder;
         });
-        return (await officeOpener).prepare(path);
+        return officeOpener;
+      };
+      const openOffice = async (path: string, senderId: number) => {
+        if (senderId !== main.webContents.id) throw new Error('Office 编辑器只能在主窗口打开');
+        return (await loadOfficeOpener()).prepare(path);
       };
       const closeOffice = async (senderId: number) =>
-        senderId === main.webContents.id && (!officeOpener || await (await officeOpener).closeAll());
+        senderId === main.webContents.id &&
+        (!officeOpener || await (await officeOpener).closeAll());
       if (!process.env['ELECTRON_RENDERER_URL']) {
         installApplicationProtocol(protocol, rendererAssets);
       }
@@ -421,6 +432,51 @@ function bootstrap(userDataDir: string): void {
       const { TaskDirectoryStore } = await import('./files/task-directories');
       const taskDirectories = new TaskDirectoryStore(todosDir, taskMeta);
       const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
+      focusedOfficePath = () => {
+        const focus = getFocus();
+        if (
+          focus?.kind !== 'document' ||
+          !focus.documentFileName ||
+          !['docx', 'xlsx', 'pptx'].includes(focus.documentKind)
+        ) {
+          return undefined;
+        }
+        return join(resolveTaskDir(focus.todoId), focus.documentFileName);
+      };
+
+      const aiTools = coreRuntime.application.ctx.get(APP_SERVICE_KEYS.aiTools);
+      if (!aiTools) throw new Error('ai.tools is unavailable');
+      let disposeOfficeAIPack: (() => void | Promise<void>) | undefined;
+      let officeCapabilitySync = Promise.resolve();
+      let officeCapabilitiesShuttingDown = false;
+      const syncOfficeCapabilities = (): Promise<void> => {
+        officeCapabilitySync = officeCapabilitySync.then(async () => {
+          if (officeCapabilitiesShuttingDown) return;
+          if (!plugins.available('office')) {
+            const dispose = disposeOfficeAIPack;
+            disposeOfficeAIPack = undefined;
+            await dispose?.();
+            return;
+          }
+          if (disposeOfficeAIPack) return;
+          const opener = await loadOfficeOpener();
+          if (officeCapabilitiesShuttingDown) return;
+          const pack = opener.createAICapabilityPack();
+          if (!pack) throw new Error('Office AI 能力包不可用');
+          disposeOfficeAIPack = aiTools.registerPack(pack);
+        }).catch(error => {
+          logger.warn(
+            `editor-office AI capabilities: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        });
+        return officeCapabilitySync;
+      };
+      const unsubscribeOfficeCapabilities = plugins.subscribe(() => {
+        void syncOfficeCapabilities();
+      });
+      await syncOfficeCapabilities();
 
       const repo = new TodoRepo((names) => tags.activateUsedNames(names), {
         store: taskMeta,
@@ -1076,8 +1132,14 @@ function bootstrap(userDataDir: string): void {
             return false;
           }
           try {
+            officeCapabilitiesShuttingDown = true;
+            unsubscribeOfficeCapabilities();
+            await officeCapabilitySync;
+            await disposeOfficeAIPack?.();
+            disposeOfficeAIPack = undefined;
             const plugins = await optionalPluginsStart;
             await (plugins ?? optionalPlugins)?.dispose();
+            if (officeOpener) (await officeOpener).dispose();
             await coreBackgroundPlugins?.dispose();
             await aiRuntimeHost.dispose();
           } finally {

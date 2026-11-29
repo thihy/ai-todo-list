@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json"
+  },
   "todoPackage": {
     "documentPlugin": {
       "id": "office",
@@ -12,7 +15,10 @@
     }
   },
   "dependencies": {
-    "@bitclub.ai/opendesk-office": "0.3.9"
+    "@ai-todo/contracts": "workspace:*",
+    "@bitclub.ai/opendesk-office": "0.3.9",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "electron": "^44.10.1"

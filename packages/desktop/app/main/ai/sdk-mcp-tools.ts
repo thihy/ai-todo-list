@@ -105,7 +105,10 @@ export async function connectMcpTools(
               arguments: prepared.arguments as Record<string, unknown>,
             },
             undefined,
-            { signal: cancellation, timeout: 20_000 },
+            {
+              signal: cancellation,
+              timeout: contribution.timeoutMs ?? 20_000,
+            },
           ));
           if (result.isError) {
             throw new Error(
