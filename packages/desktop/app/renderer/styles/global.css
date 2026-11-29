@@ -7525,32 +7525,68 @@ a:hover {
   flex-direction: column;
   overflow: hidden;
 }
+/* 「今日任务 / 全部任务」各自是一块带边框的 Panel（对齐 VSCode 侧栏的
+   分区面板）：面板头是浅色条 + 底边细线，内容区留 6px 内衬，卡片不贴
+   面板边框。 */
 .task-list__body--combined :is(.planned-section, .other-section) {
   flex: 1 1 0;
   min-height: 0;
-  padding-bottom: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 /* 空的「今日任务」不能占据可拖拽的半屏：没有任何行时收起为
    "标题 + 空态提示"的自然高度，剩余空间让给「全部任务」。 */
 .task-list__body--combined .planned-section--empty {
   flex: 0 0 auto;
+  margin-bottom: var(--space-sm);
 }
-.task-list__body--combined section:has(> .task-list__section-toggle[aria-expanded="false"]) {
+.task-list__body--combined section:has(.task-list__section-toggle[aria-expanded="false"]) {
   flex: 0 0 auto;
+  margin-bottom: var(--space-sm);
+}
+/* 折叠的是「全部任务」时，它已经不是 flex 填充项，和上方面板之间补一档
+   间距，避免两条面板边框贴成一条粗线。 */
+.task-list__body--combined .other-section:has(.task-list__section-toggle[aria-expanded="false"]) {
+  margin-bottom: 0;
+  margin-top: var(--space-sm);
 }
 .task-list__body--combined .section-collapse {
   min-height: 0;
   flex: 1;
   overflow: auto;
+  padding: 6px;
 }
 .task-list__body--combined .section-collapse[hidden] {
   display: none;
 }
-/* 密度样式在单视图列表里隐藏 section 标题；统一视图两半都要有标题，
-   否则下半区只剩一列没有名字的卡片。多写一级 .task-list 保证优先于
-   密度样式里的同名 display:none（与加载顺序无关）。 */
-.task-list .task-list__body--combined .other-section__header {
+/* 面板头：密度样式在单视图列表里隐藏 .other-section__header，统一视图
+   两半都要有标题与工具；多写两级选择器保证优先于同名 display:none
+   （与加载顺序无关）。 */
+.task-list .task-list__body--combined :is(.planned-section__header, .other-section__header) {
+  flex: none;
   display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 3px 6px 3px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-soft);
+}
+.task-list__section-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+/* 面板头里的密度开关收窄为小型分段控件。 */
+.task-list__section-tools .task-list__density {
+  padding: 1px;
+  border: 1px solid var(--border-default);
+  border-radius: 5px;
+}
+.task-list__section-tools .task-list__density button {
+  padding: 2px 8px;
 }
 /* 统一视图整体为空时，空态在整列里垂直居中。 */
 .task-list__body--combined .task-list__empty--fill {
@@ -7562,9 +7598,15 @@ a:hover {
   padding: var(--space-lg);
 }
 .task-list__section-toggle {
-  flex: none;
-  width: 100%;
+  /* 面板头内的折叠开关：占据标题区，右侧让位给工具（密度 / 归档）。 */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 5px 6px;
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -7582,10 +7624,6 @@ a:hover {
   height: 20px;
   display: grid;
   place-items: center;
-  /* --border 不存在（:root 只有 --border-subtle / --border-default），
-     旧值会让整条声明失效，分隔线一条都不画 —— 把手看起来像悬浮在
-     空白面板中央的一个字符。 */
-  border-top: 1px solid var(--border-subtle);
   color: var(--fg-muted);
   cursor: row-resize;
   touch-action: none;
@@ -7599,8 +7637,8 @@ a:hover {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  /* 与上方 section 标题左缘对齐（标题 padding + 2px 选中轨）。 */
-  padding: 2px calc(var(--space-sm) + 2px) var(--space-sm);
+  /* 与面板头里的标题（面板内衬 + 开关 padding）左缘对齐。 */
+  padding: 2px var(--space-sm) var(--space-sm);
   color: var(--fg-muted);
   font-size: var(--font-sm);
 }

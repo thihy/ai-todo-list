@@ -72,6 +72,14 @@ export const TodoListPane: React.FC<{
     setDensity(next);
     try { localStorage.setItem('todo-list-density', next); } catch { /* Display remains usable without storage. */ }
   };
+  /* 密度开关是整列的全局设置：统一视图在两个面板头各放一份（同一份状态，
+     点任意一处两处同步）；单视图仍留在顶部工具栏。 */
+  const densityControl = (
+    <div className="task-list__density" role="group" aria-label="任务列表显示方式">
+      <button type="button" aria-pressed={density === 'card'} onClick={() => changeDensity('card')}>卡片</button>
+      <button type="button" aria-pressed={density === 'compact'} onClick={() => changeDensity('compact')}>紧凑</button>
+    </div>
+  );
 
   // Auto-refresh when a new todo is created elsewhere (capture window, AI).
   // 主进程在 AI 走 todo_create 建完任务后会推 app:todo-created { id }，
@@ -250,7 +258,9 @@ export const TodoListPane: React.FC<{
   // 被折叠到 peer-collapse chip，点击展开。
   const plannedSet = useMemo(() => {
     const set = new Set<string>();
-    for (const t of data) if (t.plannedFor === todayKey) set.add(t.id);
+    // 归档任务即使还挂着 plannedFor 也只归「全部任务」（开启归档筛选时才可见），
+    // 不再出现在「今日任务」里。
+    for (const t of data) if (t.plannedFor === todayKey && !t.archivedAt) set.add(t.id);
     return set;
   }, [data, todayKey]);
   const byId = useMemo(() => {
@@ -381,16 +391,17 @@ export const TodoListPane: React.FC<{
         </div>
       </header>
 
-      <div className="task-list__view-toolbar">
-        <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : filter.kind === 'all' ? '任务' : '当前筛选'}</span>
-        <span className="task-list__view-count">{data.filter(t => t.kind !== 'group' &&
-          (!todayView || plannedSet.has(t.id)) && (!nonTodayView || !plannedSet.has(t.id))).length}</span>
-        {allView && <ArchiveVisibility value={archiveRange} onChange={setArchiveRange} />}
-      <div className="task-list__density" role="group" aria-label="任务列表显示方式">
-        <button type="button" aria-pressed={density === 'card'} onClick={() => changeDensity('card')}>卡片</button>
-        <button type="button" aria-pressed={density === 'compact'} onClick={() => changeDensity('compact')}>紧凑</button>
-      </div>
-      </div>
+      {/* 统一视图里两个分区就是全部内容，顶部再放一行「任务」标题是重复的
+          chrome；密度开关下沉到面板头，归档筛选只归「全部任务」。单视图没有
+          分区结构，仍由工具栏承载标题与密度开关。 */}
+      {!allView && (
+        <div className="task-list__view-toolbar">
+          <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : '当前筛选'}</span>
+          <span className="task-list__view-count">{data.filter(t => t.kind !== 'group' &&
+            (!todayView || plannedSet.has(t.id)) && (!nonTodayView || !plannedSet.has(t.id))).length}</span>
+          {densityControl}
+        </div>
+      )}
 
       <div className={`task-list__body${allView ? ' task-list__body--combined' : ''}`}>
         <>
@@ -482,13 +493,16 @@ export const TodoListPane: React.FC<{
                     ? { flexGrow: 0, flexBasis: `${todayHeight}%` }
                     : undefined}>
                   {allView ? (
-                    <button type="button" className="planned-section__header task-list__section-toggle"
-                      aria-expanded={todayExpanded} aria-controls="planned-section-list"
-                      onClick={() => setTodayExpanded(value => !value)}>
-                      <ChevronGlyph open={todayExpanded} />
-                      <span className="planned-section__title">今日任务</span>
-                      <span className="planned-section__count">{plannedSet.size}</span>
-                    </button>
+                    <div className="planned-section__header">
+                      <button type="button" className="task-list__section-toggle"
+                        aria-expanded={todayExpanded} aria-controls="planned-section-list"
+                        onClick={() => setTodayExpanded(value => !value)}>
+                        <ChevronGlyph open={todayExpanded} />
+                        <span className="planned-section__title">今日任务</span>
+                        <span className="planned-section__count">{plannedSet.size}</span>
+                      </button>
+                      {densityControl}
+                    </div>
                   ) : !todayView && (
                     <div className="planned-section__header">
                       <span className="planned-section__title">今日待办</span>
@@ -604,13 +618,19 @@ export const TodoListPane: React.FC<{
               {(allView || rootTasks.length > 0) && !todayView && !nonTodayView && (
                 <section className="other-section" aria-label={allView ? '全部任务' : '全部待办'}>
                   {allView ? (
-                    <button type="button" className="other-section__header task-list__section-toggle"
-                      aria-expanded={allExpandedInPanel} aria-controls="other-section-list"
-                      onClick={() => setAllExpandedInPanel(value => !value)}>
-                      <ChevronGlyph open={allExpandedInPanel} />
-                      <span className="other-section__title">全部任务</span>
-                      <span className="other-section__count">{rootTasks.length}</span>
-                    </button>
+                    <div className="other-section__header">
+                      <button type="button" className="task-list__section-toggle"
+                        aria-expanded={allExpandedInPanel} aria-controls="other-section-list"
+                        onClick={() => setAllExpandedInPanel(value => !value)}>
+                        <ChevronGlyph open={allExpandedInPanel} />
+                        <span className="other-section__title">全部任务</span>
+                        <span className="other-section__count">{rootTasks.length}</span>
+                      </button>
+                      <div className="task-list__section-tools">
+                        <ArchiveVisibility value={archiveRange} onChange={setArchiveRange} />
+                        {densityControl}
+                      </div>
+                    </div>
                   ) : (
                     <div className="other-section__header">
                       <span className="other-section__title">{archivedView ? '归档' : '全部待办'}</span>
