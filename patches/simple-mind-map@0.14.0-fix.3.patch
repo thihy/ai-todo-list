@@ -1,0 +1,950 @@
+diff --git a/src/core/render/node/MindMapNode.js b/src/core/render/node/MindMapNode.js
+index a23be05b307791f9628be56cc8fdeef6dcaa09c0..4573d36c76b938e45b33223aa6786ad92009baf6 100644
+--- a/src/core/render/node/MindMapNode.js
++++ b/src/core/render/node/MindMapNode.js
+@@ -61,8 +61,8 @@ class MindMapNode {
+     // top
+     this._top = opt.top || 0
+     // 自定义位置
+-    this.customLeft = opt.data.data.customLeft || undefined
+-    this.customTop = opt.data.data.customTop || undefined
++    this.customLeft = opt.data.data.customLeft ?? undefined
++    this.customTop = opt.data.data.customTop ?? undefined
+     // 是否正在拖拽中
+     this.isDrag = false
+     // 父节点
+@@ -171,7 +171,7 @@ class MindMapNode {
+ 
+   // 支持自定义位置
+   get left() {
+-    return this.customLeft || this._left
++    return this.customLeft ?? this._left
+   }
+ 
+   set left(val) {
+@@ -179,7 +179,7 @@ class MindMapNode {
+   }
+ 
+   get top() {
+-    return this.customTop || this._top
++    return this.customTop ?? this._top
+   }
+ 
+   set top(val) {
+@@ -319,8 +319,8 @@ class MindMapNode {
+     if (!ignoreUpdateCustomTextWidth) {
+       this.customTextWidth = this.getData('customTextWidth') || undefined
+     }
+-    this.customLeft = this.getData('customLeft') || undefined
+-    this.customTop = this.getData('customTop') || undefined
++    this.customLeft = this.getData('customLeft') ?? undefined
++    this.customTop = this.getData('customTop') ?? undefined
+     // 这里不要更新概要，不然即使概要没修改，每次也会重新渲染
+     // this.updateGeneralization()
+     this.createNodeData(recreateTypes)
+@@ -862,6 +862,10 @@ class MindMapNode {
+   }
+ 
+   //  检查节点是否存在自定义数据
++  isPositionedFloating() {
++    return this.getData('floating') === true && this.hasCustomPosition()
++  }
++
+   hasCustomPosition() {
+     return this.customLeft !== undefined && this.customTop !== undefined
+   }
+@@ -897,6 +901,7 @@ class MindMapNode {
+ 
+   //  设置连线样式
+   styleLine(line, childNode, enableMarker) {
++    line.attr("visibility", childNode !== this && childNode.getData("floating") === true ? "hidden" : null)
+     const { enableInheritAncestorLineStyle } = this.mindMap.opt
+     const getName = enableInheritAncestorLineStyle
+       ? 'getSelfInhertStyle'
+diff --git a/src/layouts/Base.js b/src/layouts/Base.js
+index 03f43134fd6ba9433252e689d3934dc7dd226929..b989db900f102eb93eb8edfa71f82fb8c5d6f3da 100644
+--- a/src/layouts/Base.js
++++ b/src/layouts/Base.js
+@@ -401,16 +401,17 @@ class Base {
+   }
+ 
+   //  递归计算节点的宽度
+-  getNodeAreaWidth(node, withGeneralization = false) {
++  getNodeAreaWidth(node, withGeneralization = false, excludeFloating = false) {
+     let widthArr = []
+     let totalGeneralizationNodeWidth = 0
+     let loop = (node, width) => {
+       if (withGeneralization && node.checkHasGeneralization()) {
+         totalGeneralizationNodeWidth += node._generalizationNodeWidth
+       }
+-      if (node.children.length) {
++      const children = excludeFloating ? node.children.filter(item => !item.isPositionedFloating()) : node.children
++      if (children.length) {
+         width += node.width / 2
+-        node.children.forEach(item => {
++        children.forEach(item => {
+           loop(item, width)
+         })
+       } else {
+@@ -554,7 +555,7 @@ class Base {
+    * dir：生长方向，h（水平）、v（垂直）
+    * isLeft：是否向左生长
+    */
+-  getNodeBoundaries(node, dir) {
++  getNodeBoundaries(node, dir, excludeFloating = false) {
+     let { generalizationLineMargin, generalizationNodeMargin } =
+       this.mindMap.themeConfig
+     let walk = root => {
+@@ -564,6 +565,7 @@ class Base {
+       let _bottom = -Infinity
+       if (root.children && root.children.length > 0) {
+         root.children.forEach(child => {
++          if (excludeFloating && child.isPositionedFloating()) return
+           let { left, right, top, bottom } = walk(child)
+           // 概要内容的宽度
+           let generalizationWidth =
+diff --git a/src/layouts/CatalogOrganization.js b/src/layouts/CatalogOrganization.js
+index bc02bff8de2ef0d91d065def26ce4bcf3a825dd9..1be5d069a0d075b707b6a625ed9ff633549ce406 100644
+--- a/src/layouts/CatalogOrganization.js
++++ b/src/layouts/CatalogOrganization.js
+@@ -52,9 +52,10 @@ class CatalogOrganization extends Base {
+       },
+       (cur, parent, isRoot, layerIndex) => {
+         if (isRoot) {
+-          let len = cur.data.expand === false ? 0 : cur._node.children.length
++          const children = cur._node.children.filter(item => !item.isPositionedFloating())
++          let len = cur.data.expand === false ? 0 : children.length
+           cur._node.childrenAreaWidth = len
+-            ? cur._node.children.reduce((h, item) => {
++            ? children.reduce((h, item) => {
+                 return h + item.width
+               }, 0) +
+               (len + 1) * this.getMarginX(layerIndex + 1)
+@@ -79,6 +80,7 @@ class CatalogOrganization extends Base {
+             let left = node.left + node.width / 2 - node.childrenAreaWidth / 2
+             let totalLeft = left + marginX
+             node.children.forEach(cur => {
++              if (cur.isPositionedFloating()) return
+               cur.left = totalLeft
+               totalLeft += cur.width + marginX
+             })
+@@ -89,6 +91,7 @@ class CatalogOrganization extends Base {
+               marginY +
+               (this.getNodeActChildrenLength(node) > 0 ? node.expandBtnSize : 0)
+             node.children.forEach(cur => {
++              if (cur.isPositionedFloating()) return
+               cur.left = node.left + node.width * 0.5
+               cur.top = totalTop
+               totalTop +=
+@@ -115,18 +118,19 @@ class CatalogOrganization extends Base {
+         }
+         // 调整left
+         if (parent && parent.isRoot) {
+-          let areaWidth = this.getNodeAreaWidth(node, true)
++          let areaWidth = this.getNodeAreaWidth(node, true, true)
+           let difference = areaWidth - node.width
+           if (difference > 0) {
+             this.updateBrothersLeft(node, difference)
+           }
+         }
+         // 调整top
+-        let len = node.children.length
++        const children = node.children.filter(item => !item.isPositionedFloating())
++        let len = children.length
+         if (parent && !parent.isRoot && len > 0) {
+           let marginY = this.getMarginY(layerIndex + 1)
+           let totalHeight =
+-            node.children.reduce((h, item) => {
++            children.reduce((h, item) => {
+               return (
+                 h +
+                 this.getNodeHeightWithGeneralization(item) +
+@@ -141,7 +145,7 @@ class CatalogOrganization extends Base {
+       },
+       (node, parent, isRoot) => {
+         if (isRoot) {
+-          let { right, left } = this.getNodeBoundaries(node, 'h')
++          let { right, left } = this.getNodeBoundaries(node, 'h', true)
+           let childrenWidth = right - left
+           let offset = node.left - left - (childrenWidth - node.width) / 2
+           this.updateChildren(node.children, 'left', offset)
+@@ -153,6 +157,7 @@ class CatalogOrganization extends Base {
+ 
+   //  调整兄弟节点的left
+   updateBrothersLeft(node, addWidth) {
++    if (node.isPositionedFloating()) return
+     if (node.parent) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -174,6 +179,7 @@ class CatalogOrganization extends Base {
+ 
+   //  调整兄弟节点的top
+   updateBrothersTop(node, addHeight) {
++    if (node.isPositionedFloating()) return
+     if (node.parent && !node.parent.isRoot) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -208,7 +214,7 @@ class CatalogOrganization extends Base {
+     if (!alwaysShowExpandBtn || notShowExpandBtn) {
+       expandBtnSize = 0
+     }
+-    let len = node.children.length
++    const len = node.children.filter(item => item.getData('floating') !== true).length
+     let marginX = this.getMarginX(node.layerIndex + 1)
+     if (node.isRoot) {
+       // 根节点
+@@ -218,6 +224,10 @@ class CatalogOrganization extends Base {
+       let minx = Infinity
+       let maxx = -Infinity
+       node.children.forEach((item, index) => {
++        if (item.getData('floating') === true) {
++          this.setLineStyle(style, lines[index], 'M 0,0', item)
++          return
++        }
+         let x2 = item.left + item.width / 2
+         let y2 = item.top
+         if (x2 < minx) {
+@@ -236,6 +246,7 @@ class CatalogOrganization extends Base {
+         // 竖线
+         this.setLineStyle(style, lines[index], path, item)
+       })
++      if (!len) return
+       minx = Math.min(minx, x1)
+       maxx = Math.max(maxx, x1)
+       // 父节点的竖线
+@@ -258,6 +269,10 @@ class CatalogOrganization extends Base {
+       let maxy = -Infinity
+       let x2 = node.left + node.width * 0.3
+       node.children.forEach((item, index) => {
++        if (item.getData('floating') === true) {
++          this.setLineStyle(style, lines[index], 'M 0,0', item)
++          return
++        }
+         // 为了适配自定义位置，下面做了各种位置的兼容
+         let y2 = item.top + item.height / 2
+         if (y2 > maxy) {
+diff --git a/src/layouts/Fishbone.js b/src/layouts/Fishbone.js
+index 18a30e6067df4d68bc6e64106620f4afb8c93de2..8f151f2b04ab683458f7c3aaa340ae8e536d1efb 100644
+--- a/src/layouts/Fishbone.js
++++ b/src/layouts/Fishbone.js
+@@ -30,7 +30,7 @@ class Fishbone extends Base {
+   // 重新渲染时，节点连线是否全部删除
+   // 鱼尾鱼骨图会多渲染一些连线，按需删除无法删除掉，只能全部删除重新创建
+   nodeIsRemoveAllLines(node) {
+-    return node.isRoot || node.layerIndex === 1
++    return node.isRoot || (node.layerIndex === 1 && node.getData('floating') !== true)
+   }
+ 
+   // 是否是带鱼头鱼尾的鱼骨图
+@@ -149,6 +149,7 @@ class Fishbone extends Base {
+ 
+   //  遍历数据创建节点、计算根节点的位置，计算根节点的子节点的top值
+   computedBaseValue() {
++    let attachedIndex = 0
+     walk(
+       this.renderer.renderTree,
+       null,
+@@ -177,11 +178,12 @@ class Fishbone extends Base {
+           } else {
+             // 节点生长方向
+             newNode.dir =
+-              index % 2 === 0
++              attachedIndex % 2 === 0
+                 ? CONSTANTS.LAYOUT_GROW_DIR.TOP
+                 : CONSTANTS.LAYOUT_GROW_DIR.BOTTOM
+           }
+           // 计算二级节点的top值
++          if (parent._node.isRoot && !newNode.isPositionedFloating()) attachedIndex++
+           if (parent._node.isRoot) {
+             let marginY = this.getMarginY(layerIndex)
+             // 带鱼头鱼尾的鱼骨图因为根节点高度比较大，所以二级节点需要向中间靠一点
+@@ -219,6 +221,7 @@ class Fishbone extends Base {
+           let bottomTotalLeft =
+             node.left + node.width + node.height / heightOffsetRatio + marginX
+           node.children.forEach(item => {
++            if (item.isPositionedFloating()) return
+             if (this.checkIsTop(item)) {
+               item.left = topTotalLeft
+               topTotalLeft += item.width + marginX
+@@ -267,12 +270,13 @@ class Fishbone extends Base {
+         if (node.isRoot) {
+           let topTotalLeft = 0
+           let bottomTotalLeft = 0
+-          let maxx = -Infinity
++          let maxx = node.left + node.width
+           node.children.forEach(item => {
++            if (item.isPositionedFloating()) return
+             if (this.checkIsTop(item)) {
+               item.left += topTotalLeft
+               this.updateChildren(item.children, 'left', topTotalLeft)
+-              let { left, right } = this.getNodeBoundaries(item, 'h')
++              let { left, right } = this.getNodeBoundaries(item, 'h', true)
+               if (right > maxx) {
+                 maxx = right
+               }
+@@ -280,7 +284,7 @@ class Fishbone extends Base {
+             } else {
+               item.left += bottomTotalLeft
+               this.updateChildren(item.children, 'left', bottomTotalLeft)
+-              let { left, right } = this.getNodeBoundaries(item, 'h')
++              let { left, right } = this.getNodeBoundaries(item, 'h', true)
+               if (right > maxx) {
+                 maxx = right
+               }
+@@ -295,6 +299,11 @@ class Fishbone extends Base {
+   }
+ 
+   //  递归计算节点的宽度
++  getNodeActChildrenLength(node) {
++    return node.nodeData.children.filter(({ data }) => !(data.floating === true &&
++      Number.isFinite(data.customLeft) && Number.isFinite(data.customTop))).length
++  }
++
+   getNodeAreaHeight(node) {
+     let totalHeight = 0
+     let loop = node => {
+@@ -305,7 +314,7 @@ class Fishbone extends Base {
+         marginY
+       if (node.children.length) {
+         node.children.forEach(item => {
+-          loop(item)
++          if (!item.isPositionedFloating()) loop(item)
+         })
+       }
+     }
+@@ -315,14 +324,14 @@ class Fishbone extends Base {
+ 
+   //  调整兄弟节点的left
+   updateBrothersLeft(node) {
+-    let childrenList = node.children
++    const childrenList = node.children.filter(item => !item.isPositionedFloating())
+     let totalAddWidth = 0
+     childrenList.forEach(item => {
+       item.left += totalAddWidth
+       if (item.children && item.children.length) {
+         this.updateChildren(item.children, 'left', totalAddWidth)
+       }
+-      let { left, right } = this.getNodeBoundaries(item, 'h')
++      let { left, right } = this.getNodeBoundaries(item, 'h', true)
+       let areaWidth = right - left
+       let difference = areaWidth - item.width
+       if (difference > 0) {
+@@ -333,6 +342,7 @@ class Fishbone extends Base {
+ 
+   //  调整兄弟节点的top
+   updateBrothersTop(node, addHeight) {
++    if (node.isPositionedFloating()) return
+     if (node.parent && !node.parent.isRoot) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -379,12 +389,13 @@ class Fishbone extends Base {
+     if (!alwaysShowExpandBtn || notShowExpandBtn) {
+       expandBtnSize = 0
+     }
+-    let len = node.children.length
++    const len = node.children.filter(item => item.getData('floating') !== true).length
+     if (node.isRoot) {
+       // 当前节点是根节点
+       // 根节点的子节点是和根节点同一水平线排列
+       let maxx = -Infinity
+       node.children.forEach(item => {
++        if (item.getData('floating') === true) return
+         if (item.left > maxx) {
+           maxx = item.left
+         }
+@@ -416,6 +427,7 @@ class Fishbone extends Base {
+         node._lines.push(line)
+         style && style(line, node)
+       })
++      if (!len) return
+       // 从根节点出发的水平线
+       let nodeHalfTop = node.top + node.height / 2
+       let offset = node.height / 2 + this.getMarginY(node.layerIndex + 1)
+@@ -440,6 +452,15 @@ class Fishbone extends Base {
+       let maxx = -Infinity
+       let x = node.left + node.width * this.indent
+       node.children.forEach((item, index) => {
++        if (item.getData('floating') === true) {
++          if (lines[index]) this.setLineStyle(style, lines[index], 'M 0,0', item)
++          return
++        }
++        if (node.layerIndex === 1 && node.getData('floating') === true) {
++          const path = `M ${x},${top + height / 2} L ${item.left},${item.top + item.height / 2}`
++          this.setLineStyle(style, lines[index], path, item)
++          return
++        }
+         if (item.left > maxx) {
+           maxx = item.left
+         }
+@@ -457,7 +478,7 @@ class Fishbone extends Base {
+         }
+       })
+       // 斜线
+-      if (len >= 0) {
++      if (node.layerIndex === 1 ? node.getData('floating') !== true : len > 0) {
+         let line = this.lineDraw.path()
+         expandBtnSize = len > 0 ? expandBtnSize : 0
+         let lineLength = maxx - node.left - node.width * this.indent
+diff --git a/src/layouts/LogicalStructure.js b/src/layouts/LogicalStructure.js
+index 703cace40c7aafa04e29bebfd76eea2f7e71aae3..4caa79ef2afcd6b2b744eb264a81697f864e24d3 100644
+--- a/src/layouts/LogicalStructure.js
++++ b/src/layouts/LogicalStructure.js
+@@ -61,9 +61,10 @@ class LogicalStructure extends Base {
+       },
+       (cur, parent, isRoot, layerIndex) => {
+         // 返回时计算节点的areaHeight，也就是子节点所占的高度之和，包括外边距
+-        let len = cur.data.expand === false ? 0 : cur._node.children.length
++        const children = cur._node.children.filter(item => !(item.getData('floating') === true && item.hasCustomPosition()))
++        let len = cur.data.expand === false ? 0 : children.length
+         cur._node.childrenAreaHeight = len
+-          ? cur._node.children.reduce((h, item) => {
++          ? children.reduce((h, item) => {
+               return h + item.height
+             }, 0) +
+             (len + 1) * this.getMarginY(layerIndex + 1)
+@@ -95,6 +96,7 @@ class LogicalStructure extends Base {
+           let top = node.top + node.height / 2 - node.childrenAreaHeight / 2
+           let totalTop = top + marginY
+           node.children.forEach(cur => {
++            if (cur.getData('floating') === true && cur.hasCustomPosition()) return
+             cur.top = totalTop
+             totalTop += cur.height + marginY
+           })
+@@ -130,6 +132,7 @@ class LogicalStructure extends Base {
+ 
+   //  更新兄弟节点的top
+   updateBrothers(node, addHeight) {
++    if (node.getData('floating') === true && node.hasCustomPosition()) return
+     if (node.parent) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+diff --git a/src/layouts/MindMap.js b/src/layouts/MindMap.js
+index 19902ff8aae6db9370bd3e6e8b20fbb47b67864b..38a9ecbcc09c33b21f7a2a6d31f77b0d2c9e0cdc 100644
+--- a/src/layouts/MindMap.js
++++ b/src/layouts/MindMap.js
+@@ -31,6 +31,7 @@ class MindMap extends Base {
+ 
+   //  遍历数据计算节点的left、width、height
+   computedBaseValue() {
++    let attachedIndex = 0
+     walk(
+       this.renderer.renderTree,
+       null,
+@@ -55,9 +56,10 @@ class MindMap extends Base {
+             // 节点生长方向
+             newNode.dir =
+               newNode.getData('dir') ||
+-              (index % 2 === 0
++              (attachedIndex % 2 === 0
+                 ? CONSTANTS.LAYOUT_GROW_DIR.RIGHT
+                 : CONSTANTS.LAYOUT_GROW_DIR.LEFT)
++            if (!(newNode.getData('floating') === true && newNode.hasCustomPosition())) attachedIndex++
+           }
+           // 根据生长方向定位到父节点的左侧或右侧
+           newNode.left =
+@@ -84,6 +86,7 @@ class MindMap extends Base {
+         let leftChildrenAreaHeight = 0
+         let rightChildrenAreaHeight = 0
+         cur._node.children.forEach(item => {
++          if (item.getData('floating') === true && item.hasCustomPosition()) return
+           if (item.dir === CONSTANTS.LAYOUT_GROW_DIR.LEFT) {
+             leftLen++
+             leftChildrenAreaHeight += item.height
+@@ -131,6 +134,7 @@ class MindMap extends Base {
+           let leftTotalTop = baseTop - node.leftChildrenAreaHeight / 2
+           let rightTotalTop = baseTop - node.rightChildrenAreaHeight / 2
+           node.children.forEach(cur => {
++            if (cur.getData('floating') === true && cur.hasCustomPosition()) return
+             if (cur.dir === CONSTANTS.LAYOUT_GROW_DIR.LEFT) {
+               cur.top = leftTotalTop
+               leftTotalTop += cur.height + marginY
+@@ -170,6 +174,7 @@ class MindMap extends Base {
+ 
+   //  更新兄弟节点的top
+   updateBrothers(node, leftAddHeight, rightAddHeight) {
++    if (node.getData('floating') === true && node.hasCustomPosition()) return
+     if (node.parent) {
+       // 过滤出和自己同方向的节点
+       let childrenList = node.parent.children.filter(item => {
+diff --git a/src/layouts/OrganizationStructure.js b/src/layouts/OrganizationStructure.js
+index ff5d07302d10a682ccf620d38239e90a98155dd4..fe530066ff2943131a1b19ba631e6287032a789f 100644
+--- a/src/layouts/OrganizationStructure.js
++++ b/src/layouts/OrganizationStructure.js
+@@ -57,9 +57,10 @@ class OrganizationStructure extends Base {
+       },
+       (cur, parent, isRoot, layerIndex) => {
+         // 返回时计算节点的areaWidth，也就是子节点所占的宽度之和，包括外边距
+-        let len = cur.data.expand === false ? 0 : cur._node.children.length
++        const children = cur._node.children.filter(item => !item.isPositionedFloating())
++        let len = cur.data.expand === false ? 0 : children.length
+         cur._node.childrenAreaWidth = len
+-          ? cur._node.children.reduce((h, item) => {
++          ? children.reduce((h, item) => {
+               return h + item.width
+             }, 0) +
+             (len + 1) * this.getMarginY(layerIndex + 1)
+@@ -91,6 +92,7 @@ class OrganizationStructure extends Base {
+           let left = node.left + node.width / 2 - node.childrenAreaWidth / 2
+           let totalLeft = left + marginX
+           node.children.forEach(cur => {
++            if (cur.isPositionedFloating()) return
+             cur.left = totalLeft
+             totalLeft += cur.width + marginX
+           })
+@@ -126,6 +128,7 @@ class OrganizationStructure extends Base {
+ 
+   //  更新兄弟节点的left
+   updateBrothers(node, addWidth) {
++    if (node.isPositionedFloating()) return
+     if (node.parent) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -242,8 +245,12 @@ class OrganizationStructure extends Base {
+     let s1 = marginX * 0.7
+     let minx = Infinity
+     let maxx = -Infinity
+-    let len = node.children.length
++    const len = node.children.filter(item => item.getData('floating') !== true).length
+     node.children.forEach((item, index) => {
++      if (item.getData('floating') === true) {
++        this.setLineStyle(style, lines[index], 'M 0,0', item)
++        return
++      }
+       let x2 = item.left + item.width / 2
+       let y2 = y1 + s1 > item.top ? item.top + item.height : item.top
+       if (x2 < minx) {
+@@ -259,6 +266,7 @@ class OrganizationStructure extends Base {
+       let path = `M ${x2},${y1 + s1} L ${x2},${y2}` + nodeUseLineStylePath
+       this.setLineStyle(style, lines[index], path, item)
+     })
++    if (!len) return
+     minx = Math.min(x1, minx)
+     maxx = Math.max(x1, maxx)
+     // 父节点的竖线
+diff --git a/src/layouts/Timeline.js b/src/layouts/Timeline.js
+index 38daa9ff22f225121adff6afb76eec221369d476..db62a742f8687f823fb326e6a31ae31aaa926be0 100644
+--- a/src/layouts/Timeline.js
++++ b/src/layouts/Timeline.js
+@@ -31,6 +31,7 @@ class Timeline extends Base {
+ 
+   //  遍历数据创建节点、计算根节点的位置，计算根节点的子节点的top值
+   computedBaseValue() {
++    let attachedIndex = 0
+     walk(
+       this.renderer.renderTree,
+       null,
+@@ -49,13 +50,14 @@ class Timeline extends Base {
+             } else {
+               // 节点生长方向
+               newNode.dir =
+-                index % 2 === 0
++                attachedIndex % 2 === 0
+                   ? CONSTANTS.LAYOUT_GROW_DIR.BOTTOM
+                   : CONSTANTS.LAYOUT_GROW_DIR.TOP
+             }
+           } else {
+             newNode.dir = ''
+           }
++          if (parent._node.isRoot && !newNode.isPositionedFloating()) attachedIndex++
+           if (parent._node.isRoot) {
+             newNode.top =
+               parent._node.top +
+@@ -87,6 +89,7 @@ class Timeline extends Base {
+             let left = node.left + node.width
+             let totalLeft = left + marginX
+             node.children.forEach(cur => {
++              if (cur.isPositionedFloating()) return
+               cur.left = totalLeft
+               totalLeft += cur.width + marginX
+             })
+@@ -97,6 +100,7 @@ class Timeline extends Base {
+               marginY +
+               (this.getNodeActChildrenLength(node) > 0 ? node.expandBtnSize : 0)
+             node.children.forEach(cur => {
++              if (cur.isPositionedFloating()) return
+               cur.left = node.left + node.width * 0.5
+               cur.top = totalTop
+               totalTop +=
+@@ -126,11 +130,12 @@ class Timeline extends Base {
+           this.updateBrothersLeft(node)
+         }
+         // 调整top
+-        let len = node.children.length
++        const children = node.children.filter(item => !item.isPositionedFloating())
++        let len = children.length
+         if (parent && !parent.isRoot && len > 0) {
+           let marginY = this.getMarginY(layerIndex + 1)
+           let totalHeight =
+-            node.children.reduce((h, item) => {
++            children.reduce((h, item) => {
+               return (
+                 h +
+                 item.height +
+@@ -151,6 +156,7 @@ class Timeline extends Base {
+         ) {
+           // 遍历二级节点的子节点
+           node.children.forEach(item => {
++            if (item.isPositionedFloating()) return
+             let totalHeight = this.getNodeAreaHeight(item)
+             let _top = item.top
+             item.top =
+@@ -173,7 +179,7 @@ class Timeline extends Base {
+         this.getMarginY(node.layerIndex)
+       if (node.children.length) {
+         node.children.forEach(item => {
+-          loop(item)
++          if (!item.isPositionedFloating()) loop(item)
+         })
+       }
+     }
+@@ -183,7 +189,7 @@ class Timeline extends Base {
+ 
+   //  调整兄弟节点的left
+   updateBrothersLeft(node) {
+-    let childrenList = node.children
++    const childrenList = node.children.filter(item => !item.isPositionedFloating())
+     let totalAddWidth = 0
+     childrenList.forEach(item => {
+       item.left += totalAddWidth
+@@ -191,7 +197,7 @@ class Timeline extends Base {
+         this.updateChildren(item.children, 'left', totalAddWidth)
+       }
+       // let areaWidth = this.getNodeAreaWidth(item)
+-      let { left, right } = this.getNodeBoundaries(item, 'h')
++      let { left, right } = this.getNodeBoundaries(item, 'h', true)
+       let areaWidth = right - left
+       let difference = areaWidth - item.width
+       if (difference > 0) {
+@@ -202,6 +208,7 @@ class Timeline extends Base {
+ 
+   //  调整兄弟节点的top
+   updateBrothersTop(node, addHeight) {
++    if (node.isPositionedFloating()) return
+     if (node.parent && !node.parent.isRoot) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -236,12 +243,16 @@ class Timeline extends Base {
+     if (!alwaysShowExpandBtn || notShowExpandBtn) {
+       expandBtnSize = 0
+     }
+-    let len = node.children.length
++    const len = node.children.filter(item => item.getData('floating') !== true).length
+     if (node.isRoot) {
+       // 当前节点是根节点
+       let prevBother = node
+       // 根节点的子节点是和根节点同一水平线排列
+       node.children.forEach((item, index) => {
++        if (item.getData('floating') === true) {
++          this.setLineStyle(style, lines[index], 'M 0,0', item)
++          return
++        }
+         let x1 = prevBother.left + prevBother.width
+         let x2 = item.left
+         let y = node.top + node.height / 2
+@@ -255,6 +266,10 @@ class Timeline extends Base {
+       let miny = Infinity
+       let x = node.left + node.width * 0.3
+       node.children.forEach((item, index) => {
++        if (item.getData('floating') === true) {
++          this.setLineStyle(style, lines[index], 'M 0,0', item)
++          return
++        }
+         let y = item.top + item.height / 2
+         if (y > maxy) {
+           maxy = y
+diff --git a/src/layouts/VerticalTimeline.js b/src/layouts/VerticalTimeline.js
+index 722e68a40ecd6d3d9083279b728e879807fe57e2..ffd9c5a98454329bfd793115c34918992f013056 100644
+--- a/src/layouts/VerticalTimeline.js
++++ b/src/layouts/VerticalTimeline.js
+@@ -31,6 +31,7 @@ class VerticalTimeline extends Base {
+ 
+   //  遍历数据创建节点、计算根节点的位置，计算根节点的子节点的top值
+   computedBaseValue() {
++    let attachedIndex = 0
+     walk(
+       this.renderer.renderTree,
+       null,
+@@ -59,12 +60,13 @@ class VerticalTimeline extends Base {
+               newNode.dir = CONSTANTS.LAYOUT_GROW_DIR.RIGHT
+             } else {
+               newNode.dir =
+-                index % 2 === 0
++                attachedIndex % 2 === 0
+                   ? CONSTANTS.LAYOUT_GROW_DIR.RIGHT
+                   : CONSTANTS.LAYOUT_GROW_DIR.LEFT
+             }
+           }
+           // 定位二级节点的left
++          if (parent._node.isRoot && !newNode.isPositionedFloating()) attachedIndex++
+           if (parent._node.isRoot) {
+             newNode.left =
+               parent._node.left +
+@@ -91,9 +93,10 @@ class VerticalTimeline extends Base {
+         if (isRoot) {
+           return
+         }
+-        let len = cur.data.expand === false ? 0 : cur._node.children.length
++        const children = cur._node.children.filter(item => !item.isPositionedFloating())
++        let len = cur.data.expand === false ? 0 : children.length
+         cur._node.childrenAreaHeight = len
+-          ? cur._node.children.reduce((h, item) => {
++          ? children.reduce((h, item) => {
+               return h + item.height
+             }, 0) +
+             (len + 1) * this.getMarginY(layerIndex + 1)
+@@ -117,6 +120,7 @@ class VerticalTimeline extends Base {
+             let top = node.top + node.height
+             let totalTop = top + marginY
+             node.children.forEach(cur => {
++              if (cur.isPositionedFloating()) return
+               cur.top = totalTop
+               totalTop += cur.height + marginY
+             })
+@@ -127,6 +131,7 @@ class VerticalTimeline extends Base {
+             // 第一个子节点的top值 = 该节点中心的top值 - 子节点的高度之和的一半
+             let totalTop = baseTop - node.childrenAreaHeight / 2
+             node.children.forEach(cur => {
++              if (cur.isPositionedFloating()) return
+               cur.top = totalTop
+               totalTop += cur.height + marginY
+             })
+@@ -162,6 +167,7 @@ class VerticalTimeline extends Base {
+ 
+   //  更新兄弟节点的top
+   updateBrothers(node, addHeight) {
++    if (node.isPositionedFloating()) return
+     if (node.parent) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -206,6 +212,7 @@ class VerticalTimeline extends Base {
+ 
+   //  调整兄弟节点的top
+   updateBrothersTop(node, addHeight) {
++    if (node.isPositionedFloating()) return
+     if (node.parent && !node.parent.isRoot) {
+       let childrenList = node.parent.children
+       let index = getNodeIndexInNodeList(node, childrenList)
+@@ -256,6 +263,10 @@ class VerticalTimeline extends Base {
+       let prevBother = node
+       // 根节点的子节点是和根节点同一水平线排列
+       node.children.forEach((item, index) => {
++        if (item.getData('floating') === true) {
++          this.setLineStyle(style, lines[index], 'M 0,0', item)
++          return
++        }
+         let y1 = prevBother.top + prevBother.height
+         let y2 = item.top
+         let x = node.left + node.width / 2
+@@ -316,6 +327,10 @@ class VerticalTimeline extends Base {
+         let prevBother = node
+         // 根节点的子节点是和根节点同一水平线排列
+         node.children.forEach((item, index) => {
++          if (item.getData('floating') === true) {
++            this.setLineStyle(style, lines[index], 'M 0,0', item)
++            return
++          }
+           let y1 = prevBother.top + prevBother.height
+           let y2 = item.top
+           let x = node.left + node.width / 2
+@@ -355,6 +370,10 @@ class VerticalTimeline extends Base {
+         let prevBother = node
+         // 根节点的子节点是和根节点同一水平线排列
+         node.children.forEach((item, index) => {
++          if (item.getData('floating') === true) {
++            this.setLineStyle(style, lines[index], 'M 0,0', item)
++            return
++          }
+           let y1 = prevBother.top + prevBother.height
+           let y2 = item.top
+           let x = node.left + node.width / 2
+diff --git a/src/layouts/fishboneUtils.js b/src/layouts/fishboneUtils.js
+index 1c371be2d3648ef2dfcfd09031505488cd995247..5d5f61df29fc0c6ba71a15b7702b611413a8b1a2 100644
+--- a/src/layouts/fishboneUtils.js
++++ b/src/layouts/fishboneUtils.js
+@@ -61,6 +61,7 @@ export default {
+           (ctx.getNodeActChildrenLength(node) > 0 ? node.expandBtnSize : 0) +
+           marginY
+         node.children.forEach(item => {
++          if (item.isPositionedFloating()) return
+           item.left = startLeft
+           item.top += totalTop
+           totalTop +=
+@@ -72,11 +73,12 @@ export default {
+     },
+     adjustLeftTopValueBefore({ node, parent, ctx, layerIndex }) {
+       // 调整top
+-      let len = node.children.length
++      const children = node.children.filter(item => !item.isPositionedFloating())
++      let len = children.length
+       let marginY = ctx.getMarginY(layerIndex + 1)
+       // 调整三级及以下节点的top
+       if (parent && !parent.isRoot && len > 0) {
+-        let totalHeight = node.children.reduce((h, item) => {
++        let totalHeight = children.reduce((h, item) => {
+           return (
+             h +
+             item.height +
+@@ -94,6 +96,7 @@ export default {
+         let marginY = ctx.getMarginY(node.layerIndex + 1)
+         let totalHeight = node.expandBtnSize + marginY
+         node.children.forEach(item => {
++          if (item.isPositionedFloating()) return
+           // 调整top
+           let nodeTotalHeight = ctx.getNodeAreaHeight(item)
+           let _top = item.top
+@@ -165,6 +168,7 @@ export default {
+           marginY
+ 
+         node.children.forEach(item => {
++          if (item.isPositionedFloating()) return
+           item.left = startLeft
+           item.top =
+             totalTop +
+@@ -183,6 +187,7 @@ export default {
+           (ctx.getNodeActChildrenLength(node) > 0 ? node.expandBtnSize : 0) -
+           marginY
+         node.children.forEach(item => {
++          if (item.isPositionedFloating()) return
+           item.left = startLeft
+           item.top = totalTop - item.height
+           totalTop -=
+@@ -195,9 +200,10 @@ export default {
+     adjustLeftTopValueBefore({ node, ctx, layerIndex }) {
+       // 调整top
+       let marginY = ctx.getMarginY(layerIndex + 1)
+-      let len = node.children.length
++      const children = node.children.filter(item => !item.isPositionedFloating())
++      let len = children.length
+       if (layerIndex > 2 && len > 0) {
+-        let totalHeight = node.children.reduce((h, item) => {
++        let totalHeight = children.reduce((h, item) => {
+           return (
+             h +
+             item.height +
+@@ -216,6 +222,7 @@ export default {
+         let totalHeight = 0
+         let totalHeight2 = node.expandBtnSize
+         node.children.forEach(item => {
++          if (item.isPositionedFloating()) return
+           // 调整top
+           let hasChildren = ctx.getNodeActChildrenLength(item) > 0
+           let nodeTotalHeight = ctx.getNodeAreaHeight(item)
+diff --git a/src/plugins/Drag.js b/src/plugins/Drag.js
+index 643ca1ef9678c70357799904365ac22c06687f4d..76e6bd7edcd38dae7fcf6113c2d592e234422f57 100644
+--- a/src/plugins/Drag.js
++++ b/src/plugins/Drag.js
+@@ -142,6 +142,20 @@ class Drag extends Base {
+       node.showChildren()
+       node.endDrag()
+     })
++    const floating = this.isFloatingTopicDrag()
++    let detach = false
++    if (this.isDragging && this.drawTransform && this.clone) {
++      const { x, y } = this.mindMap.toPos(e.clientX, e.clientY)
++      if (floating) {
++        this.overlapNode = this.nodeList.find(node => this.isPointInsideNode(node, x, y)) || null
++      } else if (this.mindMap.opt.enableFloatingTopicDrag && this.beingDragNodeList.length === 1) {
++        this.mouseMoveX = x
++        this.mouseMoveY = y
++        Drag.prototype.checkOverlapNode.call(this)
++        detach = x >= 0 && x <= this.mindMap.width && y >= 0 && y <= this.mindMap.height &&
++          !this.isPointInsideNode(this.mousedownNode, x, y)
++      }
++    }
+     this.removeCloneNode()
+     let overlapNodeUid = this.overlapNode ? this.overlapNode.getData('uid') : ''
+     let prevNodeUid = this.prevNode ? this.prevNode.getData('uid') : ''
+@@ -158,15 +172,23 @@ class Drag extends Base {
+         return
+       }
+     }
++
+     // 存在重叠子节点，则移动作为其子节点
+     if (this.overlapNode) {
++      if (floating) {
++        this.mousedownNode.setData({
++          floating: undefined,
++          customLeft: undefined,
++          customTop: undefined
++        })
++      }
+       this.removeNodeActive(this.overlapNode)
+       this.mindMap.execCommand(
+         'MOVE_NODE_TO',
+         this.beingDragNodeList,
+         this.overlapNode
+       )
+-    } else if (this.prevNode) {
++    } else if (!floating && this.prevNode) {
+       // 存在前一个相邻节点，作为其下一个兄弟节点
+       this.removeNodeActive(this.prevNode)
+       this.mindMap.execCommand(
+@@ -174,7 +196,7 @@ class Drag extends Base {
+         this.beingDragNodeList,
+         this.prevNode
+       )
+-    } else if (this.nextNode) {
++    } else if (!floating && this.nextNode) {
+       // 存在下一个相邻节点，作为其前一个兄弟节点
+       this.removeNodeActive(this.nextNode)
+       this.mindMap.execCommand(
+@@ -184,7 +206,7 @@ class Drag extends Base {
+       )
+     } else if (
+       this.clone &&
+-      enableFreeDrag &&
++      (enableFreeDrag || floating || detach) &&
+       this.beingDragNodeList.length === 1
+     ) {
+       // 如果只拖拽了一个节点，那么设置自定义位置
+@@ -199,12 +221,15 @@ class Drag extends Base {
+       this.mousedownNode.top = y
+       this.mousedownNode.customLeft = x
+       this.mousedownNode.customTop = y
+-      this.mindMap.execCommand(
+-        'SET_NODE_CUSTOM_POSITION',
+-        this.mousedownNode,
+-        x,
+-        y
+-      )
++      if (detach) {
++        this.mindMap.execCommand('SET_NODE_DATA', this.mousedownNode, {
++          floating: true,
++          customLeft: x,
++          customTop: y
++        })
++      } else {
++        this.mindMap.execCommand('SET_NODE_CUSTOM_POSITION', this.mousedownNode, x, y)
++      }
+       this.mindMap.render()
+     }
+     if (this.isDragging) {
+@@ -394,6 +419,15 @@ class Drag extends Base {
+   }
+ 
+   //  检测重叠节点
++  isFloatingTopicDrag() {
++    return this.beingDragNodeList.length === 1 && this.mousedownNode.getData('floating') === true
++  }
++
++  isPointInsideNode(node, x, y) {
++    const rect = this.getNodeRect(node)
++    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
++  }
++
+   checkOverlapNode() {
+     if (!this.drawTransform || !this.placeholder) {
+       return
+@@ -427,6 +461,12 @@ class Drag extends Base {
+       if (this.overlapNode || (this.prevNode && this.nextNode)) {
+         return
+       }
++      if (this.isFloatingTopicDrag()) {
++        if (this.isPointInsideNode(node, this.mouseMoveX, this.mouseMoveY)) {
++          this.overlapNode = node
++        }
++        return
++      }
+       switch (this.mindMap.opt.layout) {
+         case LOGICAL_STRUCTURE:
+         case LOGICAL_STRUCTURE_LEFT:
