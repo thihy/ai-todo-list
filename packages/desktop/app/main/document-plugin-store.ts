@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import JSZip from 'jszip';
-import type { DocumentFileType } from '@ai-todo/contracts';
+import type { DocumentFileType, RendererDocumentPluginMetadata } from '@ai-todo/contracts';
 
 export type DocumentPluginId = string;
 
@@ -13,6 +13,7 @@ interface Payload {
   sha256: Record<string, string>;
   capabilities?: Readonly<Record<string, unknown>> | null;
   packageResources?: string[];
+  metadataSha256?: string;
 }
 
 function fingerprint(payload: Payload): string {
@@ -24,10 +25,12 @@ function validRelativePath(file: string): boolean {
     && file.split('/').every(part => part !== '' && part !== '.' && part !== '..');
 }
 
-/** The inventory comes from the host build. Selected folders supply bytes only. */
+/** The release inventory verifies assets and metadata read from plugin packages. */
 export class DocumentPluginStore {
   private readonly owners = new Map<string, DocumentPluginId[]>();
   private readonly installed = new Set<DocumentPluginId>();
+  private readonly discoveredMetadata = new Map<string, RendererDocumentPluginMetadata>();
+  private readonly installedMetadata = new Map<string, RendererDocumentPluginMetadata>();
   private readonly listeners = new Set<() => void>();
   private mutation: Promise<unknown> = Promise.resolve();
 
@@ -67,7 +70,14 @@ export class DocumentPluginStore {
     }
   }
 
-  async initialize(defaultSource?: string): Promise<void> {
+  async initialize(defaultSource?: string, discoverySource = defaultSource): Promise<void> {
+    if (discoverySource) {
+      for (const id of Object.keys(this.inventory)) {
+        const raw = await readFile(join(discoverySource, id, 'manifest.json'), 'utf8').catch(() => null);
+        const metadata = this.parseMetadata(id, raw, true);
+        if (metadata) this.discoveredMetadata.set(id, metadata);
+      }
+    }
     let changed = false;
     for (const id of Object.keys(this.inventory)) {
       const manifest = this.inventory[id];
@@ -87,6 +97,14 @@ export class DocumentPluginStore {
         }
       }
       if (valid) {
+        const stored = await readFile(join(installedPath, 'manifest.json'), 'utf8').catch(() => null);
+        const metadata = this.parseMetadata(id, stored) ?? this.discoveredMetadata.get(id);
+        if (metadata) {
+          const expected = JSON.stringify(metadata);
+          if (stored !== expected) await writeFile(join(installedPath, 'manifest.json'), expected);
+          this.installedMetadata.set(id, metadata);
+          this.discoveredMetadata.set(id, metadata);
+        }
         this.installed.add(id);
         changed = true;
       } else {
@@ -114,6 +132,32 @@ export class DocumentPluginStore {
     return Object.fromEntries(
       Object.keys(this.inventory).map(id => [id, this.installed.has(id)]),
     );
+  }
+
+  catalog(): Readonly<Record<string, RendererDocumentPluginMetadata>> {
+    const entries: Record<string, RendererDocumentPluginMetadata> = {};
+    for (const id of Object.keys(this.inventory)) {
+      const metadata = this.installedMetadata.get(id) ?? this.discoveredMetadata.get(id);
+      if (metadata) entries[id] = metadata;
+    }
+    return entries;
+  }
+
+  private parseMetadata(
+    id: string,
+    raw: string | null,
+    packaged = false,
+  ): RendererDocumentPluginMetadata | undefined {
+    if (!raw || !this.inventory[id]?.metadataSha256) return undefined;
+    try {
+      const parsed = JSON.parse(raw);
+      const metadata = packaged ? { ...parsed.display, contribution: parsed.contribution } : parsed;
+      const digest = createHash('sha256').update(JSON.stringify(metadata)).digest('hex');
+      if (digest === this.inventory[id].metadataSha256) return metadata;
+    } catch {
+      return undefined;
+    }
+    return undefined;
   }
 
   entry(id: DocumentPluginId): string | null {
@@ -216,10 +260,20 @@ export class DocumentPluginStore {
           await mkdir(dirname(output), { recursive: true });
           await writeFile(output, body);
         }
+        const rawManifest = archive
+          ? await (archive.file('manifest.json') ?? archive.file(id + '/manifest.json'))?.async('string')
+          : await readFile(join(source, 'manifest.json'), 'utf8').catch(() => null);
+        const metadata = this.parseMetadata(id, rawManifest ?? null, true);
+        if (payload.metadataSha256 && !metadata) throw new Error('插件声明与此版本不匹配：' + id);
+        if (metadata) await writeFile(join(temporary, 'manifest.json'), JSON.stringify(metadata));
         await writeFile(join(temporary, '.ready'), fingerprint(payload));
         await rm(join(this.root, id), { recursive: true, force: true });
         await rename(temporary, join(this.root, id));
         await rm(join(this.root, `${id}.removed`), { force: true });
+        if (metadata) {
+          this.installedMetadata.set(id, metadata);
+          this.discoveredMetadata.set(id, metadata);
+        }
         this.installed.add(id);
         this.emitChange();
       } finally {
@@ -237,6 +291,7 @@ export class DocumentPluginStore {
         await writeFile(join(this.root, `${id}.removed`), '');
         await rename(path, join(removed, id));
         this.installed.delete(id);
+        this.installedMetadata.delete(id);
         this.emitChange();
       } finally {
         await rm(removed, { recursive: true, force: true });

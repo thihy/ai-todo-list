@@ -17,21 +17,22 @@ Desktop 在运行时进行两次查找。先用文档类型找到编辑器声明
 
 ~~~mermaid
 flowchart TD
-    M["Office manifest：docx / xlsx / pptx"] --> R["构建生成渲染器 manifest"]
+    M["Office manifest：docx / xlsx / pptx"] --> R["插件包 manifest.json"]
     P["Office payload：React 组件和样式"] --> B["Vite 构建及插件打包"]
     B --> I["主进程提供已安装插件的 JS / CSS URL"]
     I --> L["渲染器加载 CSS 并动态 import JS"]
-    R --> C["composeEditorRegistry"]
+    R --> I["composeEditorRegistry"]
     L --> C
     C --> D["DocumentsView 按 docx 渲染 Editor"]
     D --> W["Office 组件通过 IPC 获取并挂载 webview"]
 ~~~
 
-1. **生成声明。** Office 的 manifest 声明文档类型、扩展名、显示名和新建默认标题。scripts/renderer-composition.mjs 把它纳入发布时已审核的 manifest 列表，生成脚本将声明写入 Desktop 的渲染器 manifest。这个阶段传递的是元数据，组件代码保留在独立入口中。 [Office manifest](../../../packages/plugin-editor-office/src/renderer/manifest.ts) · [声明生成脚本](../../../scripts/generate-renderer-manifests.mjs)
+1. **发布插件声明。** 各插件声明文档类型、扩展名、显示名称和新建默认标题。打包脚本把这份声明连同插件管理用的名称、简介和图标写入插件包内的 manifest.json。随应用发布的资产清单保存元数据摘要。 [Office manifest](../../../packages/plugin-editor-office/src/renderer/manifest.ts) · [插件打包脚本](../../../scripts/stage-document-plugins.mjs)
 2. **构建模块。** Electron Vite 读取插件 package.json 的 todoPackage.documentPlugin，把 payload.tsx 编译为独立的文档插件入口。打包脚本收集入口的 JS、依赖、CSS 和 Word、Excel、PPT 的嵌入页面，生成可安装的插件包。 [Vite 配置](../../../electron.vite.config.ts) · [插件打包脚本](../../../scripts/stage-document-plugins.mjs)
-3. **把安装状态转换成组件。** useDocumentPluginRuntime 读取主进程返回的插件状态，从启用的声明中收集 payloadId 并去重。生产加载器先加载 CSS，再用安装状态里的入口 URL 执行动态 import，读取模块导出的 documentPlugin。模块按 payloadId 和 generation 缓存。安装状态变化时，运行时重新组合注册表，卸载的插件会清理缓存和样式。 [插件运行时](../../../packages/desktop/app/renderer/contributions/document-plugin-runtime.ts) · [生产加载器](../../../packages/desktop/app/renderer/contributions/document-plugin-loader.ts)
-4. **按文档类型渲染。** composeEditorRegistry 把声明的标签和创建选项与模块导出的 Editor、beforeExit 等合到同一条记录。打开 Word 标签时，DocumentsView 用文件列表返回的 kind 查到 docx 的记录，并渲染其中的 Editor。安装未完成、模块加载中和加载失败分别有对应界面。 [注册表组装](../../../packages/desktop/app/renderer/contributions/pane-adapters.tsx) · [文档宿主](../../../packages/documents/src/renderer/components/DocumentsView.tsx)
-5. **启动嵌入编辑器。** Office React 组件接收 todoId 和 fileName，调用 document.openOffice。主进程校验插件可用性并解析任务文件路径，然后返回嵌入页面的 src 和 partition。组件据此创建 Electron webview。React 组件负责嵌入和显示状态，实际文档编辑发生在 webview 内。 [Office 组件](../../../packages/plugin-editor-office/src/renderer/payload.tsx) · [IPC 处理](../../../packages/desktop/app/main/ipc/document-handlers.ts)
+3. **运行时发现。** 主进程读取随发行版提供的各插件 manifest，校验摘要后形成可安装目录。已安装插件从本地安装目录读取声明。插件状态通过 IPC 同时提供目录和可用模块入口，所以设置页和已有文档可以显示未安装插件，自然也可以在卸载后显示重装入口。
+4. **把安装状态转换成组件。** useDocumentPluginRuntime 读取主进程返回的插件状态，从启用的声明中收集 payloadId 并去重。生产加载器先加载 CSS，再用安装状态里的入口 URL 执行动态 import，读取模块导出的 documentPlugin。模块按 payloadId 和 generation 缓存。安装状态变化时，运行时重新组合注册表，卸载的插件会清理缓存和样式。 [插件运行时](../../../packages/desktop/app/renderer/contributions/document-plugin-runtime.ts) · [生产加载器](../../../packages/desktop/app/renderer/contributions/document-plugin-loader.ts)
+5. **按文档类型渲染。** composeEditorRegistry 把声明的标签和创建选项与模块导出的 Editor、beforeExit 等合到同一条记录。打开 Word 标签时，DocumentsView 用文件列表返回的 kind 查到 docx 的记录，并渲染其中的 Editor。安装未完成、模块加载中和加载失败分别有对应界面。 [注册表组装](../../../packages/desktop/app/renderer/contributions/pane-adapters.tsx) · [文档宿主](../../../packages/documents/src/renderer/components/DocumentsView.tsx)
+6. **启动嵌入编辑器。** Office React 组件接收 todoId 和 fileName，调用 document.openOffice。主进程校验插件可用性并解析任务文件路径，然后返回嵌入页面的 src 和 partition。组件据此创建 Electron webview。React 组件负责嵌入和显示状态，实际文档编辑发生在 webview 内。 [Office 组件](../../../packages/plugin-editor-office/src/renderer/payload.tsx) · [IPC 处理](../../../packages/desktop/app/main/ipc/document-handlers.ts)
 
 ## Cordis 在哪一层
 
@@ -53,7 +54,7 @@ DocumentsView 在存在 beforeExit 时注册当前编辑器的守卫，并在切
 ## 新增一种编辑器需要接哪几层
 
 1. 在插件里提供 manifest 和 documentPlugin 导出，声明支持的文档类型，并实现 Editor。按需要声明内容管理、全屏和离开行为。
-2. 在发布组合中加入 manifest，为插件包配置独立的 rendererEntry 和 sourceEntry。需要在开发模式加载时，将插件入口加入开发加载器的映射。
+2. 在插件 package.json 的 documentPlugin 字段指定声明导出、显示信息、rendererEntry 和 sourceEntry。发行时构建脚本会收集该包，运行时从发行目录发现它。需要在开发模式加载时，将插件入口加入开发加载器的映射。
 3. 如果格式需要自己的文件识别、创建或版本处理，在主进程接入文档后端注册机制。后端通过文件扩展名识别 kind，渲染端通过同一 kind 找组件。
 4. 通过新建菜单、打开已有文件、卸载后的安装提示以及重装流程验证接入。有未保存内容时，验证取消关闭后仍可继续编辑。
 

@@ -14,6 +14,7 @@ export function registerDocumentPluginHandlers(
       return okResult({
         managed: true,
         editors,
+        catalog: plugins.catalog(),
         entries: Object.fromEntries(
           Object.keys(editors).map(id => [
             id,

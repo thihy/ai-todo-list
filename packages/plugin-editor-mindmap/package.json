@@ -48,6 +48,8 @@
     "protocolSource": "src/protocol",
     "documentPlugin": {
       "id": "mindmap",
+      "manifestExport": "mindmapManifest",
+      "display": {"name": "思维导图", "description": "用分支梳理想法和任务结构。", "icon": "脑"},
       "rendererEntry": "document-plugin-mindmap",
       "sourceEntry": "src/document-plugin-mindmap.tsx",
       "publicFiles": ["licenses/simple-mind-map.txt"],

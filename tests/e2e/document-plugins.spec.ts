@@ -47,7 +47,17 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
         Object.assign(contents, { officeTestErrors: errors });
       });
     });
-    expect(await action('status')).toMatchObject({ ok: true, data: { editors: { office: packaged } } });
+    expect(await action('status')).toMatchObject({
+      ok: true,
+      data: {
+        editors: { office: packaged },
+        catalog: { office: { name: 'Office', contribution: { editorEntries: [
+          expect.objectContaining({ documentKinds: ['docx'] }),
+          expect.objectContaining({ documentKinds: ['xlsx'] }),
+          expect.objectContaining({ documentKinds: ['pptx'] }),
+        ] } } },
+      },
+    });
     if (!packaged) expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
     for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
       expect(existsSync(resolve(installed, page))).toBe(true);

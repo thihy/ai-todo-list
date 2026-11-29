@@ -272,7 +272,7 @@ function bootstrap(userDataDir: string): void {
       const useStagedDefaults = app.isPackaged ||
         !hasExplicitUserDataArgument(app.commandLine, process.argv);
       const defaultPluginSource = useStagedDefaults && existsSync(stagedPlugins) ? stagedPlugins : undefined;
-      await plugins.initialize(defaultPluginSource);
+      await plugins.initialize(defaultPluginSource, stagedPlugins);
       coreHandlers.capture(() => registerDocumentPluginHandlers(plugins, defaultPluginSource));
       const rendererAssets = {
         rendererRoot,

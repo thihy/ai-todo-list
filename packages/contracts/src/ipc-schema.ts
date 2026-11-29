@@ -567,13 +567,8 @@ export interface IpcRegistry {
   'automation.run': IpcChannel<{ id: string }, IpcResult<AutomationRun>>;
   'app.compact': IpcChannel<{ enabled: boolean; todoId?: string }, IpcResult<void>>;
   'app.documentPlugins': IpcChannel<
-    { action: 'status' | 'install' | 'remove'; id?: 'drawing' | 'mindmap' | 'office' },
-    IpcResult<{
-      managed: boolean;
-      editors: Record<string, boolean>;
-      drawing?: boolean;
-      mindmap?: boolean;
-    }>
+    { action: 'status' | 'install' | 'remove'; id?: string },
+    IpcResult<import('./renderer-api.js').RendererDocumentPluginStatus>
   >;
   'app.compactSize': IpcChannel<{ count: number }, IpcResult<void>>;
   'app.compactConfigure': IpcChannel<{ enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }, IpcResult<import('./compact-preferences.js').CompactPreferences>>;

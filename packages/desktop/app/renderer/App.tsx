@@ -524,10 +524,7 @@ export const App: React.FC<AppProps> = ({
         toastBus: toast,
       }
     : undefined;
-  const documentPluginRuntime = useDocumentPluginRuntime(
-    contributions.editorEntries,
-    contributions.toolPresentations,
-  );
+  const documentPluginRuntime = useDocumentPluginRuntime();
   const editors = documentPluginRuntime.editors;
   const toolPresentations = documentPluginRuntime.toolPresentations;
   const taskDetailRuntime: AppPaneRuntime['taskDetail'] = taskDetailContribution

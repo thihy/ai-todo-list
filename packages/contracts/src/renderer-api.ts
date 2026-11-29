@@ -307,7 +307,15 @@ export interface RendererInboxAttachment {
 
 export type RendererDocumentEditorId = string;
 
+export interface RendererDocumentPluginMetadata {
+  readonly name: string;
+  readonly description: string;
+  readonly icon: string;
+  readonly contribution: import('./renderer-contributions.js').RendererContributionManifest;
+}
+
 export interface RendererDocumentPluginStatus {
+  catalog?: Readonly<Record<string, RendererDocumentPluginMetadata>>;
   managed: boolean;
   editors: Readonly<Record<string, boolean>>;
   entries: Readonly<Record<string, string | null>>;

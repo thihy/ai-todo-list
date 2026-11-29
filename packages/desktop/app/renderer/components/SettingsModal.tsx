@@ -1543,17 +1543,11 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
   </div>
 );
 
-const documentPluginCatalog = [
-  { id: 'drawing', name: 'Excalidraw', description: '绘制流程图、示意图和手绘草稿。', icon: 'E' },
-  { id: 'mindmap', name: '思维导图', description: '用分支梳理想法和任务结构。', icon: '脑' },
-  { id: 'office', name: 'Office', description: '编辑文档、电子表格和演示文稿。', icon: 'O' },
-] as const;
-
 function DocumentPluginsPane() {
   const { status, pending, loading, error, refresh, install, remove } = useDocumentPluginController();
   const [query, setQuery] = React.useState('');
   const search = query.trim().toLocaleLowerCase();
-  const plugins = status ? documentPluginCatalog.filter(({ id, name, description }) =>
+  const plugins = status ? Object.entries(status.catalog ?? {}).map(([id, metadata]) => ({ id, ...metadata })).filter(({ id, name, description }) =>
     Object.hasOwn(status.editors, id) &&
     `${id} ${name} ${description}`.toLocaleLowerCase().includes(search),
   ) : [];
