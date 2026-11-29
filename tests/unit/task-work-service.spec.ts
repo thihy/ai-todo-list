@@ -1,0 +1,50 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, vi } from 'vitest';
+import { TaskMetaStore } from '../../packages/desktop/app/main/files/task-meta';
+import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
+import { TaskWorkService } from '../../packages/desktop/app/main/files/task-work-service';
+import { WORK_CONFIRM_MS, WORK_SEGMENT_MS, workElapsed } from '../../packages/desktop/app/shared/task-work';
+import { localDateKey } from '../../packages/desktop/app/shared/compact-tasks';
+
+it('persists one running session, excludes pauses, and ends overdue sessions without completing tasks', () => {
+  const root = mkdtempSync(join(tmpdir(), 'task-work-'));
+  try {
+    const store = new TaskMetaStore(root);
+    const repo = new TodoRepo(undefined, { store });
+    const group = repo.create({ kind: 'group', title: '大项' });
+    const task = repo.create({ parentId: group.id, title: '核对清单' });
+    const other = repo.create({ title: '更新周报' });
+    const changed = vi.fn();
+    let now = Date.now();
+    const service = new TaskWorkService(store, changed, () => now);
+    expect(() => service.command(group.id, 'start')).toThrow();
+    service.command(task.id, 'start');
+    expect(repo.get(task.id)).toMatchObject({ parentId: group.id, plannedFor: localDateKey(new Date(now)), status: 'doing' });
+    expect(store.read(task.id).workEvents).toEqual([{ title: task.title, action: 'start', at: now }]);
+    now += 25000;
+    service.command(other.id, 'start');
+    expect(service.running()?.id).toBe(other.id);
+    expect(store.read(task.id).workSession).toEqual({ startedAt: null, elapsedMs: 25000 });
+    now += 3600000;
+    service.command(task.id, 'resume');
+    expect(service.running()?.id).toBe(task.id);
+    expect(store.read(task.id).workSession).toEqual({ startedAt: now, elapsedMs: 25000 });
+    now += WORK_SEGMENT_MS - 25000;
+    expect(service.tick()?.id).toBe(task.id);
+    expect(workElapsed(store.read(task.id).workSession!, now + 200)).toBe(WORK_SEGMENT_MS);
+    service.command(task.id, 'continue');
+    expect(service.tick()).toBeUndefined();
+    now += WORK_SEGMENT_MS + WORK_CONFIRM_MS;
+    const restarted = new TaskMetaStore(root);
+    const afterRestart = new TaskWorkService(restarted, changed, () => now);
+    expect(afterRestart.tick()).toBeUndefined();
+    expect(afterRestart.running()).toBeUndefined();
+    expect(restarted.read(task.id)).toMatchObject({ status: 'doing', doneAt: null, parentId: group.id });
+    expect(restarted.read(task.id).workSession).toBeUndefined();
+    expect(restarted.read(task.id).workEvents?.at(-1)?.action).toBe('timeout');
+    expect(() => afterRestart.command(task.id, 'continue')).toThrow();
+    expect(changed).toHaveBeenCalled();
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
