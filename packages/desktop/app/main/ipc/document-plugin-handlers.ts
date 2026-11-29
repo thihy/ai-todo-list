@@ -5,7 +5,6 @@ import { failResult, okResult, register } from './router';
 
 export function registerDocumentPluginHandlers(
   plugins: DocumentPluginStore | null,
-  removeOffice: (remove: () => Promise<void>) => Promise<void>,
 ): void {
   register('app.documentPlugins', async (event, request) => {
     const state = () =>
@@ -44,8 +43,7 @@ export function registerDocumentPluginHandlers(
         const archive = selected.filePaths[0];
         if (!selected.canceled && archive) await plugins.install(id, archive);
       } else if (request.action === 'remove') {
-        if (id === 'office') await removeOffice(() => plugins.remove(id));
-        else await plugins.remove(id);
+        await plugins.remove(id);
       } else {
         return failResult('invalid_action', '未知的文档插件操作');
       }
