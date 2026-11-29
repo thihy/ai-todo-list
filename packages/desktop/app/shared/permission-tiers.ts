@@ -9,6 +9,8 @@
 export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'automation_list',
   'calendar_lookupHolidays',
+  'calendar_listDays',
+  'calendar_listTasks',
   'skill_list',
   'appLink_list', 'appLink_presets', 'appLink_discover', 'appLink_inspectProtocol', 'appLink_preview', 'appLink_linkList',
   'ai_health',
@@ -37,6 +39,7 @@ export const NOTIFY_UNDO_TOOLS: ReadonlySet<string> = new Set([
   'todo_update',
   'todo_batchUpdate',
   'todo_planForToday',
+  'calendar_scheduleTask',
   'todo_unplan',
   'subtasks_add',
   'subtasks_complete',
