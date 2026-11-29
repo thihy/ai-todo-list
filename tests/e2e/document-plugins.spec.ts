@@ -4,6 +4,31 @@ import { dirname, resolve } from 'node:path';
 import { launchApp } from './helpers';
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
+test('installs, removes and reinstalls the Office release ZIP without restarting', async () => {
+  test.skip(!process.env.TODO_E2E_DOCUMENT_PLUGINS, 'Requires the thin release build and local plugin payloads');
+  const { app, win, dataDir } = await launchApp({ compactWindow: { enabled: false } });
+  const action = (action: 'status' | 'install' | 'remove') =>
+    win.evaluate(request => window.todoList.app.documentPlugins(request), { action, id: 'office' as const });
+  try {
+    const archive = resolve('dist', `ai-todo-list-plugin-office-${version}.zip`);
+    const installed = resolve(dirname(dataDir), 'document-plugins', 'office');
+    expect(existsSync(archive)).toBe(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+    }, archive);
+    expect(await action('status')).toMatchObject({ ok: true, data: { editors: { office: false } } });
+    expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
+    for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
+      expect(existsSync(resolve(installed, page))).toBe(true);
+    }
+    expect(await action('remove')).toMatchObject({ ok: true, data: { editors: { office: false } } });
+    expect(existsSync(installed)).toBe(false);
+    expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
+  } finally {
+    await app.close();
+  }
+});
+
 test('loads independently installed editors and preserves documents on removal', async () => {
   test.skip(!process.env.TODO_E2E_DOCUMENT_PLUGINS, 'Requires the thin release build and local plugin payloads');
   test.setTimeout(90_000);
