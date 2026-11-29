@@ -1,0 +1,46 @@
+.task-work-pinned {
+  margin: 10px 12px 8px;
+  box-sizing: border-box;
+  flex: none;
+  min-width: 0;
+  max-height: 158px;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--fg-secondary) 48%, var(--border-strong));
+  border-inline-start: 3px solid var(--accent-primary);
+  border-radius: 6px;
+  background: var(--bg-canvas);
+}
+.task-work-pinned-row {
+  display: flex; align-items: center; gap: 7px; min-width: 0; height: 38px;
+  padding: 0 6px 0 10px;
+}
+.task-work-pinned-row + .task-work-pinned-row { border-top: 1px solid var(--border-subtle); }
+.task-work-pinned-row > svg { flex: none; color: var(--accent-primary); }
+.task-work-pinned-title {
+  flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: 13px; font-weight: 600; background: transparent; border: 0; padding: 0;
+  color: var(--fg-primary); cursor: pointer;
+}
+.task-work-controls { display: inline-flex; align-items: center; gap: 2px; flex: none; white-space: nowrap; }
+.task-work-controls button {
+  display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0;
+  background: transparent; color: var(--fg-secondary); border-radius: 4px; cursor: pointer;
+}
+.task-work-controls button:first-of-type { color: var(--accent-primary); }
+.task-work-controls button:hover { background: var(--bg-hover); }
+.task-work-controls button:disabled { opacity: .5; cursor: wait; }
+.task-work-time { margin-inline-end: 3px; font-size: 11px; color: var(--accent-primary); font-variant-numeric: tabular-nums; }
+.task-work-pinned .task-work-time { color: var(--fg-secondary); }
+.task-work-time.is-paused { color: var(--fg-muted); }
+.task-work-error { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.compact-view .task-work-controls { gap: 0; }
+.compact-view .task-work-controls button { width: 23px; height: 23px; }
+.compact-view__row.is-working { background: var(--bg-hover); }
+.work-reminder { box-sizing: border-box; min-height: 100vh; padding: 14px 16px; border: 1px solid var(--border-default); background: var(--bg-canvas); }
+.work-reminder h1 { font-size: 16px; margin: 0 0 6px; }
+.work-reminder p { margin: 0 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-reminder-note { font-size: 12px; color: var(--fg-secondary); }
+.work-reminder footer { display: flex; gap: 8px; margin-top: 10px; }
+.work-reminder button { flex: 1; padding: 5px; border: 1px solid var(--border-default); border-radius: 5px; color: var(--fg-primary); }
+.work-reminder footer button:first-child { background: var(--accent-primary); color: var(--fg-on-accent); }
+.work-reminder .work-reminder-close { position: absolute; top: 10px; right: 10px; border: 0; background: transparent; cursor: pointer; }

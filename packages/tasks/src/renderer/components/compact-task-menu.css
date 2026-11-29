@@ -1,0 +1,26 @@
+html:has(.compact-task-menu), body:has(.compact-task-menu), #root:has(.compact-task-menu) {
+  min-width: 0; min-height: 0; margin: 0; width: 100%; height: 100%; background: transparent;
+}
+.compact-task-menu {
+  position: relative; height: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--border-strong);
+  border-radius: 8px; color: var(--fg-primary); background: var(--bg-canvas); font-size: 12px;
+}
+.compact-task-menu button {
+  min-width: 0; border: 0; border-radius: 4px; padding: 0 4px; height: 27px;
+  color: inherit; background: transparent; cursor: pointer; white-space: nowrap;
+}
+.compact-task-menu button:hover { background: var(--bg-hover); }
+.compact-task-menu button[aria-pressed="true"] { color: var(--accent-primary); background: var(--bg-active); }
+.compact-task-menu button:focus-visible { outline: 1px solid var(--accent-primary); outline-offset: -1px; }
+.compact-task-menu__status, .compact-task-menu__priority, .compact-task-menu__more {
+  display: flex; align-items: center; gap: 4px;
+}
+.compact-task-menu__status button, .compact-task-menu__more button {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+.compact-task-menu__ring { width: 16px; height: 16px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%; }
+.compact-task-menu__priority { margin: 4px 0; padding: 4px 0; border-block: 1px solid var(--border-subtle); }
+.compact-task-menu__priority > span { color: var(--fg-secondary); display: flex; align-items: center; gap: 4px; }
+.compact-task-menu__priority > div { display: flex; flex: 1; border: 1px solid var(--border-default); border-radius: 5px; }
+.compact-task-menu__priority button { flex: 1; height: 25px; }
+.compact-task-menu__error { position: absolute; inset: auto 5px 4px; margin: 0; padding: 5px; background: var(--bg-canvas); color: var(--accent-danger); }
