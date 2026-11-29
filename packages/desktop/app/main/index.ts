@@ -268,23 +268,7 @@ function bootstrap(userDataDir: string): void {
             JSON.parse(readFileSync(inventoryPath, 'utf8')),
           )
         : null;
-      await plugins?.initialize();
-      let officeRemovalPending = false;
-      let officeOpener: (((path: string) => Promise<boolean>) & { closeAll(): Promise<boolean> }) | undefined;
-      let officeOpening: Promise<boolean> | undefined;
-      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins, async remove => {
-        if (officeRemovalPending) throw new Error('Office 插件正在卸载');
-        officeRemovalPending = true;
-        try {
-          await officeOpening?.catch(() => undefined);
-          if (officeOpener && !(await officeOpener.closeAll())) {
-            throw new Error('Office 编辑器仍有打开的文档，已取消卸载');
-          }
-          await remove();
-        } finally {
-          officeRemovalPending = false;
-        }
-      }));
+      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins));
       if (!process.env['ELECTRON_RENDERER_URL']) {
         installApplicationProtocol(protocol, {
           rendererRoot,
@@ -544,33 +528,6 @@ function bootstrap(userDataDir: string): void {
       installRouter();
       const appLinks = new LinkAppStore(settings);
       const { registerAppFocusHandlers } = await import('./ipc/app-handlers');
-      const officeEntry = './office-host.js';
-      const launchOffice = async (path: string): Promise<boolean> => {
-        if (!/\.(docx|xlsx|pptx)$/i.test(path)) return false;
-        if (plugins && !plugins.available('office')) return false;
-        officeOpener ??= (await import(officeEntry)).createOfficeDocumentOpener(
-          __dirname,
-          process.env['ELECTRON_RENDERER_URL'] ?? (plugins ? 'app://todo-list/' : undefined),
-          plugins && !process.env['ELECTRON_RENDERER_URL']
-            ? (editorSession: Electron.Session) => installApplicationProtocol(editorSession.protocol, {
-                rendererRoot,
-                resolveAsset: relativePath => plugins.asset(relativePath),
-                fetchFile: filePath => net.fetch(pathToFileURL(filePath).href),
-              })
-            : undefined,
-        ) as NonNullable<typeof officeOpener>;
-        return officeOpener!(path);
-      };
-      const openOfficeDocument = async (path: string): Promise<boolean> => {
-        if (!/\.(docx|xlsx|pptx)$/i.test(path)) return false;
-        if (officeRemovalPending || officeOpening) throw new Error('Office 编辑器正忙，请稍后重试');
-        officeOpening = launchOffice(path);
-        try {
-          return await officeOpening;
-        } finally {
-          officeOpening = undefined;
-        }
-      };
       coreHandlers.capture(() => {
         registerStartupHandler(retryHooks);
         registerInteractionHandlers();
@@ -593,7 +550,6 @@ function bootstrap(userDataDir: string): void {
           taskMeta,
           documentImporters,
           documentEditors,
-          openOfficeDocument,
           () => plugins?.available('office') ?? true,
         );
         registerAppLinkHandlers(appLinks, links);

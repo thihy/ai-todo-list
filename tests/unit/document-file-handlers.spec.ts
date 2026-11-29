@@ -109,7 +109,6 @@ describe('local document and link IPC', () => {
       taskMeta,
       importers,
       documentEditors,
-      undefined,
       officeAvailable,
     );
   });
