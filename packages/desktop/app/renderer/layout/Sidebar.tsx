@@ -18,14 +18,16 @@ import React, { useRef } from 'react';
 import type { ListFilter } from '@ai-todo/app-ui';
 import { UserMenu } from '../components/UserMenu';
 import { useTodos } from '../hooks/useTodoListApi';
-import { IconSettings } from '../components/icons';
+import { IconCalendar, IconSettings } from '../components/icons';
 import './sidebar-navigation.css';
 
 export const Sidebar: React.FC<{
   listFilter: ListFilter;
   onSelectFilter: (f: ListFilter) => void;
   onOpenSettings: () => void;
-}> = ({ listFilter, onSelectFilter, onOpenSettings }) => {
+  calendarActive?: boolean;
+  onOpenCalendar: () => void;
+}> = ({ listFilter, onSelectFilter, onOpenSettings, calendarActive, onOpenCalendar }) => {
   const { data } = useTodos({});
   const petToggleBusy = useRef(false);
   const togglePet = async () => {
@@ -38,7 +40,7 @@ export const Sidebar: React.FC<{
       await window.todoList.pet.configure(visible ? { enabled: false } : { enabled: true, panelOpen: true });
     } finally { petToggleBusy.current = false; }
   };
-  const taskViewActive = ['all', 'today', 'non-today'].includes(listFilter.kind);
+  const taskViewActive = !calendarActive && ['all', 'today', 'non-today'].includes(listFilter.kind);
   const taskCount = data.filter(t => t.kind !== 'group').length;
   return (
   <nav className="sidebar" aria-label="侧边导航">
@@ -53,6 +55,11 @@ export const Sidebar: React.FC<{
       <Glyph name="list" />
       <span className="sidebar__label">任务</span>
       <span className="sidebar__count">{taskCount}</span>
+    </button>
+    <button type="button" className={calendarActive ? 'sidebar__item is-active' : 'sidebar__item'}
+      aria-label="日历" title="日历" aria-current={calendarActive ? 'page' : undefined}
+      onClick={onOpenCalendar}>
+      <IconCalendar size={22} /><span className="sidebar__label">日历</span>
     </button>
     <div className="sidebar__spacer" />
     <button type="button" className="sidebar__item" title="显示 / 隐藏桌宠" aria-label="显示 / 隐藏桌宠"

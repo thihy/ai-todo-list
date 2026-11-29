@@ -23,6 +23,7 @@ import { validateShellExecutionMode, type SandboxNetworkMode, type ShellExecutio
 import type { AppLogLevel, AppSettingsChange } from '@ai-todo/contracts';
 
 export interface PersistedSettings {
+  calendarDays?: import('@ai-todo/contracts').CalendarDayMarks;
   shellExecutionMode: ShellExecutionMode;
   compactWindow: import('../../shared/compact-preferences').CompactPreferences;
   provider: AIProvider;
@@ -408,6 +409,7 @@ export class SettingsStore {
           ? Boolean(activeCustom?.baseUrl.trim() && activeCustom.model.trim())
           : Boolean(v.apiKey);
     return {
+      calendarDays: v.calendarDays ?? {},
       provider: v.provider,
       shellExecutionMode: v.shellExecutionMode,
       apiKeyRedacted: v.apiKey

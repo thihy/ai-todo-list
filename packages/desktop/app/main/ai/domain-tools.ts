@@ -1,3 +1,6 @@
+import type { CalendarDayMark } from '@ai-todo/contracts';
+import { validateCalendarDate, validateCalendarMark } from '../settings/calendar';
+import { emitSettingsChanged } from '../ipc/settings-handlers';
 import { logger } from '../logger';
 import * as gitHistory from '../git-history';
 import { resolveEndpoint, healthCheck } from './endpoints';
@@ -30,6 +33,144 @@ export function registerDomainTools(
     render: renderJson,
     presentationMeta: (_args: unknown, value: unknown): unknown => value,
   };
+  const dateRange = {
+    start: { type: 'string', required: true, description: 'Inclusive start, YYYY-MM-DD' },
+    end: { type: 'string', required: true, description: 'Inclusive end, YYYY-MM-DD' },
+  };
+  function calendarRange(start: string, end: string): string[] {
+    validateCalendarDate(start);
+    validateCalendarDate(end);
+    const first = Date.parse(start);
+    const count = (Date.parse(end) - first) / 86_400_000 + 1;
+    if (count < 1 || count > 366) throw new Error('日期范围须为 1 到 366 天');
+    return Array.from({ length: count }, (_, index) =>
+      new Date(first + index * 86_400_000).toISOString().slice(0, 10));
+  }
+
+  reg(defineTool({
+    name: 'calendar_listDays',
+    description: 'Read calendar workday settings and notes for an inclusive date range. Pass modifiedOnly to return only dates with explicit stored settings, including holiday imports.',
+    parameters: { ...dateRange, modifiedOnly: { type: 'boolean' } },
+    output: jsonOutput,
+    execute: async ({ start, end, modifiedOnly }: { start: string; end: string; modifiedOnly?: boolean }) => {
+      const marks = settings.get().calendarDays ?? {};
+      return calendarRange(start, end).filter(date => !modifiedOnly || Object.hasOwn(marks, date)).map(date => {
+        const mark = marks[date];
+        return { date, working: mark?.working ?? ![0, 6].includes(new Date(date).getUTCDay()),
+          label: mark?.label ?? null, modified: Boolean(mark), source: mark?.source ?? null };
+      });
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_setDay',
+    description: 'Edit one date configuration as explicitly requested. Optionally set working or label, leaving omitted fields intact. Use an empty label to clear the note, or reset=true to restore weekday defaults and remove the note.',
+    parameters: {
+      date: { type: 'string', required: true },
+      working: { type: 'boolean' },
+      label: { type: 'string', description: 'Zero to four characters, or empty to clear' },
+      reset: { type: 'boolean' },
+    },
+    output: jsonOutput,
+    execute: async ({ date, working, label, reset }: { date: string; working?: boolean; label?: string; reset?: boolean }) => {
+      validateCalendarDate(date);
+      if (!reset && working === undefined && label === undefined) throw new Error('请提供要修改的日期属性');
+      const calendarDays = { ...settings.get().calendarDays };
+      if (reset) delete calendarDays[date];
+      else {
+        const previous = calendarDays[date];
+        calendarDays[date] = validateCalendarMark({
+          working: working ?? previous?.working ?? ![0, 6].includes(new Date(date).getUTCDay()),
+          label: label ?? previous?.label,
+        });
+      }
+      settings.patch({ calendarDays });
+      emitSettingsChanged();
+      return { date, mark: calendarDays[date] ?? null };
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_listTasks',
+    description: 'List active calendar tasks by plannedFor (activation date) in an inclusive date range. Includes scheduled subtasks. Excludes groups, archived and deleted tasks.',
+    parameters: dateRange,
+    output: jsonOutput,
+    execute: async ({ start, end }: { start: string; end: string }) => {
+      const dates = new Set(calendarRange(start, end));
+      return repo.list({}).filter(task => task.kind !== 'group' && task.plannedFor && dates.has(task.plannedFor))
+        .sort((a, b) => (a.plannedFor ?? '').localeCompare(b.plannedFor ?? ''))
+        .map(({ id, title, status, parentId, plannedFor }) => ({ id, title, status, parentId, plannedFor }));
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_scheduleTask',
+    description: 'Schedule or reschedule a real active task by updating only plannedFor, its activation date. Resolve the task via todo_search, todo_list, or calendar_listTasks first. Pass an empty date to remove it from the calendar.',
+    parameters: { id: { type: 'string', required: true }, date: { type: 'string', required: true } },
+    output: jsonOutput,
+    execute: async ({ id, date }: { id: string; date: string }) => {
+      if (date !== '') validateCalendarDate(date);
+      const task = repo.get(id);
+      if (!task || task.kind === 'group' || task.archivedAt || task.deletedAt) throw new Error('找不到可安排的任务');
+      return repo.update(id, { plannedFor: date || null });
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_lookupHolidays',
+    description: 'Fetch nationwide public holidays online for a country and year. Coverage varies by country. This source does not establish make-up workdays. For official regional schedules or make-up workdays, read the relevant public government source using web_fetch.',
+    parameters: {
+      country: { type: 'string', required: true },
+      year: { type: 'number', required: true },
+    },
+    output: jsonOutput,
+    execute: async ({ country, year }: { country: string; year: number }) => {
+      if (!/^[A-Za-z]{2}$/.test(country) || !Number.isInteger(year) || year < 1900 || year > 2100) {
+        throw new Error('请输入两位国家代码和有效年份');
+      }
+      const source = 'https://date.nager.at/api/v3/PublicHolidays/' + year + '/' + country.toUpperCase();
+      const response = await fetch(source, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
+      if (!response.ok) throw new Error('无法查询该国家和年份的节假日');
+      const holidays = await response.json() as Array<{ date: string; localName: string; global: boolean; types: string[] }>;
+      return { source, holidays: holidays.filter(day => day.global && day.types.includes('Public'))
+        .map(({ date, localName }) => ({ date, localName, working: false })) };
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_importHolidays',
+    description: 'Write verified holiday schedule entries only when the user asks to import them. First consult calendar_lookupHolidays or a public government schedule via web_fetch. Include the source URL and entriesJson, an array of {date, working, label}. Use YYYY-MM-DD and one optional short label of two to four characters per day. Include make-up workdays only when the source explicitly lists them. Existing manual settings are preserved.',
+    parameters: {
+      source: { type: 'string', required: true },
+      entriesJson: { type: 'string', required: true },
+    },
+    output: jsonOutput,
+    execute: async ({ source, entriesJson }: { source: string; entriesJson: string }) => {
+      const url = new URL(source);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('请提供公开 HTTPS 来源');
+      const entries: unknown = JSON.parse(entriesJson);
+      if (!Array.isArray(entries) || entries.length === 0 || entries.length > 366) {
+        throw new Error('每次导入须包含 1 到 366 个日期');
+      }
+      const marks = new Map<string, CalendarDayMark>();
+      for (const entry of entries) {
+        validateCalendarDate(entry?.date);
+        if (marks.has(entry.date)) throw new Error('导入包含重复日期：' + entry.date);
+        marks.set(entry.date, { ...validateCalendarMark(entry), source: url.href });
+      }
+      const calendarDays = { ...settings.get().calendarDays };
+      const skipped: string[] = [];
+      const updated: string[] = [];
+      for (const [date, mark] of marks) {
+        if (calendarDays[date] && !calendarDays[date].source) {
+          skipped.push(date);
+          continue;
+        }
+        calendarDays[date] = mark;
+        updated.push(date);
+      }
+      if (updated.length) {
+        settings.patch({ calendarDays });
+        emitSettingsChanged();
+      }
+      return { source: url.href, updated, skipped };
+    },
+  }));
   for (const definition of assistantToolDefinitions(
     ctx.get('automation') as AutomationSchedulerService | undefined,
   )) {

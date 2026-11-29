@@ -263,7 +263,15 @@ export interface RendererCustomProvider {
   [key: string]: unknown;
 }
 
+export interface CalendarDayMark {
+  working: boolean;
+  label?: string;
+  source?: string;
+}
+export type CalendarDayMarks = Record<string, CalendarDayMark>;
+
 export interface RendererSettingsSnapshot {
+  calendarDays?: CalendarDayMarks;
   provider: string;
   apiKeyRedacted: string;
   customProviders: RendererCustomProvider[];

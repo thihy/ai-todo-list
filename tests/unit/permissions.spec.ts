@@ -48,6 +48,19 @@ describe('Permission tiers', () => {
     expect(tierFor('todo_get')).toBe('auto');
   });
 
+  it('calendar reads and writes run without an approval prompt', () => {
+    for (const tool of [
+      'calendar_listDays',
+      'calendar_listTasks',
+      'calendar_lookupHolidays',
+      'calendar_setDay',
+      'calendar_importHolidays',
+      'calendar_scheduleTask',
+    ]) {
+      expect(tierFor(tool)).toBe('auto');
+    }
+  });
+
   it('the drawing plugin owns its tool permission declarations', () => {
     const pack = createDrawingAICapabilityPack({
       drawings: {} as never,

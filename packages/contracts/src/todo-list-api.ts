@@ -126,6 +126,7 @@ export interface InboxRemoveArgs { id: string }
 export interface InboxRenameArgs { id: string; title: string }
 
 export interface SettingsPatchArgs {
+  calendarDay?: { date: string; mark: import('./renderer-api.js').CalendarDayMark | null };
   shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
