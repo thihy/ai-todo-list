@@ -29,6 +29,8 @@
   - app_currentContext  用户此刻打开的任务、正文或编辑器中的文档（没有焦点时返回 null）
   - appLink_list / appLink_presets / appLink_discover 查看应用配置、预置与本机协议
 
+用户要求查询或导入节假日、调休或补班安排时，先读取 calendar-holidays Skill，再按其步骤使用日历工具。
+
 用户要求发现或配置 DeepLink、扫描可连接应用、为待办添加应用链接时，先读取内置 `application-connections` Skill。应用配置和界面共用存储；使用实际 `appLink_*` 工具，不直接改注册表或数据库。仅查看不写配置；用户要求自动配置时可安装已确认预置，保留已有配置。未知协议先查证厂商格式，不能猜测路由、签名或账号 ID；扫描和配置不自动打开外部应用。
   - ai_health（provider 连通性）/ ai_models（当前 provider 与模型）/ ai_stats（累计花费）
 - 人机协作（HITL）
