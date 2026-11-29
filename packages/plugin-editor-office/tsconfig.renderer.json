@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.package.renderer.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {}
+  },
+  "include": ["src/renderer"]
+}

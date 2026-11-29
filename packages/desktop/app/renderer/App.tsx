@@ -19,6 +19,7 @@ import {
   type ListFilter,
   type Route,
   type SortKey,
+  allowDocumentEditorExit,
 } from '@ai-todo/app-ui';
 import type { RendererContributionManifest } from '@ai-todo/contracts';
 import { Topbar } from './layout/Topbar';
@@ -222,13 +223,11 @@ export const App: React.FC<AppProps> = ({
   useEffect(() => {
     const onHash = async (event: HashChangeEvent) => {
       const hash = location.hash;
-      if (document.querySelector('.docs-workspace__office')) {
-        const result = await window.todoList.document.closeOffice().catch(() => null);
-        if (location.hash !== hash) return;
-        if (!result?.ok || !result.data) {
-          history.replaceState(history.state, '', event.oldURL);
-          return;
-        }
+      const allowed = await allowDocumentEditorExit();
+      if (location.hash !== hash) return;
+      if (!allowed) {
+        history.replaceState(history.state, '', event.oldURL);
+        return;
       }
       setRoute(parseHash(hash));
     };
@@ -265,10 +264,7 @@ export const App: React.FC<AppProps> = ({
   }, []);
 
   const exitFullscreen = useCallback(async () => {
-    if (document.querySelector('.docs-workspace__office')) {
-      const result = await window.todoList.document.closeOffice().catch(() => null);
-      if (!result?.ok || !result.data) return;
-    }
+    if (!await allowDocumentEditorExit()) return;
     setFullscreenTodoId(null);
   }, []);
 

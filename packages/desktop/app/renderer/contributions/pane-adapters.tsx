@@ -68,6 +68,7 @@ export function composeEditorRegistry(
     const contribution: DocumentEditorContribution = {
       id: entry.id,
       payloadId,
+      pluginLabel: entry.pluginLabel,
       label: entry.label,
       documentKinds: entry.documentKinds,
       fileExtensions: entry.fileExtensions,
@@ -85,7 +86,12 @@ export function composeEditorRegistry(
       ...(entry.icon ? { icon: entry.icon } : {}),
       ...(payload?.Icon ? { Icon: payload.Icon } : {}),
       ...(loadError ? { loadError } : {}),
-      ...(payload?.Editor ? { Editor: payload.Editor } : {}),
+      ...(available && payload ? {
+        Editor: payload.Editor,
+        managesContent: payload.managesContent,
+        fullscreenMode: payload.fullscreenMode,
+        beforeExit: payload.beforeExit?.bind(payload),
+      } : {}),
       ...(entry.previewLazyLoadKey && payload?.VersionPreview
         ? { VersionPreview: payload.VersionPreview }
         : {}),

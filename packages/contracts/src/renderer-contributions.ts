@@ -39,6 +39,7 @@ export interface RendererSettingsSectionContribution {
 }
 
 export interface RendererEditorEntryContribution {
+  readonly pluginLabel?: string;
   readonly id: string;
   readonly label: string;
   readonly documentKinds: readonly string[];

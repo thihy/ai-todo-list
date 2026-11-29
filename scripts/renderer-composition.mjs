@@ -25,6 +25,10 @@ export const rendererManifestSources = [
     exportName: 'mindmapManifest',
   },
   {
+    module: '@ai-todo/plugin-editor-office/manifest',
+    exportName: 'officeManifest',
+  },
+  {
     module: '@ai-todo/plugin-pet/manifest',
     exportName: 'petManifest',
   },

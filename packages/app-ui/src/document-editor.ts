@@ -64,6 +64,7 @@ export interface DocumentEditorContribution {
   id: DocumentEditorId;
   /** Installed payload identity, independent from the document kind. */
   payloadId: string;
+  pluginLabel?: string;
   label: string;
   documentKinds: readonly string[];
   fileExtensions: readonly string[];
@@ -87,6 +88,9 @@ export interface DocumentEditorContribution {
   ): Pick<DocumentEditorProps, 'referenceId'>;
   focus?(context: DocumentEditorFocusContext): AppFocus | null;
   className?: string;
+  managesContent?: boolean;
+  fullscreenMode?: 'workspace';
+  beforeExit?(): Promise<RendererIpcResult<boolean>>;
   create?(todoId: string): Promise<RendererIpcResult<TaskFileEntry>>;
   remove?(todoId: string, document: DocumentEditorProps): Promise<RendererIpcResult<void>>;
   rename?(
@@ -114,6 +118,9 @@ export interface DocumentEditorPayload {
   ): Pick<DocumentEditorProps, 'referenceId'>;
   focus?(context: DocumentEditorFocusContext): AppFocus | null;
   className?: string;
+  managesContent?: boolean;
+  fullscreenMode?: 'workspace';
+  beforeExit?(): Promise<RendererIpcResult<boolean>>;
   create?(todoId: string): Promise<RendererIpcResult<TaskFileEntry>>;
   remove?(
     todoId: string,

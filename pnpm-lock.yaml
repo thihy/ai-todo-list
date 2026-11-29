@@ -19,6 +19,9 @@ importers:
 
   .:
     dependencies:
+      '@ai-todo/plugin-editor-office':
+        specifier: workspace:*
+        version: link:packages/plugin-editor-office
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
         version: 0.3.9(patch_hash=a3c3bf6bacfa9f405f1383b6692fe47bcfc26eef72b1ba87f44238d156eafc06)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
@@ -331,6 +334,9 @@ importers:
       '@ai-todo/plugin-editor-mindmap':
         specifier: workspace:*
         version: link:../plugin-editor-mindmap
+      '@ai-todo/plugin-editor-office':
+        specifier: workspace:*
+        version: link:../plugin-editor-office
       '@ai-todo/plugin-pet':
         specifier: workspace:*
         version: link:../plugin-pet
@@ -490,9 +496,21 @@ importers:
 
   packages/plugin-editor-office:
     dependencies:
+      '@ai-todo/app-ui':
+        specifier: workspace:*
+        version: link:../app-ui
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
         version: 0.3.9(patch_hash=a3c3bf6bacfa9f405f1383b6692fe47bcfc26eef72b1ba87f44238d156eafc06)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
     devDependencies:
       electron:
         specifier: ^44.10.1

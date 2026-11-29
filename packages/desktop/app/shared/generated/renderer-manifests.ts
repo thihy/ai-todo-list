@@ -360,6 +360,59 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
     ]
   },
   {
+    "pluginId": "editor-office",
+    "editorEntries": [
+      {
+        "id": "office-docx",
+        "pluginLabel": " Office ",
+        "label": "Word",
+        "defaultTitle": "Word 文档",
+        "documentKinds": [
+          "docx"
+        ],
+        "fileExtensions": [
+          ".docx"
+        ],
+        "payloadId": "office",
+        "createsDocuments": true,
+        "editorLazyLoadKey": "office/editor-docx",
+        "order": 30
+      },
+      {
+        "id": "office-xlsx",
+        "pluginLabel": " Office ",
+        "label": "Excel",
+        "defaultTitle": "Excel 工作簿",
+        "documentKinds": [
+          "xlsx"
+        ],
+        "fileExtensions": [
+          ".xlsx"
+        ],
+        "payloadId": "office",
+        "createsDocuments": true,
+        "editorLazyLoadKey": "office/editor-xlsx",
+        "order": 31
+      },
+      {
+        "id": "office-pptx",
+        "pluginLabel": " Office ",
+        "label": "PPT",
+        "defaultTitle": "PowerPoint 演示文稿",
+        "documentKinds": [
+          "pptx"
+        ],
+        "fileExtensions": [
+          ".pptx"
+        ],
+        "payloadId": "office",
+        "createsDocuments": true,
+        "editorLazyLoadKey": "office/editor-pptx",
+        "order": 32
+      }
+    ]
+  },
+  {
     "pluginId": "optional-automation",
     "assistantCapabilities": [
       {

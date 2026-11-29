@@ -6,15 +6,42 @@
   "todoPackage": {
     "documentPlugin": {
       "id": "office",
-      "rendererEntry": "office-word",
-      "sourceEntry": "../desktop/app/renderer/office-word.html",
-      "pages": ["office-word.html", "office-sheets.html", "office-slides.html"]
+      "rendererEntry": "document-plugin-office",
+      "sourceEntry": "src/renderer/payload.tsx",
+      "pages": [
+        "office-word.html",
+        "office-sheets.html",
+        "office-slides.html"
+      ]
+    },
+    "rendererSource": "src/renderer",
+    "surfaces": {
+      "./manifest": "renderer",
+      "./payload": "renderer"
     }
   },
   "dependencies": {
-    "@bitclub.ai/opendesk-office": "0.3.9"
+    "@bitclub.ai/opendesk-office": "0.3.9",
+    "@ai-todo/app-ui": "workspace:*",
+    "@ai-todo/contracts": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "electron": "^44.10.1"
+  },
+  "exports": {
+    "./manifest": {
+      "types": "./dist/renderer/manifest.d.ts",
+      "import": "./dist/renderer/manifest.js"
+    },
+    "./payload": {
+      "types": "./dist/renderer/payload.d.ts",
+      "import": "./dist/renderer/payload.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.renderer.json && node ../../scripts/copy-package-renderer-css.mjs renderer",
+    "typecheck": "tsc --noEmit -p tsconfig.renderer.json"
   }
 }
