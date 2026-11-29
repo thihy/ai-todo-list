@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { excalidrawNativeActionsPlugin } from './build/excalidraw-native-actions';
 import { EXCALIDRAW_CJS_RUNTIME_DEPS } from './build/excalidraw-dev-deps';
+import { officeAliases, officePages, officePreloads, officeRenderer } from './packages/plugin-editor-office/vite-config';
 
 const workspacePackages = [
   '@ai-todo/contracts',
@@ -71,7 +72,7 @@ export default defineConfig({
   preload: {
     plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
     resolve: {
-      alias: { '@shared': resolve('packages/desktop/app/shared') },
+      alias: { ...officeAliases, '@shared': resolve('packages/desktop/app/shared') },
     },
     // Electron 33's sandboxed preload must be CommonJS; with package.json
     // "type": "module", the default output is .mjs (ESM), which sandbox mode
@@ -79,7 +80,7 @@ export default defineConfig({
     // the preload actually runs.
     build: {
       rollupOptions: {
-        input: { index: resolve('src/preload/index.ts') },
+        input: { index: resolve('src/preload/index.ts'), ...officePreloads },
         output: {
           format: 'cjs',
           entryFileNames: '[name].cjs',
@@ -88,15 +89,19 @@ export default defineConfig({
     },
   },
   renderer: {
+    ...officeRenderer,
     root: resolve('packages/desktop/app/renderer'),
     resolve: {
       alias: {
+        ...officeRenderer.resolve.alias,
+        ...officeAliases,
         '@shared': resolve('packages/desktop/app/shared'),
         '@renderer': resolve('packages/desktop/app/renderer'),
       },
     },
     plugins: [excalidrawNativeActionsPlugin(), react()],
     optimizeDeps: {
+      ...officeRenderer.optimizeDeps,
       // The native-actions plugin has to rewrite Excalidraw's published
       // source, so the package itself stays out of the pre-bundler. The side
       // effect is that Vite's dependency scanner never walks into it, and the
@@ -121,6 +126,7 @@ export default defineConfig({
           screenshot: resolve('packages/desktop/app/renderer/screenshot.html'),
           pet: resolve('packages/desktop/app/renderer/pet.html'),
           ...documentPluginInputs,
+          ...officePages,
         },
       },
     },
