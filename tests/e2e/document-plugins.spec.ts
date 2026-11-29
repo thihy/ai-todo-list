@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { launchApp } from './helpers';
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
-test('installs, removes and reinstalls the Office release ZIP without restarting', async () => {
+test('installs and reinstalls the Office plugin without restarting', async () => {
   test.skip(!process.env.TODO_E2E_DOCUMENT_PLUGINS, 'Requires the thin release build and local plugin payloads');
   test.setTimeout(120_000);
   const { app, win, dataDir } = await launchApp({ compactWindow: { enabled: false } });
@@ -13,10 +13,22 @@ test('installs, removes and reinstalls the Office release ZIP without restarting
   try {
     const archive = resolve('dist', `ai-todo-list-plugin-office-${version}.zip`);
     const installed = resolve(dirname(dataDir), 'document-plugins', 'office');
-    expect(existsSync(archive)).toBe(true);
-    await app.evaluate(({ dialog }, path) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
-    }, archive);
+    const { packaged, resourcesPath } = await app.evaluate(({ app }) => ({
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+    }));
+    if (packaged) {
+      expect(existsSync(resolve(resourcesPath, 'licenses/opendesk-office/LICENSE'))).toBe(true);
+      expect(existsSync(resolve(resourcesPath, 'licenses/opendesk-office/NOTICE'))).toBe(true);
+    } else {
+      expect(existsSync(archive)).toBe(true);
+    }
+    await app.evaluate(({ dialog }, { packaged, archive }) => {
+      dialog.showOpenDialog = async () => {
+        if (packaged) throw new Error('Bundled plugins must install without a file picker');
+        return { canceled: false, filePaths: [archive] };
+      };
+    }, { packaged, archive });
     await app.evaluate(({ app, session }) => {
       const officeSession = session.fromPartition('office-editor');
       const requests: string[] = [];
@@ -35,8 +47,8 @@ test('installs, removes and reinstalls the Office release ZIP without restarting
         Object.assign(contents, { officeTestErrors: errors });
       });
     });
-    expect(await action('status')).toMatchObject({ ok: true, data: { editors: { office: false } } });
-    expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
+    expect(await action('status')).toMatchObject({ ok: true, data: { editors: { office: packaged } } });
+    if (!packaged) expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
     for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
       expect(existsSync(resolve(installed, page))).toBe(true);
     }

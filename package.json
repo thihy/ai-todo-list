@@ -162,6 +162,15 @@
     ],
     "extraResources": [
       {
+        "from": "out/document-plugins",
+        "to": "document-plugins"
+      },
+      {
+        "from": "node_modules/@bitclub.ai/opendesk-office",
+        "to": "licenses/opendesk-office",
+        "filter": ["LICENSE", "NOTICE"]
+      },
+      {
         "from": "node_modules/@microsoft/mxc-sdk/bin/x64",
         "to": "ai/mxc/x64",
         "filter": [

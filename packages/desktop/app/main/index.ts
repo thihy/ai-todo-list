@@ -266,8 +266,10 @@ function bootstrap(userDataDir: string): void {
         join(app.getPath('userData'), 'document-plugins'),
         JSON.parse(readFileSync(inventoryPath, 'utf8')),
       );
-      const stagedPlugins = join(rendererRoot, '../document-plugins');
-      const useStagedDefaults = !app.isPackaged &&
+      const stagedPlugins = app.isPackaged
+        ? join(process.resourcesPath, 'document-plugins')
+        : join(rendererRoot, '../document-plugins');
+      const useStagedDefaults = app.isPackaged ||
         !hasExplicitUserDataArgument(app.commandLine, process.argv);
       const defaultPluginSource = useStagedDefaults && existsSync(stagedPlugins) ? stagedPlugins : undefined;
       await plugins.initialize(defaultPluginSource);
