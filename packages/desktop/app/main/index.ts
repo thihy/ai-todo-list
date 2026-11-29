@@ -590,6 +590,7 @@ function bootstrap(userDataDir: string): void {
           documentImporters,
           documentEditors,
           openOfficeDocument,
+          () => plugins?.available('office') ?? true,
         );
         registerAppLinkHandlers(appLinks, links);
         registerLinkHandlers();

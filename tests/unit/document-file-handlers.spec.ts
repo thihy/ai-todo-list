@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import JSZip from 'jszip';
 import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
 import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import {
@@ -50,6 +51,7 @@ describe('local document and link IPC', () => {
   let root: string; let taskId: string; let taskDir: string; let links: LinkStore;
   let taskMeta: TaskMetaStore;
   const describeVersion = vi.fn();
+  const officeAvailable = vi.fn(() => true);
   const call = (name: string, req: any) => harness.handlers.get(name)!({ sender: {} }, req);
   it('hands only valid web URLs over to the system browser', async () => {
     expect(await call('link.openWeb', { url: 'https://example.test/文档?q=1#章节' })).toMatchObject({ ok: true });
@@ -105,9 +107,33 @@ describe('local document and link IPC', () => {
       taskMeta,
       importers,
       documentEditors,
+      undefined,
+      officeAvailable,
     );
   });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+  it('creates separate Office packages and stores their links in the task', async () => {
+    for (const [officeFormat, mainPart] of [
+      ['docx', 'word/document.xml'],
+      ['xlsx', 'xl/workbook.xml'],
+      ['pptx', 'ppt/presentation.xml'],
+    ]) {
+      const request = { todoId: taskId, url: '', officeFormat };
+      const first = await call('link.add', request);
+      const second = await call('link.add', request);
+      expect(first.ok && second.ok).toBe(true);
+      expect(second.data.url).not.toBe(first.data.url);
+      const path = fileURLToPath(first.data.url);
+      expect(path).toBe(join(taskDir, first.data.title));
+      const pack = await JSZip.loadAsync(readFileSync(path));
+      expect(pack.file(mainPart)).not.toBeNull();
+      expect(links.get(first.data.id)?.url).toBe(first.data.url);
+    }
+    officeAvailable.mockReturnValueOnce(false);
+    const files = readdirSync(taskDir);
+    expect(await call('link.add', { todoId: taskId, url: '', officeFormat: 'docx' })).toMatchObject({ ok: false });
+    expect(readdirSync(taskDir)).toEqual(files);
+  });
   it('keeps the mind map UUID through a rename and rejects online version descriptions', async () => {
     const created = await call('document.create', { todoId: taskId, kind: 'mindmap' });
     const original = taskMeta.documentIdOf(taskId, created.data.fileName);

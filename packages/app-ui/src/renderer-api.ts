@@ -193,6 +193,7 @@ export interface RendererTodoListApi {
       description?: string | null;
       appLink?: AppLinkInput;
       directAppLink?: DirectAppLinkInput;
+      officeFormat?: 'docx' | 'xlsx' | 'pptx';
     }): Promise<RendererIpcResult<TodoLink>>;
     update(
       input: { id: string; title: string; description: string } & (
