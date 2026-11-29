@@ -1,5 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { emitDataChanged, useSettings, useTodos } from '@ai-todo/app-ui';
+import {
+  emitDataChanged,
+  IconCalendar,
+  IconChevronLeft,
+  IconChevronRight,
+  IconSearch,
+  useSettings,
+  useTodos,
+} from '@ai-todo/app-ui';
 import { localDateKey, type CalendarDayMark, type Todo } from '@ai-todo/contracts';
 import './task-calendar.css';
 
@@ -43,6 +51,9 @@ export function TaskCalendarPane({ onSelectTask }: { onSelectTask: (id: string) 
     }
     return dates;
   }, [tasks]);
+  const monthKey = localDateKey(new Date(month.getFullYear(), month.getMonth(), 1)).slice(0, 7);
+  const monthTasks = tasks.filter(task => task.plannedFor?.startsWith(monthKey));
+  const scheduledDayCount = new Set(monthTasks.map(task => task.plannedFor)).size;
   const available = tasks.filter(task => !task.plannedFor && task.status !== 'done' && task.status !== 'cancelled'
     && task.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
@@ -107,9 +118,9 @@ export function TaskCalendarPane({ onSelectTask }: { onSelectTask: (id: string) 
   function taskRow(task: Todo, scheduled: boolean) {
     return <li key={task.id} draggable={!busy} onDragStart={event => startDrag(event, task)}
       onDragEnd={endDrag} className="task-calendar__task">
-      <span aria-hidden="true" className="task-calendar__grip">⠿</span>
+      <span aria-hidden="true" className="task-calendar__grip" />
       <button type="button" className="task-calendar__task-title" title={task.title} onClick={() => onSelectTask(task.id)}>{task.title}</button>
-      <button type="button" className="btn-secondary" disabled={busy}
+      <button type="button" className="task-calendar__row-action" disabled={busy}
         onClick={() => {
           if (scheduled) {
             setReschedule(task);
@@ -122,66 +133,100 @@ export function TaskCalendarPane({ onSelectTask }: { onSelectTask: (id: string) 
   const mark = settings?.calendarDays?.[selectedKey];
   const selectedWorking = mark?.working ?? ![0, 6].includes(selected.getDay());
   const labelLength = [...(draft?.label?.trim() ?? '')].length;
+  const selectedEntries = byDate.get(selectedKey) ?? [];
   return <section className="task-calendar" aria-label="任务日历">
-    <h1>任务日历</h1>
+    <header className="task-calendar__page-header">
+      <h1>任务日历</h1>
+      <div className="task-calendar__month-summary" aria-label="本月安排">
+        <span><strong>{monthTasks.length}</strong> 项任务</span>
+        <span aria-hidden="true" />
+        <span><strong>{scheduledDayCount}</strong> 天有安排</span>
+      </div>
+    </header>
     <div className="task-calendar__layout">
       <div className="task-calendar__month">
         <div className="task-calendar__toolbar">
-          <button type="button" className="btn-secondary" aria-label="上个月" disabled={busy} onClick={() => shiftMonth(-1)}>‹</button>
-          <strong>{month.getFullYear()}年{month.getMonth() + 1}月</strong>
-          <button type="button" className="btn-secondary" aria-label="下个月" disabled={busy} onClick={() => shiftMonth(1)}>›</button>
-          <button type="button" className="btn-secondary" disabled={busy} onClick={() => chooseDay(new Date())}>今天</button>
+          <div className="task-calendar__month-nav">
+            <button type="button" className="task-calendar__icon-button" aria-label="上个月"
+              disabled={busy} onClick={() => shiftMonth(-1)}><IconChevronLeft size={15} /></button>
+            <strong>{month.getFullYear()}年{month.getMonth() + 1}月</strong>
+            <button type="button" className="task-calendar__icon-button" aria-label="下个月"
+              disabled={busy} onClick={() => shiftMonth(1)}><IconChevronRight size={15} /></button>
+          </div>
+          <button type="button" className="task-calendar__today-button"
+            disabled={busy} onClick={() => chooseDay(new Date())}>今天</button>
         </div>
-        <div className="task-calendar__grid">
-          {weekdays.map(weekday => <div key={weekday} className="task-calendar__weekday">{weekday}</div>)}
-          {days.map(day => {
-            const key = localDateKey(day);
-            const weekend = [0, 6].includes(day.getDay());
-            const dayMark = settings?.calendarDays?.[key];
-            const working = dayMark?.working ?? !weekend;
-            const tone = weekend ? working ? 'extra-work' : 'weekend' : working ? 'work' : 'day-off';
-            const entries = byDate.get(key) ?? [];
-            const selectedDay = selectedKey === key;
-            return <div key={key}
-              className={['task-calendar__day', 'is-' + tone, selectedDay && 'is-selected',
-                target === key && 'is-drop-target', month.getMonth() !== day.getMonth() && 'is-outside'].filter(Boolean).join(' ')}
-              onDragOver={event => {
-                if (!dragged || busy) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'move';
-                setTarget(key);
-              }}
-              onDragLeave={event => {
-                if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setTarget(null);
-              }}
-              onDrop={event => {
-                if (!dragged || busy) return;
-                event.preventDefault();
-                const task = tasks.find(item => item.id === dragged);
-                endDrag();
-                if (task) void saveTask(task, key);
-              }}>
-              <button type="button" className="task-calendar__date" aria-pressed={selectedDay}
-                aria-current={key === today ? 'date' : undefined} disabled={busy}
-                aria-label={dayFormat.format(day) + ' · ' + (working ? '工作日' : '非工作日') + (dayMark?.label ? ' · ' + dayMark.label : '')}
-                onClick={() => chooseDay(day)}>
-                <span>{day.getDate()}</span>
-                {dayMark?.label && <span className="task-calendar__note" data-length={[...dayMark.label].length}>{dayMark.label}</span>}
-              </button>
-              {entries.slice(0, 2).map(task => <button key={task.id} type="button" draggable={!busy}
-                onDragStart={event => startDrag(event, task)} onDragEnd={endDrag}
-                onClick={() => chooseDay(day)} className="task-calendar__chip" title={task.title}>⠿ {task.title}</button>)}
-              {entries.length > 2 && <button type="button" className="task-calendar__chip" onClick={() => chooseDay(day)}>另有 {entries.length - 2} 项</button>}
-            </div>;
-          })}
+        <div className="task-calendar__calendar">
+          <div className="task-calendar__weekdays" aria-hidden="true">
+            {weekdays.map(weekday => <span key={weekday}>{weekday}</span>)}
+          </div>
+          <div className="task-calendar__grid">
+            {days.map(day => {
+              const key = localDateKey(day);
+              const weekend = [0, 6].includes(day.getDay());
+              const dayMark = settings?.calendarDays?.[key];
+              const working = dayMark?.working ?? !weekend;
+              const tone = weekend ? working ? 'extra-work' : 'weekend' : working ? 'work' : 'day-off';
+              const entries = byDate.get(key) ?? [];
+              const selectedDay = selectedKey === key;
+              return <div key={key}
+                className={['task-calendar__day', 'is-' + tone, selectedDay && 'is-selected',
+                  target === key && 'is-drop-target', month.getMonth() !== day.getMonth() && 'is-outside'].filter(Boolean).join(' ')}
+                onDragOver={event => {
+                  if (!dragged || busy) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setTarget(key);
+                }}
+                onDragLeave={event => {
+                  if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setTarget(null);
+                }}
+                onDrop={event => {
+                  if (!dragged || busy) return;
+                  event.preventDefault();
+                  const task = tasks.find(item => item.id === dragged);
+                  endDrag();
+                  if (task) void saveTask(task, key);
+                }}>
+                <button type="button" className={['task-calendar__date', key === today && 'is-today'].filter(Boolean).join(' ')}
+                  aria-pressed={selectedDay} aria-current={key === today ? 'date' : undefined} disabled={busy}
+                  aria-label={dayFormat.format(day) + ' · ' + (working ? '工作日' : '非工作日') + (dayMark?.label ? ' · ' + dayMark.label : '')}
+                  onClick={() => chooseDay(day)}>
+                  <span className="task-calendar__date-number">{day.getDate()}</span>
+                  {dayMark?.label && <span className="task-calendar__note" data-length={[...dayMark.label].length}>{dayMark.label}</span>}
+                </button>
+                <div className="task-calendar__chips">
+                  {entries.slice(0, 2).map(task => <button key={task.id} type="button" draggable={!busy}
+                    onDragStart={event => startDrag(event, task)} onDragEnd={endDrag}
+                    onClick={() => chooseDay(day)}
+                    className={'task-calendar__chip is-' + (task.status === 'doing' ? 'doing' : task.status === 'blocked' ? 'blocked' : 'next')}
+                    title={task.title}>
+                    <span aria-hidden="true" />
+                    <span>{task.title}</span>
+                  </button>)}
+                  {entries.length > 2 && <button type="button" className="task-calendar__more"
+                    onClick={() => chooseDay(day)}>还有 {entries.length - 2} 项</button>}
+                </div>
+              </div>;
+            })}
+          </div>
         </div>
       </div>
       <aside className="task-calendar__details" aria-label="日期任务">
-        <header>
-          <h2>{dayFormat.format(selected)}</h2>
-          <button type="button" className="btn-secondary" disabled={busy || !settings}
+        <header className="task-calendar__details-header">
+          <div className="task-calendar__selected-date">
+            <span className="task-calendar__selected-day">{selected.getDate()}</span>
+            <div>
+              <h2>{selected.getMonth() + 1}月 · 周{weekdays[selected.getDay()]}</h2>
+              <p>{selectedWorking ? '工作日' : '休息日'}{mark?.label ? ' · ' + mark.label : ''}</p>
+            </div>
+          </div>
+          <button type="button" className="task-calendar__icon-button" disabled={busy || !settings}
+            title="日期设置" aria-label="日期设置"
             aria-expanded={draft !== null} aria-controls="calendar-date-settings"
-            onClick={() => setDraft(current => current ? null : { working: selectedWorking, label: mark?.label ?? '' })}>日期设置</button>
+            onClick={() => setDraft(current => current ? null : { working: selectedWorking, label: mark?.label ?? '' })}>
+            <IconCalendar size={15} />
+          </button>
         </header>
         {draft && <form id="calendar-date-settings" className="task-calendar__form" onSubmit={event => {
           event.preventDefault();
@@ -205,9 +250,14 @@ export function TaskCalendarPane({ onSelectTask }: { onSelectTask: (id: string) 
         {message && <p role="alert">{message}</p>}
         {error && <p role="alert">{error} <button type="button" onClick={() => void refresh()}>重试</button></p>}
         {loading && !data.length && <p role="status">正在加载任务…</p>}
-        <h3>已安排</h3>
-        <ul>{(byDate.get(selectedKey) ?? []).map(task => taskRow(task, true))}</ul>
-        {!loading && !error && !byDate.has(selectedKey) && <p>当天暂无已安排任务</p>}
+        <div className="task-calendar__section-heading">
+          <h3>已安排</h3>
+          <span>{selectedEntries.length}</span>
+        </div>
+        <ul>{selectedEntries.map(task => taskRow(task, true))}</ul>
+        {!loading && !error && !selectedEntries.length && (
+          <p className="task-calendar__empty">当天暂无已安排任务</p>
+        )}
         {reschedule && <form className="task-calendar__form" onSubmit={event => {
           event.preventDefault();
           void saveTask(reschedule, newDate);
@@ -218,11 +268,19 @@ export function TaskCalendarPane({ onSelectTask }: { onSelectTask: (id: string) 
             <button className="btn-primary" type="submit" disabled={busy || !newDate || newDate === selectedKey}>确认改期</button>
           </div>
         </form>}
-        <h3>未安排</h3>
-        <input type="search" aria-label="搜索未安排任务" placeholder="搜索任务" value={query}
-          onChange={event => setQuery(event.target.value)} />
+        <div className="task-calendar__section-heading">
+          <h3>未安排</h3>
+          <span>{available.length}</span>
+        </div>
+        <label className="task-calendar__search">
+          <IconSearch size={14} />
+          <input type="search" aria-label="搜索未安排任务" placeholder="搜索任务" value={query}
+            onChange={event => setQuery(event.target.value)} />
+        </label>
         <ul>{available.map(task => taskRow(task, false))}</ul>
-        {!loading && !error && !available.length && <p>{query.trim() ? '没有匹配的任务' : '暂无未安排任务'}</p>}
+        {!loading && !error && !available.length && (
+          <p className="task-calendar__empty">{query.trim() ? '没有匹配的任务' : '暂无未安排任务'}</p>
+        )}
       </aside>
     </div>
   </section>;
