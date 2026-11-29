@@ -23,6 +23,7 @@ import {
 } from '@ai-todo/app-ui';
 import type { RendererContributionManifest } from '@ai-todo/contracts';
 import { Topbar } from './layout/Topbar';
+import { TaskCalendarPane } from '@ai-todo/tasks/renderer';
 import { Sidebar } from './layout/Sidebar';
 import { Statusbar } from './layout/Statusbar';
 import { useToastBus } from './components/Toast';
@@ -81,10 +82,12 @@ function runLegacyCollapseMigration(): boolean {
   }
 }
 
-type View = 'list' | 'stats';
+type View = 'list' | 'stats' | 'calendar';
 
 function deriveView(route: Route): View {
   switch (route.name) {
+    case 'calendar':
+      return 'calendar';
     case 'stats':
       return 'stats';
     default:
@@ -575,6 +578,8 @@ export const App: React.FC<AppProps> = ({
         }
         sidebar={
           <Sidebar
+            calendarActive={view === 'calendar'}
+            onOpenCalendar={() => navigate(routeToHash({ name: 'calendar' }))}
             listFilter={listFilter}
             onSelectFilter={selectFilter}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -632,6 +637,7 @@ export const App: React.FC<AppProps> = ({
                 <UnavailableRenderer title="任务工作区" />
               )
             )}
+            {view === 'calendar' && <TaskCalendarPane onSelectTask={selectTodo} />}
             {view === 'stats' && statsContribution && (
               <PaneAdapterHost contribution={statsContribution} runtime={{}} />
             )}

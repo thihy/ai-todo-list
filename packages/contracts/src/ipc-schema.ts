@@ -389,6 +389,7 @@ export interface PermissionPromptReq {
 
 export type SettingsGetReq = Record<string, never>;
 export interface SettingsSetReq {
+  calendarDay?: { date: string; mark: import('./renderer-api.js').CalendarDayMark | null };
   shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';

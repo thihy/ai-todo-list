@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, readdirSync } from 'node:fs';
 import { app as electronApp, BrowserWindow, dialog } from 'electron';
 import type { SettingsStore } from '../settings/store';
+import { validateCalendarDate, validateCalendarMark } from '../settings/calendar';
 import { logger } from '../logger';
 import { pickDirectory } from './pick-directory';
 import { failResult, okResult, register } from './router';
@@ -34,7 +35,15 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
   });
   register('settings.set', async (_e, req) => {
     try {
+      const calendarDays = { ...store.get().calendarDays };
+      if (req.calendarDay) {
+        const { date, mark } = req.calendarDay;
+        validateCalendarDate(date);
+        if (mark === null) delete calendarDays[date];
+        else calendarDays[date] = validateCalendarMark(mark);
+      }
       store.patch({
+        ...(req.calendarDay ? { calendarDays } : {}),
         ...(req.aiEnterAction !== undefined ? { aiEnterAction: req.aiEnterAction } : {}),
         ...(req.shellExecutionMode !== undefined
           ? { shellExecutionMode: req.shellExecutionMode }
@@ -182,7 +191,7 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
   });
 }
 
-function emitSettingsChanged(): void {
+export function emitSettingsChanged(): void {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('app:settings-changed', {});

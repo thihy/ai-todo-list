@@ -1,3 +1,6 @@
+import type { CalendarDayMark } from '@ai-todo/contracts';
+import { validateCalendarDate, validateCalendarMark } from '../settings/calendar';
+import { emitSettingsChanged } from '../ipc/settings-handlers';
 import { logger } from '../logger';
 import * as gitHistory from '../git-history';
 import { resolveEndpoint, healthCheck } from './endpoints';
@@ -30,6 +33,65 @@ export function registerDomainTools(
     render: renderJson,
     presentationMeta: (_args: unknown, value: unknown): unknown => value,
   };
+  reg(defineTool({
+    name: 'calendar_lookupHolidays',
+    description: 'Fetch nationwide public holidays online for a country and year. Coverage varies by country. This source does not establish make-up workdays. For official regional schedules or make-up workdays, read the relevant public government source using web_fetch.',
+    parameters: {
+      country: { type: 'string', required: true },
+      year: { type: 'number', required: true },
+    },
+    output: jsonOutput,
+    execute: async ({ country, year }: { country: string; year: number }) => {
+      if (!/^[A-Za-z]{2}$/.test(country) || !Number.isInteger(year) || year < 1900 || year > 2100) {
+        throw new Error('请输入两位国家代码和有效年份');
+      }
+      const source = 'https://date.nager.at/api/v3/PublicHolidays/' + year + '/' + country.toUpperCase();
+      const response = await fetch(source, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
+      if (!response.ok) throw new Error('无法查询该国家和年份的节假日');
+      const holidays = await response.json() as Array<{ date: string; localName: string; global: boolean; types: string[] }>;
+      return { source, holidays: holidays.filter(day => day.global && day.types.includes('Public'))
+        .map(({ date, localName }) => ({ date, localName, working: false })) };
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_importHolidays',
+    description: 'Write verified holiday schedule entries only when the user asks to import them. First consult calendar_lookupHolidays or a public government schedule via web_fetch. Include the source URL and entriesJson, an array of {date, working, label}. Use YYYY-MM-DD and one optional short label of two to four characters per day. Include make-up workdays only when the source explicitly lists them. Existing manual settings are preserved.',
+    parameters: {
+      source: { type: 'string', required: true },
+      entriesJson: { type: 'string', required: true },
+    },
+    output: jsonOutput,
+    execute: async ({ source, entriesJson }: { source: string; entriesJson: string }) => {
+      const url = new URL(source);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('请提供公开 HTTPS 来源');
+      const entries: unknown = JSON.parse(entriesJson);
+      if (!Array.isArray(entries) || entries.length === 0 || entries.length > 366) {
+        throw new Error('每次导入须包含 1 到 366 个日期');
+      }
+      const marks = new Map<string, CalendarDayMark>();
+      for (const entry of entries) {
+        validateCalendarDate(entry?.date);
+        if (marks.has(entry.date)) throw new Error('导入包含重复日期：' + entry.date);
+        marks.set(entry.date, { ...validateCalendarMark(entry), source: url.href });
+      }
+      const calendarDays = { ...settings.get().calendarDays };
+      const skipped: string[] = [];
+      const updated: string[] = [];
+      for (const [date, mark] of marks) {
+        if (calendarDays[date] && !calendarDays[date].source) {
+          skipped.push(date);
+          continue;
+        }
+        calendarDays[date] = mark;
+        updated.push(date);
+      }
+      if (updated.length) {
+        settings.patch({ calendarDays });
+        emitSettingsChanged();
+      }
+      return { source: url.href, updated, skipped };
+    },
+  }));
   for (const definition of assistantToolDefinitions(
     ctx.get('automation') as AutomationSchedulerService | undefined,
   )) {

@@ -10,6 +10,7 @@ export type Route =
   | { name: 'todo'; id: string; drawingId?: string }
   | { name: 'settings' }
   | { name: 'stats' }
+  | { name: 'calendar' }
   | { name: 'ai' };
 
 export type ListFilter =
@@ -45,6 +46,8 @@ export function parseHash(hash: string): Route {
       const drawingId = new URLSearchParams(queryPart).get('drawing');
       return drawingId ? { name: 'todo', id, drawingId } : { name: 'todo', id };
     }
+    case 'calendar':
+      return { name: 'calendar' };
     case 'settings':
       return { name: 'settings' };
     case 'stats':
@@ -66,6 +69,8 @@ export function routeToHash(route: Route): string {
     }
     case 'todo':
       return drawingWorkspaceHash(route.id, route.drawingId);
+    case 'calendar':
+      return '#/calendar';
     case 'settings':
       return '#/settings';
     case 'stats':

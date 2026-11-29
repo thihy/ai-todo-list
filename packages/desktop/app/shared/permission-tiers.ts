@@ -8,6 +8,7 @@
 
 export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'automation_list',
+  'calendar_lookupHolidays',
   'skill_list',
   'appLink_list', 'appLink_presets', 'appLink_discover', 'appLink_inspectProtocol', 'appLink_preview', 'appLink_linkList',
   'ai_health',

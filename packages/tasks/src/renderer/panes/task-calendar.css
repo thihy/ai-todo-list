@@ -1,0 +1,34 @@
+.task-calendar { flex: 1; min-width: 0; overflow: auto; padding: 20px; }
+.task-calendar h1 { margin: 0 0 16px; }
+.task-calendar__layout { display: grid; grid-template-columns: minmax(460px, 1fr) minmax(230px, 310px); gap: 16px; }
+.task-calendar__toolbar, .task-calendar__actions, .task-calendar__details header { display: flex; align-items: center; gap: 8px; }
+.task-calendar__toolbar { margin-bottom: 12px; }
+.task-calendar__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border, #d8d9db); background: var(--border, #d8d9db); border-radius: 8px; overflow: hidden; }
+.task-calendar__weekday { padding: 8px; text-align: center; background: var(--bg-surface, #f4f4f4); }
+.task-calendar__day { min-width: 0; min-height: 94px; padding: 4px; background: var(--bg-canvas, white); }
+.task-calendar__day.is-weekend { background: color-mix(in srgb, var(--bg-canvas, white) 90%, #8d7b6d); }
+.task-calendar__day.is-day-off { background: color-mix(in srgb, var(--bg-canvas, white) 85%, #64b978); }
+.task-calendar__day.is-extra-work { background: color-mix(in srgb, var(--bg-canvas, white) 85%, #e58282); }
+.task-calendar__day.is-selected { outline: 2px solid #568f5b; outline-offset: -2px; }
+.task-calendar__day.is-drop-target { outline: 2px dashed #568f5b; outline-offset: -2px; }
+.task-calendar__day.is-outside .task-calendar__date { color: var(--text-muted); }
+.task-calendar__date, .task-calendar__chip, .task-calendar__task-title { border: 0; background: transparent; color: inherit; cursor: pointer; }
+.task-calendar__date { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 4px 1px; text-align: left; }
+.task-calendar__date[aria-current="date"] > span:first-child { font-weight: bold; text-decoration: underline; }
+.task-calendar__note { white-space: nowrap; font-size: 12px; padding: 1px 3px; border-radius: 4px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.task-calendar__note[data-length="3"] { font-size: 11px; }
+.task-calendar__note[data-length="4"] { font-size: 10px; }
+.task-calendar__chip { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 3px; }
+.task-calendar__chip[draggable="true"], .task-calendar__grip { cursor: grab; }
+.task-calendar__details { padding: 12px; border: 1px solid var(--border, #d8d9db); border-radius: 8px; }
+.task-calendar__details header { justify-content: space-between; flex-wrap: wrap; }
+.task-calendar__details h2 { margin: 0; }
+.task-calendar__details ul { list-style: none; padding: 0; }
+.task-calendar__task { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 4px; border-radius: 6px; border: 1px solid var(--border, #d8d9db); }
+.task-calendar__task-title { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.task-calendar__form { display: grid; gap: 8px; margin-block: 8px; }
+.task-calendar__form label { display: grid; gap: 4px; }
+.task-calendar__details input, .task-calendar__details select { max-width: 100%; }
+@media (max-width: 820px) {
+  .task-calendar__layout { grid-template-columns: minmax(460px, 1fr); }
+}
