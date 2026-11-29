@@ -7530,6 +7530,11 @@ a:hover {
   min-height: 0;
   padding-bottom: 0;
 }
+/* 空的「今日任务」不能占据可拖拽的半屏：没有任何行时收起为
+   "标题 + 空态提示"的自然高度，剩余空间让给「全部任务」。 */
+.task-list__body--combined .planned-section--empty {
+  flex: 0 0 auto;
+}
 .task-list__body--combined section:has(> .task-list__section-toggle[aria-expanded="false"]) {
   flex: 0 0 auto;
 }
@@ -7540,6 +7545,21 @@ a:hover {
 }
 .task-list__body--combined .section-collapse[hidden] {
   display: none;
+}
+/* 密度样式在单视图列表里隐藏 section 标题；统一视图两半都要有标题，
+   否则下半区只剩一列没有名字的卡片。多写一级 .task-list 保证优先于
+   密度样式里的同名 display:none（与加载顺序无关）。 */
+.task-list .task-list__body--combined .other-section__header {
+  display: flex;
+}
+/* 统一视图整体为空时，空态在整列里垂直居中。 */
+.task-list__body--combined .task-list__empty--fill {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
 }
 .task-list__section-toggle {
   flex: none;
@@ -7553,21 +7573,50 @@ a:hover {
 .task-list__section-toggle:hover {
   background: var(--bg-hover);
 }
+.task-list__section-toggle > svg {
+  flex: none;
+  color: var(--fg-muted);
+}
 .task-list__section-divider {
   flex: none;
-  height: 18px;
+  height: 20px;
   display: grid;
   place-items: center;
-  border-top: 1px solid var(--border);
-  color: var(--text-muted);
+  /* --border 不存在（:root 只有 --border-subtle / --border-default），
+     旧值会让整条声明失效，分隔线一条都不画 —— 把手看起来像悬浮在
+     空白面板中央的一个字符。 */
+  border-top: 1px solid var(--border-subtle);
+  color: var(--fg-muted);
   cursor: row-resize;
   touch-action: none;
   user-select: none;
 }
+.task-list__section-divider:hover {
+  color: var(--fg-secondary);
+  background: var(--bg-hover);
+}
 .task-list__section-empty {
-  padding: var(--space-sm);
-  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  /* 与上方 section 标题左缘对齐（标题 padding + 2px 选中轨）。 */
+  padding: 2px calc(var(--space-sm) + 2px) var(--space-sm);
+  color: var(--fg-muted);
+  font-size: var(--font-sm);
 }
 .task-list__section-empty button {
-  margin-inline-start: var(--space-sm);
+  border: 0;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-primary);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+.task-list__section-empty button:hover {
+  background: var(--bg-hover);
+}
+.task-list__section-empty button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
 }

@@ -458,17 +458,34 @@ export const TodoListPane: React.FC<{
                 ))}
               </ul>
             )
+          ) : allEmpty ? (
+            /* 统一视图整体为空：一个居中空态替代上下两个 section，避免
+               "空 section + 悬浮拖拽把手 + 无标题的暂无任务"三件套。 */
+            <div className="task-list__empty task-list__empty--fill">
+              <IconInboxEmpty size={28} className="task-list__empty-glyph" />
+              <div>还没有任务</div>
+              <div className="task-list__empty-hint">
+                点击上方「新建任务」开始，或按 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 快速捕获
+              </div>
+              <button type="button" className="btn-primary task-list__empty-action" onClick={() => onCompose()}>
+                <PlusGlyph /> 新建任务
+              </button>
+            </div>
           ) : (
             <>
               {/* === 上半区：今日待办 === */}
               {!archivedView && !nonTodayView && (allView || plannedRoots.length > 0) && (
-                <section className="planned-section" aria-label={allView ? '今日任务' : '今日待办'}
-                  style={allView && todayExpanded && allExpandedInPanel ? { flexGrow: 0, flexBasis: `${todayHeight}%` } : undefined}>
+                <section
+                  className={`planned-section${allView && !loading && !error && plannedRoots.length === 0 ? ' planned-section--empty' : ''}`}
+                  aria-label={allView ? '今日任务' : '今日待办'}
+                  style={allView && plannedRoots.length > 0 && todayExpanded && allExpandedInPanel
+                    ? { flexGrow: 0, flexBasis: `${todayHeight}%` }
+                    : undefined}>
                   {allView ? (
                     <button type="button" className="planned-section__header task-list__section-toggle"
                       aria-expanded={todayExpanded} aria-controls="planned-section-list"
                       onClick={() => setTodayExpanded(value => !value)}>
-                      <span aria-hidden="true">{todayExpanded ? '⌄' : '›'}</span>
+                      <ChevronGlyph open={todayExpanded} />
                       <span className="planned-section__title">今日任务</span>
                       <span className="planned-section__count">{plannedSet.size}</span>
                     </button>
@@ -481,7 +498,7 @@ export const TodoListPane: React.FC<{
                   <div id="planned-section-list" className="section-collapse" hidden={allView && !todayExpanded}>
                     {allView && !loading && !error && plannedRoots.length === 0 && (
                       <div className="task-list__section-empty">
-                        今天还没有安排任务
+                        <span>今天还没有安排任务</span>
                         {onArrangeToday && <button type="button" onClick={onArrangeToday}>安排今日待办</button>}
                       </div>
                     )}
@@ -559,7 +576,7 @@ export const TodoListPane: React.FC<{
                 </section>
               )}
 
-              {allView && todayExpanded && allExpandedInPanel && (
+              {allView && plannedRoots.length > 0 && todayExpanded && allExpandedInPanel && (
                 <div className="task-list__section-divider" role="separator" tabIndex={0}
                   aria-label="调整今日任务区域高度" aria-orientation="horizontal"
                   aria-valuemin={20} aria-valuemax={75} aria-valuenow={todayHeight}
@@ -590,7 +607,7 @@ export const TodoListPane: React.FC<{
                     <button type="button" className="other-section__header task-list__section-toggle"
                       aria-expanded={allExpandedInPanel} aria-controls="other-section-list"
                       onClick={() => setAllExpandedInPanel(value => !value)}>
-                      <span aria-hidden="true">{allExpandedInPanel ? '⌄' : '›'}</span>
+                      <ChevronGlyph open={allExpandedInPanel} />
                       <span className="other-section__title">全部任务</span>
                       <span className="other-section__count">{rootTasks.length}</span>
                     </button>
@@ -601,7 +618,6 @@ export const TodoListPane: React.FC<{
                     </div>
                   )}
                   <div id="other-section-list" className="section-collapse" hidden={allView && !allExpandedInPanel}>
-                    {allView && allEmpty && <p className="task-list__section-empty">暂无任务</p>}
                     <ul className="other-section__list task-list__root-tasks">
                       {rootTasks.map((t) => (
                         <TaskBranch
