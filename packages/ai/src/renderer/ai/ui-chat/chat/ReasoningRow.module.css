@@ -1,0 +1,120 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.root:not([data-expanded]) {
+  contain: size layout;
+  height: calc(24px + var(--ai-content-font-delta, 0px));
+}
+
+.row {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(24px + var(--ai-content-font-delta, 0px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+.leading {
+  flex-shrink: 0;
+}
+
+.chevron {
+  color: var(--dsw-alias-label-secondary);
+  flex: 0 0 14px;
+  margin-left: 0;
+  display: flex;
+}
+
+.title {
+  font-weight: 400;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0;
+}
+
+.separator {
+  flex: none;
+  width: 2px;
+  height: 2px;
+  margin: 0 8px;
+  border-radius: 1px;
+  background: var(--dsw-alias-label-caption);
+}
+
+/* Think text reads the secondary tier — one step under the body size
+   (setting −1 at ≤14, setting −2 above), shared with every flow-row title
+   and summary. */
+.summary {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ai-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--ai-content-font-delta-secondary, 0px));
+  white-space: nowrap;
+}
+
+.summaryText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.summaryText[data-live-preview] {
+  color: transparent;
+  background: linear-gradient(100deg, var(--dsw-alias-label-tertiary) 30%, var(--accent-primary) 45%, var(--dsw-alias-label-primary, #243f3a) 50%, var(--dsw-alias-label-tertiary) 65%);
+  background-size: 240% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: ai-reasoning-text-flow 1.8s linear infinite;
+}
+@keyframes ai-reasoning-text-flow { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+
+.summary[data-follow-end] {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.summary[data-follow-end] .summaryText {
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: 100%;
+  overflow: visible;
+  text-align: start;
+  text-overflow: clip;
+}
+
+.thinkBody {
+  --reasoning-line-height: calc(20px + var(--ai-content-font-delta-secondary, 0px));
+  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */
+  padding: 4px 0 4px calc(22px + var(--ai-content-font-delta, 0px));
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ai-content-font-size-secondary, 13px);
+  line-height: var(--reasoning-line-height);
+  white-space: pre-wrap;
+  word-break: break-word;
+  box-sizing: border-box;
+  max-height: calc(var(--reasoning-line-height) * 10 + 8px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summaryText[data-live-preview] { animation: none; color: var(--dsw-alias-label-tertiary); background: none; }
+}

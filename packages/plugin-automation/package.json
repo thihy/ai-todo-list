@@ -1,0 +1,47 @@
+{
+  "name": "@ai-todo/plugin-automation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional automation scheduler and renderer plugin",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./renderer": {
+      "types": "./dist/renderer/index.d.ts",
+      "import": "./dist/renderer/index.js"
+    },
+    "./manifest": {
+      "types": "./dist/renderer/manifest.d.ts",
+      "import": "./dist/renderer/manifest.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.renderer.json && node ../../scripts/copy-package-renderer-css.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.renderer.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "todoPackage": {
+    "surface": "main",
+    "rendererSource": "src/renderer",
+    "surfaces": {
+      "./manifest": "renderer"
+    },
+    "rendererFeature": true
+  },
+  "dependencies": {
+    "@ai-todo/app-ui": "workspace:*",
+    "@ai-todo/contracts": "workspace:*",
+    "@ai-todo/kernel": "workspace:*",
+    "@ai-todo/platform": "workspace:*",
+    "cron-parser": "5.4.0"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1"
+  }
+}
