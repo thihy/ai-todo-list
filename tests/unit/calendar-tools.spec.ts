@@ -101,15 +101,18 @@ describe('calendar assistant tools', () => {
     expect(modified.map(day => day.date)).toEqual(['2026-11-28']);
   });
 
-  it('edits, clears, and resets one date without dropping its workday property', async () => {
+  it('accepts zero to four note characters and keeps the workday property while clearing', async () => {
     const { registered, getSettings } = calendarFixture();
     const setDay = registered.get('calendar_setDay')!;
 
-    await setDay.execute({ date: '2026-11-28', working: true, label: '加班' });
-    expect(getSettings().calendarDays['2026-11-28']).toEqual({ working: true, label: '加班' });
+    await setDay.execute({ date: '2026-11-28', working: true, label: '班' });
+    expect(getSettings().calendarDays['2026-11-28']).toEqual({ working: true, label: '班' });
 
     await setDay.execute({ date: '2026-11-28', label: '' });
     expect(getSettings().calendarDays['2026-11-28']).toEqual({ working: true });
+
+    await expect(setDay.execute({ date: '2026-11-28', label: '一二三四五' }))
+      .rejects.toThrow('备注最多 4 个字');
 
     await setDay.execute({ date: '2026-11-28', reset: true });
     expect(getSettings().calendarDays).not.toHaveProperty('2026-11-28');

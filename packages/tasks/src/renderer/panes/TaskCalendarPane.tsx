@@ -232,19 +232,29 @@ export function TaskCalendarPane({ onSelectTask }: { onSelectTask: (id: string) 
           event.preventDefault();
           void saveDay(draft);
         }}>
-          <label>是否为工作日
-            <select value={draft.working ? 'work' : 'rest'} onChange={event => setDraft({ ...draft, working: event.target.value === 'work' })}>
-              <option value="work">工作日</option>
-              <option value="rest">非工作日</option>
-            </select>
-          </label>
-          <label>日期备注
+          <fieldset className="task-calendar__field">
+            <legend>是否为工作日</legend>
+            <div className="task-calendar__workday-toggle" role="group" aria-label="是否为工作日">
+              <button type="button" aria-pressed={draft.working} onClick={() => setDraft({ ...draft, working: true })}>
+                工作日
+              </button>
+              <button type="button" aria-pressed={!draft.working} onClick={() => setDraft({ ...draft, working: false })}>
+                非工作日
+              </button>
+            </div>
+          </fieldset>
+          <label className="task-calendar__field">
+            <span className="task-calendar__field-label">
+              <span>日期备注</span>
+              <span aria-hidden="true">{labelLength}/4</span>
+            </span>
             <input value={draft.label ?? ''} placeholder="例如：体检、月末补班"
+              maxLength={4}
               onChange={event => setDraft({ ...draft, label: [...event.target.value].slice(0, 4).join('') })} />
           </label>
           <div className="task-calendar__actions">
             <button type="button" className="btn-secondary" disabled={busy || !mark} onClick={() => void saveDay(null)}>恢复默认</button>
-            <button type="submit" className="btn-primary" disabled={busy || labelLength === 1}>保存</button>
+            <button type="submit" className="btn-primary" disabled={busy}>保存</button>
           </div>
         </form>}
         {message && <p role="alert">{message}</p>}

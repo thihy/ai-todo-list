@@ -67,7 +67,7 @@ export function registerDomainTools(
     parameters: {
       date: { type: 'string', required: true },
       working: { type: 'boolean' },
-      label: { type: 'string', description: 'Two to four characters, or empty to clear' },
+      label: { type: 'string', description: 'Zero to four characters, or empty to clear' },
       reset: { type: 'boolean' },
     },
     output: jsonOutput,

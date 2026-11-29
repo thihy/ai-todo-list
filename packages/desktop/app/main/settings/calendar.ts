@@ -11,8 +11,8 @@ export function validateCalendarDate(date: string): void {
 export function validateCalendarMark(mark: CalendarDayMark): CalendarDayMark {
   const label = typeof mark?.label === 'string' ? mark.label.trim() : '';
   if (typeof mark?.working !== 'boolean' || (mark.label !== undefined && typeof mark.label !== 'string')
-    || (label && ([...label].length < 2 || [...label].length > 4))) {
-    throw new Error('请选择工作日属性，备注须为 2 到 4 个字');
+    || [...label].length > 4) {
+    throw new Error('请选择工作日属性，备注最多 4 个字');
   }
   return { working: mark.working, ...(label ? { label } : {}) };
 }
