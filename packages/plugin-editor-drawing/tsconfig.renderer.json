@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.package.renderer.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["dist", "node_modules", "src/main"]
+}

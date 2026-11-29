@@ -1,0 +1,100 @@
+{
+  "name": "@ai-todo/plugin-editor-mindmap",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional mind-map document editor contribution",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "import": "./dist/editor.js"
+    },
+    "./payload": {
+      "types": "./dist/document-plugin-mindmap.d.ts",
+      "import": "./dist/document-plugin-mindmap.js"
+    },
+    "./tool-presentation": {
+      "types": "./dist/renderer/ToolPresentation.d.ts",
+      "import": "./dist/renderer/ToolPresentation.js"
+    },
+    "./main": {
+      "types": "./dist/main/index.d.ts",
+      "import": "./dist/main/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol/index.d.ts",
+      "import": "./dist/protocol/index.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.main.build.json && tsc -p tsconfig.renderer.build.json && node ../../scripts/copy-package-renderer-css.mjs .",
+    "typecheck": "tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.renderer.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "todoPackage": {
+    "surface": "renderer",
+    "mainSource": "src/main",
+    "protocolSource": "src/protocol",
+    "documentPlugin": {
+      "id": "mindmap",
+      "rendererEntry": "document-plugin-mindmap",
+      "sourceEntry": "src/document-plugin-mindmap.tsx",
+      "publicFiles": ["licenses/simple-mind-map.txt"],
+      "capabilities": {
+        "documentKind": "mindmap",
+        "fileType": {
+          "kind": "mindmap",
+          "label": "思维导图",
+          "fileExtensions": [".mindmap"],
+          "order": 30,
+          "referenceKind": "file",
+          "atomicWrite": true,
+          "supportsVersionDescription": false,
+          "initialContentTemplate": "{\"data\":{\"text\":\"{{label}}\"},\"children\":[]}"
+        },
+        "editor": "MindMapEditor",
+        "preview": "VersionMindMapPreview",
+        "toolPresentation": "MindMapToolPresentation",
+        "tools": [
+          "mindmap_getContext",
+          "mindmap_reviewProposal"
+        ],
+        "mcpServer": "editor-mindmap-mcp",
+        "prompt": "editor-mindmap-prompt",
+        "skill": "mind-map-tools",
+        "importExtensions": [".xmind", ".opml", ".md"]
+      }
+    },
+    "surfaces": {
+      "./main": "main",
+      "./protocol": "protocol"
+    }
+  },
+  "dependencies": {
+    "@ai-todo/app-ui": "workspace:*",
+    "@ai-todo/contracts": "workspace:*",
+    "@ai-todo/documents": "workspace:*",
+    "@ai-todo/kernel": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@xmldom/xmldom": "^0.8.15",
+    "jszip": "3.10.2",
+    "mdast-util-from-markdown": "^2.0.3",
+    "pdf-lib": "1.17.1",
+    "simple-mind-map": "0.14.0-fix.3",
+    "zod": "^3.23.8"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1"
+  }
+}

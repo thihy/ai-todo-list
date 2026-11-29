@@ -1,0 +1,118 @@
+{
+  "name": "@ai-todo/plugin-editor-drawing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional Excalidraw document editor contribution",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "import": "./dist/editor.js"
+    },
+    "./annotations": {
+      "types": "./dist/annotations.d.ts",
+      "import": "./dist/annotations.js"
+    },
+    "./apply": {
+      "types": "./dist/apply.d.ts",
+      "import": "./dist/apply.js"
+    },
+    "./export": {
+      "types": "./dist/export.d.ts",
+      "import": "./dist/export.js"
+    },
+    "./live-context": {
+      "types": "./dist/live-context.d.ts",
+      "import": "./dist/live-context.js"
+    },
+    "./live-engine": {
+      "types": "./dist/live-engine.d.ts",
+      "import": "./dist/live-engine.js"
+    },
+    "./scene-state": {
+      "types": "./dist/scene-state.d.ts",
+      "import": "./dist/scene-state.js"
+    },
+    "./payload": {
+      "types": "./dist/document-plugin-drawing.d.ts",
+      "import": "./dist/document-plugin-drawing.js"
+    },
+    "./tool-presentation": {
+      "types": "./dist/renderer/ToolPresentation.d.ts",
+      "import": "./dist/renderer/ToolPresentation.js"
+    },
+    "./main": {
+      "types": "./dist/main/index.d.ts",
+      "import": "./dist/main/index.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "resources"],
+  "scripts": {
+    "build": "tsc -p tsconfig.main.build.json && tsc -p tsconfig.renderer.build.json && node ../../scripts/copy-package-renderer-css.mjs .",
+    "typecheck": "tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.renderer.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "todoPackage": {
+    "surface": "renderer",
+    "mainSource": "src/main",
+    "documentPlugin": {
+      "id": "drawing",
+      "rendererEntry": "document-plugin-drawing",
+      "sourceEntry": "src/document-plugin-drawing.tsx",
+      "publicDirectories": ["excalidraw"],
+      "publicFiles": ["licenses/excalidraw.txt"],
+      "packageResources": ["resources"],
+      "capabilities": {
+        "documentKind": "drawing",
+        "fileType": {
+          "kind": "drawing",
+          "label": "绘图",
+          "fileExtensions": [".excalidraw"],
+          "order": 20,
+          "referenceKind": "drawing"
+        },
+        "editor": "ExcalidrawEditor",
+        "preview": "VersionDrawingPreview",
+        "toolPresentation": "DrawingToolPresentation",
+        "tools": [
+          "drawing_list",
+          "drawing_draw",
+          "drawing_render",
+          "drawing_delete",
+          "drawing_setThumb"
+        ],
+        "mcpServer": "editor-drawing-mcp",
+        "prompt": "editor-drawing-prompt",
+        "skill": "drawing-mcp"
+      }
+    },
+    "surfaces": {
+      "./main": "main"
+    }
+  },
+  "dependencies": {
+    "@ai-todo/app-ui": "workspace:*",
+    "@excalidraw/excalidraw": "^0.18.0",
+    "@ai-todo/contracts": "workspace:*",
+    "@ai-todo/documents": "workspace:*",
+    "@ai-todo/kernel": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "diff": "8.0.4",
+    "elkjs": "^0.12.1",
+    "zod": "^3.23.8"
+  },
+  "peerDependencies": {
+    "react-dom": "^18.3.1",
+    "react": "^18.3.1"
+  }
+}

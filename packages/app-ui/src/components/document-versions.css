@@ -1,0 +1,58 @@
+/* 通用文档版本面板：工具栏里只有图标，尺寸跟旁边的格式按钮对齐（28×28）。
+   绘图那边用内联样式覆盖 padding，min-* 只是下限，不影响它跟邻居齐平。 */
+.document-versions-trigger { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:28px; min-height:28px; padding:0 6px; border:0; border-radius:5px; color:var(--fg-secondary); background:transparent; cursor:pointer; }
+.document-versions-trigger:hover { background:var(--bg-hover); }
+.document-versions-dialog { width:min(1080px, calc(100vw - 48px)); height:min(700px, calc(100vh - 48px)); max-width:none; max-height:none; padding:0; border:1px solid var(--border-default); border-radius:12px; color:var(--fg-primary); background:var(--bg-surface); }
+.document-versions-dialog[open] { display:flex; flex-direction:column; }
+.document-versions-dialog::backdrop { background:#0005; }
+/* 创建模式只有一张表单：贴合内容高度。
+   注意不能用 `height:auto` —— 模态 dialog 是 position:fixed + inset:0，
+   auto 会被解析成「拉伸铺满视口」，而不是「按内容收缩」。 */
+.document-versions-dialog.is-create { box-sizing:border-box; width:min(460px, calc(100vw - 32px)); height:max-content; max-height:calc(100dvh - 48px); margin:auto; overflow:auto; }
+.document-versions-dialog.is-create > * { flex-shrink:0; }
+.document-versions-dialog.is-create textarea { resize:vertical; }
+.document-versions-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid var(--border-default); }
+.document-versions-dialog button, .document-versions-dialog select { font:inherit; color:inherit; padding:6px 9px; border:1px solid var(--border-default); border-radius:5px; background:var(--bg-surface); cursor:pointer; }
+.document-versions-dialog button:disabled { opacity:.45; cursor:default; }
+.document-versions-actions { display:flex; gap:8px; align-items:center; }
+.document-versions-actions label { display:flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap; }
+.document-versions-dialog form { padding:18px; }
+.document-versions-dialog form > label { display:block; margin-bottom:14px; }
+.document-versions-dialog form input, .document-versions-dialog textarea { display:block; box-sizing:border-box; width:100%; margin-top:6px; padding:8px; font:inherit; border:1px solid var(--border-default); border-radius:5px; background:var(--bg-input); color:var(--fg-primary); }
+.document-versions-dialog footer { display:flex; justify-content:flex-end; gap:8px; padding:12px 0 0; }
+.document-versions-dialog form footer { flex-wrap:wrap; }
+.document-version-suggest { margin-inline-end:auto; }
+.document-version-description-error { color:var(--accent-danger); overflow-wrap:anywhere; }
+.document-versions-dialog .primary { background:var(--accent-primary); color:white; }
+.document-versions-body { display:flex; flex:1; min-height:0; }
+.document-versions-body aside { width:260px; flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid var(--border-default); padding:10px; }
+.document-versions-list { flex:1; min-height:0; overflow:auto; }
+.document-versions-list > div { display:flex; align-items:center; gap:6px; padding:4px; border-radius:5px; }
+.document-versions-list > div.is-selected { background:var(--bg-active); }
+.document-versions-list button { display:flex; flex-direction:column; gap:5px; flex:1; min-width:0; border:0; background:transparent; text-align:left; overflow-wrap:anywhere; }
+.document-versions-list time { color:var(--fg-secondary); font-size:11px; }
+.document-versions-content { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; padding:12px; }
+.document-versions-description span { margin-left:10px; color:var(--fg-muted); font-size:12px; }
+.document-versions-description p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.document-versions-preview { flex:1; min-height:0; overflow:auto; }
+.document-versions-preview pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.document-versions-selectors, .document-versions-canvases, .document-versions-diff { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+.document-versions-selectors { margin-bottom:10px; }
+.document-versions-selectors select { width:100%; min-width:0; }
+.document-versions-canvases, .document-versions-diff { flex:1; min-height:0; }
+.document-versions-canvases:has(> :only-child) { grid-template-columns:minmax(0,1fr); }
+.document-version-canvas { min-width:0; min-height:0; height:100%; border:1px solid var(--border-default); border-radius:6px; overflow:hidden; }
+.document-versions-diff > div { overflow:auto; border:1px solid var(--border-default); border-radius:5px; }
+.document-versions-diff pre { margin:0; min-width:max-content; font-size:13px; line-height:22px; }
+.document-versions-diff pre > div { min-height:22px; padding-right:8px; }
+.document-versions-diff pre span { display:inline-block; width:24px; text-align:center; user-select:none; }
+.document-versions-diff .is-added { background:#d8f2df; color:#164425; }
+.document-versions-diff .is-removed { background:#fce0e0; color:#742525; }
+.document-versions-diff .is-absent { background:var(--bg-soft); }
+.document-versions-note { color:var(--fg-secondary); font-size:12px; overflow-wrap:anywhere; }
+.document-versions-hint { margin:0 0 4px; color:var(--fg-muted); font-size:12px; }
+.document-versions-unavailable { margin:0 0 8px; color:var(--fg-muted); font-size:12px; }
+.document-versions-error { padding:10px 18px; color:var(--accent-danger); }
+.document-versions-error button { margin-left:10px; }
+.document-versions-error-hint { display:block; margin-top:4px; color:var(--fg-secondary); font-size:12px; }
+/* Owned by the documents renderer package. */

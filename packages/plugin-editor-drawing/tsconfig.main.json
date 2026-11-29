@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.package.main.json",
+  "include": ["src/main/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
+}

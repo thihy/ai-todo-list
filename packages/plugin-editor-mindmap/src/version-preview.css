@@ -1,0 +1,25 @@
+.document-version-mind-map {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-canvas);
+}
+
+.document-version-mind-map__canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.document-version-mind-map > p {
+  margin: 12px;
+  color: var(--fg-secondary);
+}
+
+.document-version-mind-map__canvas
+  :is(.smm-associative-line-container, .smm-outer-frame-container) {
+  pointer-events: none;
+}
