@@ -529,8 +529,17 @@ function bootstrap(userDataDir: string): void {
       let officeOpener: ((path: string) => Promise<boolean>) | undefined;
       const openOfficeDocument = async (path: string): Promise<boolean> => {
         if (!/\.(docx|xlsx|pptx)$/i.test(path)) return false;
+        if (plugins && !plugins.available('office')) return false;
         officeOpener ??= (await import(officeEntry)).createOfficeDocumentOpener(
-          __dirname, process.env['ELECTRON_RENDERER_URL'],
+          __dirname,
+          process.env['ELECTRON_RENDERER_URL'] ?? (plugins ? 'app://todo-list/' : undefined),
+          plugins && !process.env['ELECTRON_RENDERER_URL']
+            ? (editorSession: Electron.Session) => installApplicationProtocol(editorSession.protocol, {
+                rendererRoot,
+                resolveAsset: relativePath => plugins.asset(relativePath),
+                fetchFile: filePath => net.fetch(pathToFileURL(filePath).href),
+              })
+            : undefined,
         ) as (path: string) => Promise<boolean>;
         return officeOpener(path);
       };

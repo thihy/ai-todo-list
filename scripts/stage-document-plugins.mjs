@@ -51,6 +51,11 @@ for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
     );
   }
   const publicFiles = [];
+  const pages = documentPlugin.pages ?? [];
+  for (const page of pages) {
+    if (!manifest[page]?.isEntry) throw new Error('Missing plugin page: ' + page);
+    publicFiles.push(page);
+  }
   for (const directory of documentPlugin.publicDirectories ?? []) {
     publicFiles.push(...await filesUnder(directory));
   }
@@ -69,6 +74,7 @@ for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
     packageName: packageManifest.name,
     packageVersion: packageManifest.version,
     entry: manifestEntries[0][0],
+    pages,
     publicFiles,
     packageFiles,
     capabilities: documentPlugin.capabilities ?? null,
@@ -77,7 +83,7 @@ for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
 if (Object.keys(plugins).length === 0) {
   throw new Error('No document plugin packages were discovered.');
 }
-const entries = new Set(Object.values(plugins).map(plugin => plugin.entry));
+const entries = new Set(Object.values(plugins).flatMap(plugin => [plugin.entry, ...plugin.pages]));
 
 async function filesUnder(path) {
   const contents = await readdir(join(renderer, path), { withFileTypes: true });
@@ -116,9 +122,10 @@ function collect(roots, blocked = new Set()) {
 const host = collect(Object.keys(manifest).filter(key => manifest[key].isEntry), entries);
 const plan = {};
 for (const [id, plugin] of Object.entries(plugins)) {
-  const otherEntries = new Set([...entries].filter(entry => entry !== plugin.entry));
+  const roots = new Set([plugin.entry, ...plugin.pages]);
+  const otherEntries = new Set([...entries].filter(entry => !roots.has(entry)));
   const files = [...new Set([
-    ...collect([plugin.entry], otherEntries),
+    ...collect(roots, otherEntries),
     ...plugin.publicFiles,
     ...plugin.packageFiles.map(file => file.target),
   ])]

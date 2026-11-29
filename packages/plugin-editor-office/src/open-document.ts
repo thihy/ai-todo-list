@@ -18,9 +18,15 @@ interface OfficeHost {
   requestCloseAll(): Promise<boolean>;
 }
 
-export function createOfficeDocumentOpener(mainOutputDir: string, rendererUrl?: string) {
+export function createOfficeDocumentOpener(
+  mainOutputDir: string,
+  rendererUrl?: string,
+  configureSession?: (editorSession: Electron.Session) => void,
+) {
   const hosts = new Map<Format, Promise<OfficeHost>>();
   const windows = new Map<Format, { path: string; window: BrowserWindow }>();
+  const editorSession = session.fromPartition('office-editor');
+  configureSession?.(editorSession);
 
   return async (path: string): Promise<boolean> => {
     const format = formats.get(extname(path).toLowerCase() as Extension);
@@ -35,7 +41,6 @@ export function createOfficeDocumentOpener(mainOutputDir: string, rendererUrl?: 
     const page = `office-${format}.html`;
     const rendererFilePath = join(mainOutputDir, '../renderer', page);
     const rendererDevUrl = rendererUrl ? new URL(page, rendererUrl).href : undefined;
-    const editorSession = session.fromPartition('office-editor');
     let pendingHost = hosts.get(format);
     if (!pendingHost) {
       pendingHost = (async () => {

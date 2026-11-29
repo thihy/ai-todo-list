@@ -1549,7 +1549,7 @@ function DocumentPluginsPane() {
   return <>
     {!status && !error && <p role="status">正在读取插件状态…</p>}
     {status && !status.managed && <p role="status">当前构建使用内置编辑器。</p>}
-    {status?.managed && ([['drawing', 'Excalidraw'], ['mindmap', '思维导图']] as const).map(([id, name]) => {
+    {status?.managed && ([['drawing', 'Excalidraw'], ['mindmap', '思维导图'], ['office', 'Office']] as const).filter(([id]) => Object.hasOwn(status.editors, id)).map(([id, name]) => {
       const installed = status.editors[id] === true;
       return <section className="field" key={id} aria-label={name}>
         <div className="field-label">{name}</div>
