@@ -466,6 +466,18 @@ export class AIContributionHost {
         );
       }
       if (
+        server.timeoutMs !== undefined &&
+        (
+          !Number.isInteger(server.timeoutMs)
+          || server.timeoutMs < 1_000
+          || server.timeoutMs > 120_000
+        )
+      ) {
+        throw new InvalidAIContributionError(
+          `MCP server "${server.id}" has an invalid timeout`,
+        );
+      }
+      if (
         server.prepareArguments !== undefined &&
         typeof server.prepareArguments !== 'function'
       ) {

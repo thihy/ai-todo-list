@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.package.main.json",
+  "include": [
+    "src/ai-bridge.ts",
+    "src/ai-capabilities.ts",
+    "src/embed-document.ts",
+    "src/host.ts",
+    "src/mcp-server.ts",
+    "src/open-document.ts",
+    "src/*.d.ts"
+  ],
+  "exclude": ["node_modules"]
+}

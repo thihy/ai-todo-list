@@ -206,6 +206,22 @@ describe('AI capability contributions', () => {
     expect(host.activeTools()).toEqual([]);
   });
 
+  it('rejects an MCP timeout outside the host transport limits', () => {
+    const host = new AIContributionHost();
+    expect(() => host.registerPack({
+      mcpServers: [{
+        id: 'invalid-timeout',
+        name: 'invalid-timeout',
+        version: '1',
+        timeoutMs: 121_000,
+        start: async () => ({
+          url: 'http://127.0.0.1:1/mcp',
+          close: () => undefined,
+        }),
+      }],
+    })).toThrow(InvalidAIContributionError);
+  });
+
   it('keeps a failed pack atomic across every contribution category', () => {
     const host = new AIContributionHost();
     const pack: AICapabilityPack = {

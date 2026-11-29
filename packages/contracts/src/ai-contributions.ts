@@ -84,6 +84,12 @@ export interface AIMcpServerContribution {
    * empty string preserves the server's native tool names.
    */
   readonly toolPrefix?: string;
+  /**
+   * Upper bound for one tool call. The AI host owns the transport and uses
+   * this value to keep longer local editor transactions from being cut off by
+   * the default response timeout.
+   */
+  readonly timeoutMs?: number;
   prepareArguments?(toolName: string, args: unknown): unknown | Promise<unknown>;
   /**
    * Declare the host policy tier for an MCP tool. The AI runtime applies this

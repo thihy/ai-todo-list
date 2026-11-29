@@ -2,30 +2,86 @@ import { ipcMain, session, type BrowserWindow, type Session, type WebContents, t
 import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createOpenDeskOfficeHost } from '@bitclub.ai/opendesk-office/office-host';
+import type { PresentationProgramRequest } from '@bitclub.ai/opendesk-office/presentation-automation';
+import { authorizeMcpSheetWrite } from '@bitclub.ai/opendesk-office/sheets-main';
+import {
+  createOfficeAICapabilityPack,
+  type OfficeAICapabilityDependencies,
+} from './ai-capabilities.js';
+import {
+  createOfficeToolBridge,
+  type OfficeFormat,
+  type OfficeGuest,
+} from './ai-bridge.js';
 
 const formats = { '.docx': 'word', '.xlsx': 'sheets', '.pptx': 'slides' } as const;
-type Format = typeof formats[keyof typeof formats];
+type Format = OfficeFormat;
+type PresentationRequest = Omit<
+  PresentationProgramRequest,
+  'currentBytes' | 'currentRevision'
+> & { outputPath?: string };
 type Host = {
   register(): void;
   attachWindow(window: BrowserWindow): void;
   configureWebPreferences(preferences: WebPreferences): void;
   activateContents(contents: WebContents): void;
+  runPresentationProgram?(
+    contents: WebContents,
+    request: PresentationRequest,
+  ): Promise<unknown>;
   requestCloseAll(): Promise<boolean>;
 };
+type PendingGuest = {
+  host: Host;
+  preload: string;
+  path: string;
+  kind: Format;
+};
+
+function createOfficeGuest(
+  contents: WebContents,
+  attached: PendingGuest,
+): OfficeGuest {
+  return {
+    contents,
+    path: attached.path,
+    kind: attached.kind,
+    ...(attached.kind === 'sheets'
+      ? {
+          authorizeSave: () => authorizeMcpSheetWrite(contents.id, attached.path),
+        }
+      : {}),
+    ...(attached.kind === 'slides'
+      ? {
+          presentation: async (request: Record<string, unknown>) => {
+            if (!attached.host.runPresentationProgram) {
+              throw new Error('PPT 编辑器尚未具备自动化能力');
+            }
+            return attached.host.runPresentationProgram(
+              contents,
+              request as PresentationRequest,
+            );
+          },
+        }
+      : {}),
+  };
+}
 
 export function createOfficeDocumentEmbedder(
   window: BrowserWindow,
   mainOutputDir: string,
   configureSession: (editorSession: Session) => void,
+  aiDependencies?: Pick<OfficeAICapabilityDependencies, 'focusedPath'>,
 ) {
   const partition = 'office-editor';
   const editorSession = session.fromPartition(partition);
   configureSession(editorSession);
   const hosts = new Map<Format, Promise<Host>>();
-  const pending = new Map<string, { host: Host; preload: string }>();
-  const authorized = new Map<string, Host>();
+  const pending = new Map<string, PendingGuest>();
+  const authorized = new Map<string, PendingGuest>();
   const contents = window.webContents;
   const guests = new Set<WebContents>();
+  const bridge = createOfficeToolBridge();
   const autoSaveChannel = 'app:get-auto-save-default';
   ipcMain.handle(autoSaveChannel, ({ sender }) =>
     guests.has(sender) ? { on: true, updatedAt: 0 } : undefined,
@@ -42,7 +98,7 @@ export function createOfficeDocumentEmbedder(
       return;
     }
     pending.delete(params.src);
-    authorized.set(params.src, guest.host);
+    authorized.set(params.src, guest);
     guest.host.configureWebPreferences(preferences);
     Object.assign(preferences, {
       preload: guest.preload,
@@ -56,6 +112,20 @@ export function createOfficeDocumentEmbedder(
   });
 
   contents.on('did-attach-webview', (_event, guest) => {
+    let attached: PendingGuest | undefined;
+    let bridgeAttached = false;
+    const attachBridge = () => {
+      if (!attached || bridgeAttached) return;
+      bridge.attach(createOfficeGuest(guest, attached));
+      bridgeAttached = true;
+    };
+    const initialUrl = guest.getURL();
+    const initial = authorized.get(initialUrl);
+    if (initial) {
+      attached = initial;
+      authorized.delete(initialUrl);
+      attachBridge();
+    }
     guests.add(guest);
     guest.once('destroyed', () => guests.delete(guest));
     guest.on('before-input-event', (_event, input) => {
@@ -71,9 +141,12 @@ export function createOfficeDocumentEmbedder(
     guest.on('will-redirect', event => event.preventDefault());
     guest.once('dom-ready', () => {
       const url = guest.getURL();
-      const host = authorized.get(url);
+      attached ??= authorized.get(url);
       authorized.delete(url);
-      if (host) host.activateContents(guest);
+      if (attached) {
+        attachBridge();
+        attached.host.activateContents(guest);
+      }
       else guest.close();
     });
   });
@@ -105,7 +178,7 @@ export function createOfficeDocumentEmbedder(
       const host = await hostPromise;
       url.searchParams.set('file', path);
       url.searchParams.set('session', randomUUID());
-      pending.set(url.href, { host, preload });
+      pending.set(url.href, { host, preload, path, kind: format });
       setTimeout(() => {
         pending.delete(url.href);
         authorized.delete(url.href);
@@ -117,6 +190,23 @@ export function createOfficeDocumentEmbedder(
         if (!await (await pendingHost).requestCloseAll()) return false;
       }
       return true;
+    },
+    createAICapabilityPack() {
+      if (!aiDependencies) return undefined;
+      return createOfficeAICapabilityPack({
+        focusedPath: aiDependencies.focusedPath,
+        executor: {
+          execute: (command, input, signal) => bridge.execute(
+            command,
+            input,
+            aiDependencies.focusedPath,
+            signal,
+          ),
+        },
+      });
+    },
+    dispose() {
+      bridge.dispose();
     },
   };
 }
