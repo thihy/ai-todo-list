@@ -23,6 +23,7 @@ import {
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
 import { installOfflineNetworkPolicy } from './security/offline-network';
+import { officeMediaSchemes } from '../shared/network-policy';
 import { join } from 'node:path';
 import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
@@ -216,7 +217,16 @@ let optionalPluginsStart: Promise<PluginManifestRuntime | undefined> | undefined
 // app.ready so the scheme is recognised by all subsequent load calls.
 // Attachment URLs are also privileged so documents can embed attachment bytes
 // without exposing main-process absolute paths.
-registerPrivilegedApplicationSchemes(protocol);
+registerPrivilegedApplicationSchemes(protocol, officeMediaSchemes.map(scheme => ({
+  scheme,
+  privileges: {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
+    stream: true,
+  },
+})));
 
 function bootstrap(userDataDir: string): void {
   const coreServicesStart = startCoreServices({

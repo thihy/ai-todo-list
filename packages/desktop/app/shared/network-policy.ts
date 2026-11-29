@@ -3,6 +3,8 @@ export const OFFLINE_POLICY_MESSAGE = '离线安全策略：此请求仅允许�
 
 export const MODEL_ENDPOINT_MESSAGE = '请输入有效的 HTTP 或 HTTPS 模型服务地址。';
 
+export const officeMediaSchemes = ['genoffice-docx-media', 'genoffice-slide-media'];
+
 export function parseModelEndpoint(value: string): URL {
   const url = URL.canParse(value) ? new URL(value) : null;
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
@@ -30,6 +32,7 @@ export function isAllowedResourceUrl(value: string): boolean {
     if (url.protocol === 'blob:') return isAllowedResourceUrl(url.pathname);
     if (url.protocol === 'file:') return !url.hostname; // Reject network shares.
     if (url.protocol === 'app:') return url.hostname === 'todo-list';
+    if (officeMediaSchemes.includes(url.protocol.slice(0, -1))) return true;
     return ['data:', 'attachment:', 'about:', 'devtools:'].includes(url.protocol) || isLoopbackUrl(value);
   } catch { return false; }
 }
