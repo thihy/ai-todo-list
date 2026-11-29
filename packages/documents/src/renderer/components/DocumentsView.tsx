@@ -386,7 +386,10 @@ export const DocumentsView: React.FC<{
   const selected = tabs.find((t) => tabId(t) === effectiveSelected) ?? null;
   const activeTabId = selected ? tabId(selected) : null;
   const creatableEditors = Object.values(documentEditors).filter(
-    editor => editor.createsDocuments,
+    editor => editor.createsDocuments
+      && !editor.loading
+      && !editor.loadError
+      && documentPluginAvailable(plugins, editor.payloadId),
   );
   const importFormats = useMemo(() => [
     {
@@ -562,23 +565,12 @@ export const DocumentsView: React.FC<{
                   <button
                     key={editor.id}
                     type="button"
-                    disabled={!documentPluginAvailable(plugins, editor.payloadId)}
                     onClick={() => void addDocument(editor.documentKinds[0])}
                   >
                     <EditorIcon size={14} /> {editor.label}
                   </button>
                 );
               })}
-              {plugins?.managed && Object.keys(plugins.editors).map(id => (
-                <button key={id} type="button" disabled={pluginBusy}
-                  onClick={() => void changePlugin(plugins.editors[id] ? 'remove' : 'install', id)}>
-                  {plugins.editors[id] ? '卸载' : '安装'}{
-                    Object.values(documentEditors)
-                      .find(editor => editor.payloadId === id)?.label
-                      ?? editorLabel(id, documentEditors)
-                  }插件
-                </button>
-              ))}
             </div>
           )}
         </div>
