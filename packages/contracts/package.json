@@ -1,0 +1,58 @@
+{
+  "name": "@ai-todo/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runtime-neutral application contracts and shared DTOs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./ipc-schema": {
+      "types": "./dist/ipc-schema.d.ts",
+      "import": "./dist/ipc-schema.js"
+    },
+    "./todo-list-api": {
+      "types": "./dist/todo-list-api.d.ts",
+      "import": "./dist/todo-list-api.js"
+    },
+    "./screenshot": {
+      "types": "./dist/screenshot.d.ts",
+      "import": "./dist/screenshot.js"
+    },
+    "./model-token-limits": {
+      "types": "./dist/model-token-limits.d.ts",
+      "import": "./dist/model-token-limits.js"
+    },
+    "./shell-execution": {
+      "types": "./dist/shell-execution.d.ts",
+      "import": "./dist/shell-execution.js"
+    },
+    "./ai-types": {
+      "types": "./dist/ai-types.d.ts",
+      "import": "./dist/ai-types.js"
+    },
+    "./compact-preferences": {
+      "types": "./dist/compact-preferences.d.ts",
+      "import": "./dist/compact-preferences.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "re2js": "^2.9.1",
+    "zod": "^3.23.8"
+  },
+  "todoPackage": {
+    "surface": "contracts"
+  }
+}

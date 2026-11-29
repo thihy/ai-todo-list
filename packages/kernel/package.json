@@ -1,0 +1,28 @@
+{
+  "name": "@ai-todo/kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cordis-backed application kernel and contribution registries",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config vitest.config.ts --passWithNoTests"
+  },
+  "todoPackage": {
+    "surface": "main"
+  },
+  "dependencies": {
+    "@ai-todo/contracts": "workspace:*",
+    "@deepseek-ai/cordis": "4.1.0"
+  }
+}
