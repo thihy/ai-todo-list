@@ -43,6 +43,7 @@ import { getFocus } from './app-context';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
+import { officeFileTypes } from './files/office-templates';
 import { registerDocumentPluginHandlers } from './ipc/document-plugin-handlers';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
 import { registerHealthHandlers } from './ipc/health-handler';
@@ -388,6 +389,9 @@ function bootstrap(userDataDir: string): void {
         throw new Error('documents.importers is unavailable');
       }
       for (const fileType of plugins?.catalogFileTypes() ?? []) {
+        documentEditors.registerCatalog(fileType);
+      }
+      for (const fileType of officeFileTypes) {
         documentEditors.registerCatalog(fileType);
       }
 

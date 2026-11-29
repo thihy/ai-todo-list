@@ -121,7 +121,7 @@ export interface DocumentImportReq {
 // never an error, so the user can still type the fields manually.
 
 export interface LinkListReq { todoId: ULID }
-export interface LinkAddReq { todoId: ULID; title?: string | null; url: string; description?: string | null; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput; officeFormat?: 'docx' | 'xlsx' | 'pptx' }
+export interface LinkAddReq { todoId: ULID; title?: string | null; url: string; description?: string | null; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput }
 export interface LinkRemoveReq { id: ULID }
 export interface LinkFetchMetaReq { url: string }
 export interface LinkFetchMetaRes {

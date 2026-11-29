@@ -7,9 +7,8 @@
 // 返回 null：git 失败绝不能让用户的保存失败。
 
 import { basename, join, relative, sep } from 'node:path';
-import { statSync, writeFileSync, unlinkSync } from 'node:fs';
-import { allocateFileName } from '@ai-todo/documents';
-import { createOfficeTemplate } from '../files/office-templates';
+import { statSync } from 'node:fs';
+import { createOfficeTemplate, isOfficeKind } from '../files/office-templates';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { okResult, failResult, register } from './router';
 import { broadcastDataChanged } from './broadcast';
@@ -355,12 +354,12 @@ export function registerDocumentHandlers(
     }
   });
 
-  register('document.create', (_e, req) => {
+  register('document.create', async (_e, req) => {
     try {
+      const office = isOfficeKind(req.kind);
       if (
         req.kind &&
-        documentEditors &&
-        !documentEditors.isAvailable(req.kind)
+        (office ? !officeAvailable?.() : documentEditors && !documentEditors.isAvailable(req.kind))
       ) {
         return Promise.resolve(failResult(
           'editor_unavailable',
@@ -368,8 +367,10 @@ export function registerDocumentHandlers(
         ));
       }
       const taskDir = resolveTaskDir(req.todoId);
+      // Office 文件是二进制容器，沿用文档命名和 UUID 登记流程。
+      const bytes = isOfficeKind(req.kind) ? await createOfficeTemplate(req.kind) : undefined;
       const entry = req.kind
-        ? docs.createFileOfKind(taskDir, req.kind, req.title)
+        ? docs.createFileOfKind(taskDir, req.kind, req.title, bytes)
         : docs.createNoteFile(taskDir, req.title);
       try {
         taskMeta?.ensureDocumentId(req.todoId, entry.fileName, entry.kind);
@@ -501,31 +502,8 @@ export function registerDocumentHandlers(
     } catch (error) { return failResult('local_link_open_failed', (error as Error).message); }
   });
 
-  register('link.add', async (_e, req) => {
+  register('link.add', (_e, req) => {
     try {
-      if (req.officeFormat !== undefined) {
-        const format = req.officeFormat;
-        if (!officeAvailable?.() || !['docx', 'xlsx', 'pptx'].includes(format)) {
-          throw new Error('请先安装 Office 插件');
-        }
-        const bytes = await createOfficeTemplate(format);
-        const dir = resolveTaskDir(req.todoId);
-        const title = { docx: 'Word 文档', xlsx: 'Excel 工作簿', pptx: 'PowerPoint 演示文稿' }[format];
-        const name = allocateFileName(dir, `${title}.${format}`, new Set<string>());
-        const path = join(dir, name);
-        writeFileSync(path, bytes, { flag: 'wx' });
-        let link;
-        try {
-          link = links.add(req.todoId, pathToFileURL(path).href, name);
-        } catch (error) {
-          // 任务链接写入失败时回收刚创建的文件，避免留下无法从任务打开的副本。
-          unlinkSync(path);
-          throw error;
-        }
-        commitAllToGit(`新增文档 ${name}`);
-        broadcastDataChanged('content');
-        return okResult(link);
-      }
       let snapshot = req.appLink ? appLinks?.snapshot(req.appLink) : null;
       if (req.appLink && !snapshot) throw Error('应用链接尚未初始化');
       let direct;

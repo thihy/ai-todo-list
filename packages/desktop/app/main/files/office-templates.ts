@@ -20,6 +20,16 @@ const parts = {
   },
 } as const;
 
+export const officeFileTypes = [
+  { kind: 'docx', label: 'Word 文档', fileExtensions: ['.docx'] },
+  { kind: 'xlsx', label: 'Excel 工作簿', fileExtensions: ['.xlsx'] },
+  { kind: 'pptx', label: 'PowerPoint 演示文稿', fileExtensions: ['.pptx'] },
+] as const;
+
+export function isOfficeKind(kind: string | undefined): kind is keyof typeof parts {
+  return kind !== undefined && Object.hasOwn(parts, kind);
+}
+
 export async function createOfficeTemplate(format: keyof typeof parts): Promise<Buffer> {
   const zip = new JSZip();
   const part = parts[format];

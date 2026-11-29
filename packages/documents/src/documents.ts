@@ -114,6 +114,7 @@ export class DocumentStore {
     dir: string,
     kind: string,
     title?: string | null,
+    initialBytes?: Uint8Array,
   ): TaskFileEntry {
     const descriptor = this.files.fileTypeByKind(kind);
     if (!descriptor) throw new Error(`文档类型 ${kind} 未注册`);
@@ -123,10 +124,10 @@ export class DocumentStore {
     return this.createFile(
       dir,
       noteFileName(label).replace(/\.md$/i, extension),
-      descriptor.initialContent?.(label) ?? '',
+      initialBytes ?? descriptor.initialContent?.(label) ?? '',
     );
   }
-  private createFile(dir: string, requestedName: string, content: string): TaskFileEntry {
+  private createFile(dir: string, requestedName: string, content: string | Uint8Array): TaskFileEntry {
     const name = allocateFileName(dir, requestedName, this.takenNames(dir));
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, name), content, { encoding: 'utf8', flag: 'wx' });
