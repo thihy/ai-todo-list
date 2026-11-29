@@ -128,6 +128,15 @@ describe('local document and link IPC', () => {
       const pack = await JSZip.loadAsync(readFileSync(path));
       expect(pack.file(mainPart)).not.toBeNull();
       expect(taskMeta.documentIdOf(taskId, first.data.fileName)).toBeTruthy();
+      const document = { todoId: taskId, fileName: first.data.fileName };
+      const opened = await call('document.read', document);
+      expect(Buffer.from(opened.data.content, 'base64')).toEqual(readFileSync(path));
+      const xml = await pack.file(mainPart)!.async('string');
+      pack.file(mainPart, xml + '<!-- edited -->');
+      const content = await pack.generateAsync({ type: 'base64' });
+      expect(await call('document.write', { ...document, content, expectVersion: opened.data.version })).toMatchObject({ ok: true });
+      expect((await call('document.read', document)).data.content).toBe(content);
+      expect(await call('document.write', { ...document, content: opened.data.content, expectVersion: opened.data.version })).toMatchObject({ ok: false, code: 'version_conflict' });
     }
     officeAvailable.mockReturnValueOnce(false);
     const files = readdirSync(taskDir);

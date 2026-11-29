@@ -8,7 +8,7 @@
 
 import { basename, join, relative, sep } from 'node:path';
 import { statSync } from 'node:fs';
-import { createOfficeTemplate, isOfficeKind } from '../files/office-templates';
+import { createOfficeTemplate, isOfficeKind, readOfficePayload } from '../files/office-templates';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { okResult, failResult, register } from './router';
 import { broadcastDataChanged } from './broadcast';
@@ -387,19 +387,33 @@ export function registerDocumentHandlers(
 
   register('document.read', (_e, req) => {
     try {
+      const kind = docs.kindForFileName(req.fileName) ?? undefined;
+      if (isOfficeKind(kind)) {
+        const { bytes, version } = docs.readBinary(resolveTaskDir(req.todoId), req.fileName);
+        return Promise.resolve(okResult({ content: bytes.toString('base64'), version }));
+      }
       return Promise.resolve(okResult(docs.read(req.todoId, req.fileName, resolveTaskDir(req.todoId))));
     } catch (err) {
       return Promise.resolve(failResult('document_read_failed', (err as Error).message));
     }
   });
 
-  register('document.write', (_e, req) => {
+  register('document.write', async (_e, req) => {
     try {
       const taskDir = resolveTaskDir(req.todoId);
       // 先记版本再落文件：版本历史是用户输入的唯一一份拷贝，文件写失败
       // (只读盘 / 同步软件锁) 时至少内容还在，saveContent 里的 writeToFile
       // 是 best-effort 的。
-      const res = docs.saveContent(taskDir, req.todoId, req.fileName, req.content, req.expectVersion);
+      const kind = docs.kindForFileName(req.fileName) ?? undefined;
+      let res;
+      if (isOfficeKind(kind)) {
+        if (!officeAvailable?.()) throw new Error('请先安装 Office 插件');
+        if (req.expectVersion === undefined) throw new Error('请先读取 Office 文档再保存');
+        const bytes = await readOfficePayload(kind, req.content);
+        res = docs.saveBinary(taskDir, req.fileName, bytes, req.expectVersion);
+      } else {
+        res = docs.saveContent(taskDir, req.todoId, req.fileName, req.content, req.expectVersion);
+      }
       commitAllToGit(`保存文档 ${docs.labelForFileName(req.fileName)}`);
       broadcastDataChanged('content');
       return Promise.resolve(okResult(res));

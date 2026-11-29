@@ -24,10 +24,18 @@ export const officeFileTypes = [
   { kind: 'docx', label: 'Word 文档', fileExtensions: ['.docx'] },
   { kind: 'xlsx', label: 'Excel 工作簿', fileExtensions: ['.xlsx'] },
   { kind: 'pptx', label: 'PowerPoint 演示文稿', fileExtensions: ['.pptx'] },
-] as const;
+].map(type => ({ ...type, atomicWrite: true, supportsVersionDescription: false }));
 
 export function isOfficeKind(kind: string | undefined): kind is keyof typeof parts {
   return kind !== undefined && Object.hasOwn(parts, kind);
+}
+
+export async function readOfficePayload(format: keyof typeof parts, content: string): Promise<Buffer> {
+  const bytes = Buffer.from(content, 'base64');
+  if (bytes.toString('base64') !== content) throw new Error('Office 文档编码无效');
+  const archive = await JSZip.loadAsync(bytes);
+  if (!archive.file(parts[format].path)) throw new Error('Office 文件与文档类型不匹配');
+  return bytes;
 }
 
 export async function createOfficeTemplate(format: keyof typeof parts): Promise<Buffer> {

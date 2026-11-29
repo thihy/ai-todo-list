@@ -37,7 +37,7 @@ export interface ImportedDocument {
   content: string;
 }
 
-export function fileVersion(content: string): number {
+export function fileVersion(content: string | Uint8Array): number {
   return parseInt(createHash('sha256').update(content).digest('hex').slice(0, 12), 16);
 }
 
@@ -212,7 +212,7 @@ export class DocumentStore {
     // 版本记录块在文件内部，改名 = 搬文件，记录自己跟着走，不用另搬。
     return target;
   }
-  writeToFile(dir: string, name: string, content: string): void {
+  writeToFile(dir: string, name: string, content: string | Uint8Array): void {
     this.assertName(name);
     mkdirSync(dir, { recursive: true });
     const target = join(dir, name);
@@ -245,6 +245,18 @@ export class DocumentStore {
     // 版本记录块是文件自己的一部分，对上层只暴露正文。
     const { body } = splitVersions(raw, codec);
     return { content: body, version: fileVersion(body) };
+  }
+  readBinary(dir: string, name: string): { bytes: Buffer; version: number } {
+    this.assertName(name);
+    const bytes = readFileSync(join(dir, name));
+    return { bytes, version: fileVersion(bytes) };
+  }
+  saveBinary(dir: string, name: string, bytes: Uint8Array, expected: number): { version: number; updatedAt: number } {
+    const current = this.readBinary(dir, name).version;
+    // 在同一次主进程操作中检查磁盘版本并写回，避免覆盖其他编辑会话的修改。
+    if (expected !== current) throw new Error(`version_conflict: expected ${expected}, current ${current}`);
+    this.writeToFile(dir, name, bytes);
+    return { version: fileVersion(bytes), updatedAt: Date.now() };
   }
   saveContent(dir: string, _id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
     this.assertName(name);
