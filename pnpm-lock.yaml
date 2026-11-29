@@ -16,6 +16,9 @@ importers:
 
   .:
     dependencies:
+      '@bitclub.ai/opendesk-office':
+        specifier: 0.3.9
+        version: 0.3.9(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
       '@earendil-works/pi-agent-core':
         specifier: 0.85.1
         version: 0.85.1(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(ws@8.21.3)(zod@3.25.76)

@@ -11,6 +11,7 @@ const entries = (suffix: string) => Object.fromEntries(formats.map(format => [
 ]));
 
 export const officePreloads = entries('-preload.ts');
+export const officeHost = fileURLToPath(new URL('./src/host.ts', import.meta.url));
 export const officePages = Object.fromEntries(formats.map(format => [
   `office-${format}`,
   fileURLToPath(new URL(`../desktop/app/renderer/office-${format}.html`, import.meta.url)),

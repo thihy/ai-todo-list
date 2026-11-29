@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { excalidrawNativeActionsPlugin } from './build/excalidraw-native-actions';
 import { EXCALIDRAW_CJS_RUNTIME_DEPS } from './build/excalidraw-dev-deps';
-import { officeAliases, officePages, officePreloads, officeRenderer } from './packages/plugin-editor-office/vite-config';
+import { officeAliases, officeHost, officePages, officePreloads, officeRenderer } from './packages/plugin-editor-office/vite-config';
 
 const workspacePackages = [
   '@ai-todo/contracts',
@@ -59,13 +59,15 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
     resolve: {
       alias: {
+        ...officeAliases,
         '@shared': resolve('packages/desktop/app/shared'),
         '@main': resolve('packages/desktop/app/main'),
       },
     },
     build: {
       rollupOptions: {
-        input: { index: resolve('src/main/index.ts') },
+        external: [/^@bitclub\.ai\/opendesk-office\//],
+        input: { index: resolve('src/main/index.ts'), 'office-host': officeHost },
       },
     },
   },
