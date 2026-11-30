@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { normaliseCompactPreferences } from '../../shared/compact-preferences';
-import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
+import { ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
 import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, LogLevel } from '../../shared/ai-types';
 import type { TagCatalogEntry } from '../../shared/todo-types';
 import { linkAppEntrySchema, type LinkAppEntry } from '../../shared/app-links';
@@ -31,7 +31,6 @@ export interface PersistedSettings {
   model: AIModel;
   modelLimits: Record<string, ModelTokenLimits>;
   streaming: boolean;
-  captureHotkey: string;
   lastHeartbeatAt: number | null;
   monthlyCostUsd: number;
   /** Absolute path to the data directory, or null for the default location. */
@@ -120,7 +119,6 @@ const DEFAULTS: PersistedSettings = {
   model: 'deepseek-chat',
   modelLimits: {},
   streaming: true,
-  captureHotkey: DEFAULT_CAPTURE_HOTKEY,
   lastHeartbeatAt: null,
   monthlyCostUsd: 0,
   dataDir: null,
@@ -272,6 +270,8 @@ export class SettingsStore {
       // 并在下次 persist 时又写回磁盘。删掉后由下一次保存自然清理干净。
       delete (merged as Record<string, unknown>).taskAppearance;
       delete (merged as Record<string, unknown>).taskAppearanceCustomPresets;
+      // 快速捕获已移除，旧配置里的快捷键不再读取或写回。
+      delete (merged as Record<string, unknown>).captureHotkey;
     // 深色主题从未真正落地：设置项只存不生效，主界面始终是浅色。这个开关现在
     // 已经删掉，旧配置里残留的 theme 必须显式删掉 —— `{ ...DEFAULTS, ...raw }`
     // 会把它原样 spread 回来，并在下次 persist 时又写回磁盘。
@@ -421,7 +421,6 @@ export class SettingsStore {
       connected,
       lastHeartbeatAt: v.lastHeartbeatAt,
       monthlyCostUsd: v.monthlyCostUsd,
-      captureHotkey: v.captureHotkey,
       dataDir: this.getDataDir(),
       customProviders: v.customProviders.map((c) => ({
         id: c.id,

@@ -93,13 +93,6 @@ export interface AppEventMap {
   'ai:user-approval-cancelled': { reqId: string };
 }
 
-// Renderer-side arg shapes. Match the IPC channel request types but with
-// string ids (renderer never sees ULID branded strings as a distinct type).
-export interface CaptureSubmitArgs {
-  title: string;
-  markdown?: string;
-}
-
 export interface InboxAttachArgs {
   id: string;
   filePath: string;
@@ -140,7 +133,6 @@ export interface SettingsPatchArgs {
   apiKey?: string;
   model?: AIModel;
   streaming?: boolean;
-  captureHotkey?: string;
   dataDir?: string;
   customProviders?: CustomProviderInput[];
   customProviderId?: string | null;
@@ -457,9 +449,6 @@ export interface TodoListApi {
     updaterCheck(): Promise<IpcResponse<'app.updater.check'>>;
     updaterInstall(): Promise<IpcResponse<'app.updater.install'>>;
   };
-  capture: {
-    submit(args: CaptureSubmitArgs): Promise<IpcResponse<'capture.submit'>>;
-  };
   ai: {
     steer(req: { conversationId: string; invocationId: string; prompt: string }): Promise<IpcResponse<'ai.steer'>>;
     health(): Promise<IpcResponse<'ai.health'>>;
@@ -483,8 +472,6 @@ export interface TodoListApi {
        *  as a normal chat turn. See src/shared/task-creation.ts. */
       intent?: 'chat' | 'create-task';
     }): Promise<IpcResponse<'ai.ask'>>;
-    /** Rule-based NL capture preview (works offline; returns structured fields). */
-    parseCapturePreview(text: string): Promise<IpcResponse<'ai.parseCapturePreview'>>;
     /** Fire-and-forget tag recommendation for the TagInput popover. Advisory
      *  only — failure paths collapse to `{tags: []}` so the popover is never
      *  blocked on the AI. See ai-handlers.ts / src/main/ipc/ai-handlers.ts

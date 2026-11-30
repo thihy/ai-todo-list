@@ -6,9 +6,8 @@
 // - The AI knows the user's existing tasks, current workload, and recent
 //   project context, so it can pick the right priority / due-date / parent
 //   task automatically — no manual field-filling.
-// - The user keeps typing natural-language descriptions; the AI does the
-//   structured-field extraction that the old parseCapturePreview heuristic
-//   only approximated.
+// - The user keeps typing natural-language descriptions; the AI performs the
+//   structured-field extraction.
 // - Form mode stays deterministic for users who already know the fields.
 // - AI mode handles extraction, ambiguity and existing-task relationships.
 

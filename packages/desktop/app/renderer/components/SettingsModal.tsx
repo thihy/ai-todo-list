@@ -1,7 +1,6 @@
 // Settings modal — left categories / right config. Triggered from the
 // bottom-left user menu (and from the title-bar 菜单 / deep link #/settings).
-// Categories: 通用 / 模型 / 数据 / 快捷键 / 关于. 模型 includes provider + model
-// + API key + streaming.
+// Categories are supplied by renderer contributions.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDocumentPluginController } from '@ai-todo/app-ui';
@@ -1074,19 +1073,6 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
   );
 };
 
-const HotkeysPane: React.FC<PaneProps> = ({ data, patch }) => (
-  <div className="settings-pane">
-    <Field label="快速捕获快捷键" hint="例如 CommandOrControl+Shift+T">
-      <input
-        className="input mono"
-        value={data.captureHotkey}
-        onChange={(e) => void patch({ captureHotkey: e.target.value })}
-        placeholder="CommandOrControl+Shift+T"
-      />
-    </Field>
-  </div>
-);
-
 /** SEC-01 — bridge controls. The pane keeps the freshly-returned token
  *  in local state so the user can copy it once; we never persist it in
  *  any renderer-side store. `data.sdkBridge.token` mirrors main's
@@ -1616,9 +1602,6 @@ const SETTINGS_SECTION_ADAPTERS: Readonly<
   'current/settings-tags': () => <TagManagementPane />,
   'current/settings-links': () => <LinkSettingsPane />,
   'current/settings-document-plugins': () => <DocumentPluginsPane />,
-  'current/settings-hotkeys': ({ data, patchWithToast }) => (
-    <HotkeysPane data={data} patch={patchWithToast} />
-  ),
   'current/settings-reminder': ({ data, patchWithToast }) => (
     <ReminderPane data={data} patch={patchWithToast} />
   ),

@@ -14,7 +14,6 @@ import type {
   AppEvent,
   AppEventMap,
   TodoListApi,
-  CaptureSubmitArgs,
   InboxAttachArgs,
   InboxAttachBlobArgs,
   InboxListArgs,
@@ -267,9 +266,6 @@ const api: TodoListApi = {
     updaterCheck: () => invoke('app.updater.check', undefined as never),
     updaterInstall: () => invoke('app.updater.install', undefined as never),
   },
-  capture: {
-    submit: (args: CaptureSubmitArgs) => invoke('capture.submit', args),
-  },
   ai: {
     // AI uses streaming via app events rather than invoke; main pushes to ai:stream.
     // These methods are reserved for non-streaming admin ops.
@@ -281,7 +277,6 @@ const api: TodoListApi = {
     ask: (req) => invoke('ai.ask', req),
     execution: (conversationId) => invoke('ai.execution', { conversationId }),
     steer: (req) => invoke('ai.steer', req),
-    parseCapturePreview: (text) => invoke('ai.parseCapturePreview', { text }),
     suggestTags: (req) => invoke('ai.suggestTags', req),
   },
   conversation: {

@@ -53,9 +53,7 @@ import { registerBackupHandlers } from './ipc/backup-handler';
 import { registerLinkHandlers } from './ipc/link-handlers';
 import { registerAppLinkHandlers } from './ipc/app-link-handlers';
 import { LinkAppStore } from './settings/link-app-store';
-import { registerCapturePreviewHandler } from './ipc/capture-preview-handler';
 import { registerStartupHandler } from './ipc/startup-handler';
-import { registerCaptureHandlers } from './ipc/capture-handlers';
 import { registerSettingsHandlers } from './ipc/settings-handlers';
 import { registerAppShellHandlers } from './ipc/app-shell-handlers';
 import { registerInboxHandlers } from './ipc/inbox-handlers';
@@ -88,7 +86,6 @@ import { TaskFileIndex } from './files/task-files';
 import { InboxStore } from './files/inbox';
 import * as composerInbox from './ai/composer-inbox';
 import { startCoreServices, type CoreServicesRuntime } from './cordis/core-services';
-import { CaptureController } from './shortcuts/capture';
 import { TrayController } from './tray/tray';
 import { ClipboardWatcher } from './clipboard/watcher';
 import { installAppMenu } from './menu';
@@ -728,9 +725,6 @@ function bootstrap(userDataDir: string): void {
             isQuitting = true;
           },
         });
-        registerCaptureHandlers(repo, md);
-        registerCapturePreviewHandler();
-
         // AI-context: focus pointer (renderer→main "what's open") + open task dir.
         // Tasks are stored as flat .md files under <rootDir>/todos/; there is no
         // per-task directory. The openTaskDir handler resolves to the file and
@@ -923,9 +917,6 @@ function bootstrap(userDataDir: string): void {
           }),
           documentEditors: editorPlugins,
           desktopShell: createDesktopShellPlugin({
-            readCaptureHotkey: settingsService =>
-              settingsService.read<{ captureHotkey: string }>().captureHotkey,
-            createCapture: () => new CaptureController(),
             createTray: () => new TrayController(trayIconPath),
             createClipboard: () => new ClipboardWatcher(),
             configureClipboard: clipboard => {

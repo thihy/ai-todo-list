@@ -96,15 +96,8 @@ export function createIpcContributionPlugin(
   };
 }
 
-export interface CaptureRuntime {
-  setHotkey(hotkey: string): void;
-  registerHotkey(): boolean;
-  toggle(): void;
-  destroy(): void;
-}
-
 export interface TrayRuntime {
-  setHandlers(onCapture: () => void, onPauseClipboard: () => void): void;
+  setHandlers(onPauseClipboard: () => void): void;
   setCompactHandler(onCompact: () => void, visible: () => boolean): void;
   setClipboardPaused(paused: boolean): void;
   install(): void;
@@ -122,13 +115,10 @@ export interface ClipboardRuntime {
 }
 
 export interface AppMenuRuntimeHandlers {
-  onCapture: () => void;
   getMainWindow: () => BrowserWindow | null;
 }
 
 export interface DesktopShellPluginOptions {
-  readCaptureHotkey(settings: AppSettingsService): string;
-  createCapture(): CaptureRuntime;
   createTray(): TrayRuntime;
   createClipboard(): ClipboardRuntime;
   configureClipboard(clipboard: ClipboardRuntime): void;
@@ -147,13 +137,8 @@ export function createDesktopShellPlugin(
 ): Plugin<unknown> {
   return {
     name: 'background-desktop-shell',
-    inject: [APP_SERVICE_KEYS.settings],
-    apply(ctx) {
-      const settings = ctx.get(APP_SERVICE_KEYS.settings);
-      if (!settings) throw new Error('app.settings is unavailable');
-
+    apply() {
       return (async () => {
-        const capture = options.createCapture();
         let tray: TrayRuntime | undefined;
         let disposeMenu: (() => void | Promise<void>) | undefined;
         let disposeCompactVisibility: (() => void | Promise<void>) | undefined;
@@ -165,19 +150,14 @@ export function createDesktopShellPlugin(
           await disposeMenu?.();
           await disposeCompactVisibility?.();
           tray?.destroy();
-          capture.destroy();
         };
 
         try {
-          capture.setHotkey(options.readCaptureHotkey(settings));
-          capture.registerHotkey();
-
           const clipboard = options.createClipboard();
           options.configureClipboard(clipboard);
 
           tray = options.createTray();
           tray.setHandlers(
-            () => capture.toggle(),
             () => {
               clipboard.setPaused(!clipboard.isPaused());
               tray?.setClipboardPaused(clipboard.isPaused());
@@ -187,7 +167,6 @@ export function createDesktopShellPlugin(
           tray.install();
 
           disposeMenu = asDisposer(options.installMenu({
-            onCapture: () => capture.toggle(),
             getMainWindow: options.getMainWindow,
           }));
           disposeCompactVisibility = asDisposer(options.registerCompactVisibility(() => {

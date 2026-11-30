@@ -73,7 +73,7 @@ export const TodoListPane: React.FC<{
     try { localStorage.setItem('todo-list-density', next); } catch { /* Display remains usable without storage. */ }
   };
 
-  // Auto-refresh when a new todo is created elsewhere (capture window, AI).
+  // Auto-refresh when a new todo is created outside this list instance.
   // 主进程在 AI 走 todo_create 建完任务后会推 app:todo-created { id }，
   // 这里除了刷新列表，还把 id 抛给 App 去跳转 + 选中新建的任务。
   useEffect(() => {
@@ -403,7 +403,7 @@ export const TodoListPane: React.FC<{
               <IconInboxEmpty size={28} className="task-list__empty-glyph" />
               <div>暂无任务</div>
               <div className="task-list__empty-hint">
-                点击上方「新建任务」输入，或按 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 快速捕获
+                点击上方「新建任务」创建第一条待办
               </div>
             </div>
           )}
@@ -435,7 +435,7 @@ export const TodoListPane: React.FC<{
                   ? '从已有任务加入今日，或创建新任务。'
                   : nonTodayEmpty
                     ? '所有任务都已安排到今日，或当前列表还没有任务'
-                    : '点击上方「新建任务」输入，或按 Ctrl+Shift+T 快速捕获'}
+                    : '点击上方「新建任务」开始'}
               </div>
               <button type="button" className="btn-primary task-list__empty-action" onClick={() => todayEmpty && onArrangeToday ? onArrangeToday() : onCompose()}>
                 {todayEmpty ? <IconCalendar size={16} /> : <PlusGlyph />} {todayEmpty ? '安排今日待办' : '新建任务'}

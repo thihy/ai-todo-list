@@ -30,7 +30,6 @@ import type {
   AISettings,
   AIStreamEvent,
   CustomProviderInput,
-  ParsedTodo,
   PermissionRequest,
   PermissionResponse,
   UserQuestionAnswer,
@@ -53,7 +52,7 @@ export interface IpcChannel<Req, Res> {
 
 export interface TodoListReq { filter?: TodoFilter }
 export interface TodoGetReq { id: ULID }
-export interface TodoCreateReq { input: TodoCreate; captureWindow?: boolean }
+export interface TodoCreateReq { input: TodoCreate }
 export interface TodoUpdateReq { id: ULID; patch: TodoPatch }
 export interface TodoDeleteReq { id: ULID }
 export interface TodoRestoreReq { id: ULID }
@@ -402,7 +401,6 @@ export interface SettingsSetReq {
   provider?: AIProvider;
   model?: AIModel;
   streaming?: boolean;
-  captureHotkey?: string;
   apiKey?: string; // write-only; reading returns redacted form
   dataDir?: string; // absolute path to data directory; relocates on next launch
   // Replace the whole custom-providers list (apiKey-preserved merge server-side).
@@ -446,7 +444,6 @@ export interface SettingsGetRes extends AISettings {
   sandboxNetworkMode: SandboxNetworkMode;
   skillDirs: string[];
   standardSkillDir: string;
-  captureHotkey: string;
   dataDir: string;
   archiveAfterMinutes: number;
   // Tag catalog — read-only mirror for backward-compat callers. The
@@ -670,7 +667,6 @@ export interface IpcRegistry {
   'ai.getMemory': IpcChannel<AIGetMemoryReq, IpcResult<AIMemoryEntry[]>>;
   'ai.forgetMemory': IpcChannel<AIForgetMemoryReq, IpcResult<void>>;
   'ai.event': IpcChannel<{ event: AIStreamEvent }, IpcResult<void>>; // push main -> renderer
-  'ai.parseCapturePreview': IpcChannel<{ text: string }, IpcResult<ParsedTodo>>;
   // One-shot non-streaming tag recommendation for the tag-input popover.
   // Returns 0..limit tags (default 4) inferred from the task title (+ optional
   // body markdown). Caller passes `existingTags` so the prompt can steer away
@@ -778,9 +774,6 @@ export interface IpcRegistry {
     { name: string },
     IpcResult<void>
   >;
-
-  // Capture window submit. Renderer hands us a title + optional body markdown.
-  'capture.submit': IpcChannel<{ title: string; markdown?: string }, IpcResult<{ id: ULID }>>;
 
   // Pop the native application menu at the cursor (title-bar 菜单 button).
   'app.popupMenu': IpcChannel<undefined, IpcResult<void>>;
