@@ -8,6 +8,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { foldHistory } from '../../packages/desktop/app/main/ai/runtime';
+import { piHistoryEvents, TOOL_CALL_TITLE_ENTRY } from '../../packages/desktop/app/main/ai/pi-events';
+import { sessionEvents } from '../../packages/desktop/app/main/ai/session-events';
 import { encodeTaskCreationEnvelope } from '../../packages/desktop/app/shared/task-creation';
 
 /** Build a user/message event with the AI shape used in the wild. */
@@ -147,6 +149,47 @@ describe('foldHistory', () => {
     expect(tools).toHaveLength(1);
     expect(tools[0]).toMatchObject({ type: 'tool', name: 'todo_list', ok: true });
     expect((tools[0] as { args?: string }).args).toBe('{"status":"next"}');
+  });
+
+  it('replays a persisted MCP title when the live tool definition is unavailable', () => {
+    const entries = [
+      {
+        id: 'message-1',
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [{
+            type: 'toolCall',
+            id: 'office-1',
+            name: 'mcp__office__slides_edit_presentation',
+            arguments: {
+              session: 'ppt-1',
+              description: '把第 2 页标题改为季度目标',
+            },
+          }],
+          stopReason: 'toolUse',
+        },
+      },
+      {
+        id: 'title-1',
+        type: 'custom',
+        customType: TOOL_CALL_TITLE_ENTRY,
+        data: {
+          callId: 'office-1',
+          title: '编辑当前 PPT 演示文稿',
+        },
+      },
+    ];
+
+    const turns = foldHistory(sessionEvents(entries, piHistoryEvents));
+
+    expect(turns).toContainEqual(expect.objectContaining({
+      type: 'tool',
+      callId: 'office-1',
+      name: 'mcp__office__slides_edit_presentation',
+      toolTitle: '编辑当前 PPT 演示文稿',
+      args: expect.stringContaining('"description":"把第 2 页标题改为季度目标"'),
+    }));
   });
 
   it('preserves tool/result presentation meta for rich AI cards', () => {

@@ -458,6 +458,15 @@ describe('summarizeToolCall — fs / shell collapsed row', () => {
       true,
     )).toBe('查看规范文件');
   });
+
+  it('shows a model-authored call description while the tool is running', () => {
+    expect(summarizeToolCall(
+      'mcp__office__slides_edit_presentation',
+      { description: '把第 2 页标题改为季度目标' },
+      undefined,
+      false,
+    )).toBe('把第 2 页标题改为季度目标');
+  });
 });
 
 // ─── presentToolCall shape ────────────────────────────────────────────────
@@ -477,5 +486,22 @@ describe('presentToolCall — fs / shell', () => {
 
   it('grep maps to kind="search"', () => {
     expect(presentToolCall('grep', { pattern: 'TODO' }).kind).toBe('search');
+  });
+});
+
+describe('presentToolCall — MCP titles', () => {
+  it('uses the registered MCP title for an otherwise unknown tool', () => {
+    expect(presentToolCall(
+      'mcp__office__slides_edit_presentation',
+      {},
+      '编辑当前 PPT 演示文稿',
+    )).toMatchObject({
+      title: '编辑当前 PPT 演示文稿',
+      kind: 'other',
+    });
+  });
+
+  it('keeps the curated title for known application tools', () => {
+    expect(presentToolCall('todo_create', {}, 'MCP slide title').title).toBe('新建 TODO');
   });
 });

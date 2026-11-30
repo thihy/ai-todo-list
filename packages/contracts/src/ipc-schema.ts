@@ -367,6 +367,7 @@ export type AIConversationHistoryTurn =
       callId: string;
       name: string;
       args?: unknown;
+      toolTitle?: string;
       ok: boolean;
       data?: unknown;
       presentationMeta?: unknown;

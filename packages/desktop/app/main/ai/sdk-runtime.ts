@@ -578,8 +578,14 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     async steer(id, invocationId, text) { const run = active.get(id); const pending = sessions.get(id); if (run?.invocationId !== invocationId || !pending) return false; await (await pending).steer(text); run.prompt += `\nLatest user steering: ${text}`; return true; },
     async loadHistory({ conversationId: id }): Promise<HistoryTurn[]> {
       if (!deps.conversations.get(id)) throw new Error('会话不存在');
-      const current = sessions.get(id); const entries = current ? (await current).sessionManager.getEntries() : (await storage.get(id)).getEntries();
-      return foldHistory(sessionEvents(entries, piHistoryEvents));
+      const current = sessions.get(id);
+      const session = current ? await current : undefined;
+      const entries = session ? session.sessionManager.getEntries() : (await storage.get(id)).getEntries();
+      return foldHistory(sessionEvents(
+        entries,
+        piHistoryEvents,
+        session ? name => session.getToolDefinition(name)?.label : undefined,
+      ));
     },
     async disposeConversation(id) {
       await runtime.cancel(id);
