@@ -55,22 +55,8 @@ function makeDesktopOptions(
 ): DesktopShellPluginOptions {
   let instance = 0;
   const options: DesktopShellPluginOptions = {
-    readCaptureHotkey: () => 'CommandOrControl+Shift+T',
-    createCapture: () => {
-      const id = ++instance;
-      events.push(`capture:create:${id}`);
-      return {
-        setHotkey: hotkey => events.push(`capture:hotkey:${id}:${hotkey}`),
-        registerHotkey: () => {
-          events.push(`capture:register:${id}`);
-          return true;
-        },
-        toggle: () => events.push(`capture:toggle:${id}`),
-        destroy: () => events.push(`capture:destroy:${id}`),
-      };
-    },
     createTray: () => {
-      const id = instance;
+      const id = ++instance;
       events.push(`tray:create:${id}`);
       return {
         setHandlers: () => events.push(`tray:handlers:${id}`),
@@ -213,16 +199,14 @@ describe('background plugin lifecycle', () => {
     });
   });
 
-  it('owns and replaces tray, capture, menu, and compact visibility resources', async () => {
+  it('owns and replaces tray, menu, and compact visibility resources', async () => {
     const application = await createHost();
     const events: string[] = [];
     const runtime = await startPluginManifest(application.ctx, {
       plugins: [
-        settingsProvider(),
         {
           id: 'desktop-shell',
           plugin: createDesktopShellPlugin(makeDesktopOptions(events)),
-          requiredServices: [APP_SERVICE_KEYS.settings],
         },
       ],
     });
@@ -232,15 +216,14 @@ describe('background plugin lifecycle', () => {
     await runtime.restart('desktop-shell');
 
     const firstMenuDispose = events.indexOf('menu:dispose:1');
-    const secondCaptureCreate = events.indexOf('capture:create:2');
+    const secondTrayCreate = events.indexOf('tray:create:2');
     expect(firstMenuDispose).toBeGreaterThanOrEqual(0);
-    expect(secondCaptureCreate).toBeGreaterThan(firstMenuDispose);
-    expect(events.indexOf('compact:visibility-dispose:1')).toBeLessThan(secondCaptureCreate);
-    expect(events.indexOf('tray:destroy:1')).toBeLessThan(secondCaptureCreate);
-    expect(events.indexOf('capture:destroy:1')).toBeLessThan(secondCaptureCreate);
+    expect(secondTrayCreate).toBeGreaterThan(firstMenuDispose);
+    expect(events.indexOf('compact:visibility-dispose:1')).toBeLessThan(secondTrayCreate);
+    expect(events.indexOf('tray:destroy:1')).toBeLessThan(secondTrayCreate);
 
     await runtime.dispose();
-    expect(events.at(-1)).toBe('capture:destroy:2');
+    expect(events.at(-1)).toBe('tray:destroy:2');
   });
 
   it('rolls back desktop resources when menu installation fails', async () => {
@@ -248,7 +231,6 @@ describe('background plugin lifecycle', () => {
     const events: string[] = [];
     const runtime = await startPluginManifest(application.ctx, {
       plugins: [
-        settingsProvider(),
         {
           id: 'desktop-shell',
           tier: 'optional',
@@ -257,7 +239,6 @@ describe('background plugin lifecycle', () => {
               throw new Error('menu failed');
             },
           })),
-          requiredServices: [APP_SERVICE_KEYS.settings],
         },
       ],
     });
@@ -265,7 +246,6 @@ describe('background plugin lifecycle', () => {
 
     expect(runtime.startup.state).toBe('degraded');
     expect(events).toContain('tray:destroy:1');
-    expect(events).toContain('capture:destroy:1');
     expect(events).not.toContain('tray:ready:1');
   });
 

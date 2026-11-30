@@ -20,8 +20,7 @@ launch will fail with a "main entry not found" error pointing at `out/main/index
 
 ## What's not (yet)
 
-- TODO creation flow (depends on running capture window, which Playwright
-  can't reach via `firstWindow` in headless mode).
+- TODO creation flow — no end-to-end coverage yet.
 - Drawing pane Excalidraw mount — needs the lazy chunk loaded; mark
   `test.fixme` until chunk loading is plumbed into the harness.
 - AI streaming round-trip — needs a real DeepSeek API key in CI.

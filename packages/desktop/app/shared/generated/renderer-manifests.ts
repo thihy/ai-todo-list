@@ -123,13 +123,6 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
         "lazyLoadKey": "current/settings-document-plugins"
       },
       {
-        "id": "renderer-settings-hotkeys",
-        "title": "快捷键",
-        "group": "application",
-        "order": 60,
-        "lazyLoadKey": "current/settings-hotkeys"
-      },
-      {
         "id": "renderer-settings-reminder",
         "title": "提醒",
         "group": "application",

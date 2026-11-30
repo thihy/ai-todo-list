@@ -62,7 +62,6 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
         ...(req.model ? { model: req.model } : {}),
         ...(req.modelLimits !== undefined ? { modelLimits: req.modelLimits } : {}),
         ...(req.streaming != null ? { streaming: req.streaming } : {}),
-        ...(req.captureHotkey ? { captureHotkey: req.captureHotkey } : {}),
         ...(typeof req.apiKey === 'string' ? { apiKey: req.apiKey } : {}),
         ...(typeof req.dataDir === 'string' ? { dataDir: req.dataDir } : {}),
         ...(req.customProviderId !== undefined ? { customProviderId: req.customProviderId } : {}),

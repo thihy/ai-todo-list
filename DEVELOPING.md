@@ -49,9 +49,6 @@ every direct dep lives at `node_modules/<name>` and postinstall scripts run
 automatically. The trade-off is larger `node_modules`, which doesn't matter
 for an Electron app.
 
-`capture.html` does not hot-reload; close and reopen it (`Ctrl+Shift+T`) to
-pick up changes.
-
 ## Project layout
 
 The repository is a pnpm workspace. Product capabilities and shared contracts live under packages/. The root src/ contains the main and preload entry points. See [the package dependency guide](docs/package-dependencies.md) for the dependency direction.
@@ -83,7 +80,6 @@ packages/desktop/app/
 │   ├── ai/                     AI runtime: Pi SDK session/runtime + domain tools + sandbox + skills
 │   ├── sdk/                    external TodoListSdk + JSON-RPC bridge
 │   ├── settings/               config.json persistence
-│   ├── shortcuts/              global hotkey + capture window
 │   ├── tray/                   system tray menu
 │   ├── clipboard/              tray-triggered clipboard save
 │   ├── updates/                auto-update compatibility stub (disabled since 1.0.0-rc22)
@@ -97,8 +93,7 @@ packages/desktop/app/
 │   ├── layout/                 Sidebar, Topbar, Statusbar
 │   ├── hooks/                  typed window.todoList wrappers
 │   ├── styles/                 tokens + global.css
-│   ├── index.html              main entry
-│   └── capture.html            capture window entry
+│   └── index.html              main entry
 └── shared/                     types & constants used by main + renderer
     ├── todo-types.ts
     ├── ai-types.ts
@@ -155,13 +150,12 @@ Use `node scripts/publish-gitcode-release.mjs --tag v<version> --notes <file> --
 ## Smoke test after install
 
 1. `pnpm dev` — main window opens.
-2. Press `Ctrl+Shift+T` — capture window appears.
-3. Type "smoke test todo" + `Ctrl+Enter`.
-4. The new TODO appears in the list view.
-5. Click it → editor opens → type some Markdown → press `Ctrl+S` → status flips
+2. Click 「新建任务」, type "smoke test todo", and submit.
+3. The new TODO appears in the list view.
+4. Click it → editor opens → type some Markdown → press `Ctrl+S` → status flips
    to "已保存".
-6. Click "🤖 问 AI" → AI pane opens → ask "今天我应该先做什么？" → stream tokens.
-7. Tray icon → right-click → menu shows.
+5. Click "🤖 问 AI" → AI pane opens → ask "今天我应该先做什么？" → stream tokens.
+6. Tray icon → right-click → menu shows.
 
 If any step fails, check `todo-list.log` in your userData dir.
 

@@ -12,8 +12,6 @@ import { Menu, app, BrowserWindow, type MenuItemConstructorOptions } from 'elect
 import { logger } from './logger';
 
 export interface AppMenuHandlers {
-  /** Quick-capture toggle (same as tray / global hotkey). */
-  onCapture: () => void;
   /** Resolve the focused main window so menu actions can talk to the renderer. */
   getMainWindow: () => BrowserWindow | null;
 }
@@ -41,11 +39,6 @@ function buildSubmenus(h: AppMenuHandlers): Record<MenuCategory, MenuItemConstru
 
   return {
     文件: [
-      {
-        label: '快速捕获…',
-        accelerator: 'CommandOrControl+Shift+T',
-        click: () => h.onCapture(),
-      },
       {
         label: '设置…',
         accelerator: 'CommandOrControl+,',

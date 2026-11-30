@@ -26,7 +26,6 @@ export const APP_PRODUCT_NAME = 'AI待办';
 // from `pnpm dev` to a packaged install.
 export const APP_USER_MODEL_ID = 'com.todolist.app';
 
-export const DEFAULT_CAPTURE_HOTKEY = 'CommandOrControl+Shift+T';
 export const DEFAULT_THEME = 'system' as const;
 export const DEFAULT_PROVIDER = 'deepseek' as const;
 
@@ -64,7 +63,6 @@ export { PROGRESS_MERGE_WINDOW_MS } from '@ai-todo/contracts';
 export const SEARCH_LIMIT_DEFAULT = 50;
 export const SEARCH_LIMIT_MAX = 200;
 
-export const SKILL_CAPTURE = 'capture';
 export const SKILL_DRAFT_PROGRESS = 'draftProgress';
 export const SKILL_SUMMARIZE = 'summarize';
 export const SKILL_DATA_ANALYSIS = 'dataAnalysis';

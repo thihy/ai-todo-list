@@ -146,7 +146,6 @@ export default defineConfig({
         preserveEntrySignatures: 'exports-only',
         input: {
           index: resolve('packages/desktop/app/renderer/index.html'),
-          capture: resolve('packages/desktop/app/renderer/capture.html'),
           screenshot: resolve('packages/desktop/app/renderer/screenshot.html'),
           pet: resolve('packages/desktop/app/renderer/pet.html'),
           ...documentPluginInputs,
