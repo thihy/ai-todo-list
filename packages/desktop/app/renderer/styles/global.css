@@ -6761,6 +6761,10 @@ a:hover {
 .docs-workspace__doc-item:hover .docs-workspace__doc-remove { opacity: 1; }
 .docs-workspace__doc-remove:hover { background: var(--bg-hover); color: var(--accent-danger); }
 
+.editor-pane--sections:has(.docs-workspace--workspace-expanded) > .editor-pane__section--basic {
+  display: none;
+}
+
 .docs-workspace.docs-workspace--workspace-expanded {
   position: fixed;
   inset: var(--titlebar-height, 44px) 0 0;
