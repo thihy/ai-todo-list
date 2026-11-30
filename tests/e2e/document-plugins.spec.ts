@@ -89,11 +89,15 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
         format);
         const guestId = await getGuestId();
         expect(guestId).toBeDefined();
+        const taskInfo = win.locator('.editor-pane__section--basic');
+        await expect(taskInfo).toBeVisible();
         await win.getByRole('button', { name: '全屏编辑', exact: true }).click();
         await expect(win.locator('.docs-workspace--workspace-expanded')).toBeVisible();
+        await expect(taskInfo).toBeHidden();
         expect(await getGuestId()).toBe(guestId);
         await win.getByRole('button', { name: '退出全屏', exact: true }).click();
         await expect(win.locator('.docs-workspace--workspace-expanded')).toHaveCount(0);
+        await expect(taskInfo).toBeVisible();
         expect(await getGuestId()).toBe(guestId);
         if (format === 'slides') {
           await app.evaluate(async ({ webContents }, id) => {
