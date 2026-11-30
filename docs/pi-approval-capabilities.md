@@ -29,10 +29,9 @@ Verified against the current implementation in `src/main/ai/`.
 - Writing into `<workspace>/conversations/` is denied as well — the
   assistant may read its own history but must not rewrite the
   conversation timeline.
-- Read-class tools (`read`, `read_image`, `grep`, `glob`) outside
-  the workspace require per-call confirmation unless the path is inside
-  a configured skill root or external read directory, and are refused
-  outright when external file access is set to `deny`.
+- Read-class tools (`read`, `read_image`, `grep`, `glob`, `find`, `ls`)
+  can read any path available to the operating-system user. Workspace
+  containment applies to writes, not reads.
 - Write-class and shell tools (`write`, `edit`, `bash`, `pwsh`,
   `skill_install`, `automation_remove`) go through
   `decideMutatingToolGate()`: the `auto` preset passes them through,
@@ -56,11 +55,12 @@ Verified against the current implementation in `src/main/ai/`.
 - The conversation preset (`auto` / `read-only` / `workspace-write` /
   `danger-full-access`) is owned by the application and applied
   per-call; `read-only` refuses writes, and `danger-full-access` is
-  the only preset that skips the outside-workspace check.
+  the only preset that skips the outside-workspace write check.
 - Sandbox execution is a separate axis from approval: with the sandbox
   enabled the shell runs under the MXC container with network access
-  denied and a restricted path set, regardless of who approved the
-  call.
+  denied, all locally accessible files readable, and writes restricted
+  to the workspace plus configured writable directories, regardless of
+  who approved the call.
 
 ## Legacy grants
 

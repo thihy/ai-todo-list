@@ -89,11 +89,12 @@ migration is gone along with the 1.x upgrade path.
 an error; there is no automatic unrestricted fallback. Only the explicitly
 selected full-access preset uses Pi's local shell operations.
 
-The shell gets workspace access according to its current conversation preset,
-configured read-only skill/external paths and a private temporary directory.
+The shell can read every local drive the current Windows user can access.
+Writes are limited to the workspace according to its current conversation
+preset, configured read-write directories and a private temporary directory.
 Network access is denied. Provider credentials are excluded from its
 environment. PowerShell requires Win32k (`ui.disable=false`); clipboard and
-input injection remain disabled. No entire drive is added to read access.
+input injection remain disabled.
 
 Electron 44.10.1 provides Node 24.22.1, satisfying the SDK's Windows native
 stdio requirement (24.21+). The MXC DLL/executable resources are packaged
@@ -102,7 +103,7 @@ from `node_modules/@microsoft/mxc-sdk/bin/x64` to `ai/mxc/x64` outside
 when the app is packaged.
 
 `tests/unit/windows-shell.spec.ts` launches `resources/probe-mxc.ts` in the
-actual Electron runtime. It checks real outside-file read/write denial,
+actual Electron runtime. It checks real outside-file reads and write denial,
 workspace writes, read-only changes, Unicode, exit 7, timeout, cancellation,
 loopback network denial, detached descendant cleanup and temporary-directory cleanup. Unsupported hosts
 are reported as skipped rather than claiming containment was verified.

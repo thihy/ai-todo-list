@@ -163,9 +163,6 @@ export interface SettingsPatchArgs {
   shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
-  externalFileAccess?: 'deny' | 'ask';
-  externalReadDirs?: string[];
-  sandboxReadDirs?: string[];
   sandboxWriteDirs?: string[];
   sandboxNetworkMode?: SandboxNetworkMode;
   skillDirs?: string[];

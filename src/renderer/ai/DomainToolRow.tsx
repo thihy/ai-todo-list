@@ -325,7 +325,7 @@ export const DomainToolRow: React.FC<{
       output={terminal ? null : receipt ?? cards.output}
       fullOutput={result == null ? null : typeof result === 'string' ? result : JSON.stringify(result, null, 2)}
       errorSummary={cards.errorSummary?.includes('PATH_OUTSIDE_WORKSPACE')
-        ? '未读取：文件位于工作区外，当前未授权访问。'
+        ? '未写入：目标位于工作区外，且不在沙箱可读写目录中。'
         : cards.errorSummary}
       showInputWithCard={showInputWithCard}
       missingInputHint={argsKnown ? undefined : '未记录输入'}

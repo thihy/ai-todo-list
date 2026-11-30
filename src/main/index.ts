@@ -1011,9 +1011,6 @@ function registerSettingsHandlers(store: SettingsStore, oldRootDir: string): voi
       store.patch({
         ...(req.aiEnterAction !== undefined ? { aiEnterAction: req.aiEnterAction } : {}),
         ...(req.shellExecutionMode !== undefined ? { shellExecutionMode: req.shellExecutionMode } : {}),
-        ...(req.externalFileAccess !== undefined ? { externalFileAccess: req.externalFileAccess } : {}),
-        ...(req.externalReadDirs !== undefined ? { externalReadDirs: req.externalReadDirs } : {}),
-        ...(req.sandboxReadDirs !== undefined ? { sandboxReadDirs: req.sandboxReadDirs } : {}),
         ...(req.sandboxWriteDirs !== undefined ? { sandboxWriteDirs: req.sandboxWriteDirs } : {}),
         ...(req.sandboxNetworkMode !== undefined ? { sandboxNetworkMode: req.sandboxNetworkMode } : {}),
         ...(req.skillDirs !== undefined ? { skillDirs: req.skillDirs } : {}),

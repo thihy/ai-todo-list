@@ -461,8 +461,9 @@ app currently creates; it shares the same preload script and the same
 - `src/main/ai/windows-shell.ts` +
   `src/main/ai/configured-sandbox.ts` implement the Windows shell:
   Pi's `PowerShellOperations` backed by `@microsoft/mxc-sdk/v1`, with
-  the network denied and the file scope limited to the workspace plus
-  the configured read-only and writable directories.
+  the network denied, reads available across locally accessible drives,
+  and writes limited to the workspace plus configured writable
+  directories.
 
 **Storage.**
 

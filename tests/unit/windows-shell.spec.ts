@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createWindowsShellOperations } from '../../src/main/ai/windows-shell';
 import { inspectSandboxDirectory } from '../../src/main/ai/sandbox-local-path';
-import { validateFileAccessPatch } from '../../src/main/ai/file-access';
 import type { ContainerRequest } from '@microsoft/mxc-sdk/v1';
 import type { SandboxNetworkMode } from '../../src/shared/shell-execution';
 
@@ -29,18 +28,23 @@ describe.skipIf(process.platform !== 'win32')('MXC Windows shell', () => {
   it('rejects UNC grants before probing the directory', async () => {
     await expect(inspectSandboxDirectory('\\\\example.invalid\\share\\folder')).rejects.toThrow('沙箱目录必须位于本地磁盘');
   });
-  it('rejects an explicitly configured read-only drive root instead of ignoring it', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'mxc-explicit-root-'));
+  it('grants the volume root read-only when all files are readable', async () => {
+    const workspace = await mkdtemp(join(tmpdir(), 'mxc-read-all-'));
     try {
-      const root = parse(workspace).root;
-      expect(() => validateFileAccessPatch({ sandboxReadDirs: [root] })).toThrow('沙箱只读目录不能使用磁盘根目录');
-      expect(validateFileAccessPatch({ sandboxReadDirs: [root, workspace] }, { allowLegacySandboxReadRoots: true }).sandboxReadDirs).toEqual([root, workspace]);
-      expect(validateFileAccessPatch({ sandboxReadDirs: [workspace] }).sandboxReadDirs).toEqual([workspace]);
       mocks.support.mockReturnValue({ availableMethods: ['processcontainer'], reason: '' });
       mocks.probe.mockReturnValue({ tier: 'base-container', probes: { baseContainerSupportsEnumeratePaths: true } });
-      const operations = createWindowsShellOperations({ workspace, tempRoot: join(workspace, 'temp'), policy: () => ({ allowWrite: false, readonlyDirectories: [root] }) });
-      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).rejects.toThrow('沙箱只读目录不能使用磁盘根目录');
-      expect(mocks.spawn).not.toHaveBeenCalled();
+      mocks.spawn.mockResolvedValue({ wait: async () => ({ exitCode: 0 }), dispose: vi.fn() });
+      const operations = createWindowsShellOperations({
+        workspace, tempRoot: join(workspace, 'temp'),
+        policy: () => ({ allowWrite: true, readAllFiles: true }),
+      });
+      await expect(operations.exec('Write-Output hello', workspace, { onData() {} })).resolves.toMatchObject({ exitCode: 0 });
+      const request = mocks.spawn.mock.calls[0][0] as ContainerRequest;
+      expect(request.filesystem?.readonlyPaths).toContain(parse(workspace).root);
+      if (request.containment?.type === 'processcontainer') {
+        expect(request.containment.config?.filesystem?.enumeratePaths).toContain(parse(workspace).root);
+      }
+      expect(request.filesystem?.readwritePaths).toContain(workspace);
     } finally { await rm(workspace, { recursive: true, force: true }); }
   });
   it.each([true, false])('uses optional enumeration only when the host supports it (%s)', async supportsEnumeration => {
@@ -156,16 +160,27 @@ describe.skipIf(process.platform !== 'win32')('MXC Windows shell', () => {
     const workspace = await mkdtemp(join(tmpdir(), 'mxc-full-access-'));
     try {
       mocks.local.mockClear(); mocks.spawn.mockClear();
-      const operations = createWindowsShellOperations({ workspace, tempRoot: join(workspace, 'temp'), policy: () => ({ allowWrite: true, unrestricted: true }) });
+      const operations = createWindowsShellOperations({ workspace, tempRoot: join(workspace, 'temp'), policy: () => ({ allowWrite: true }) });
       await expect(operations.exec('echo hello', workspace, { onData() {} })).rejects.toThrow('native PSEC unavailable');
       expect(mocks.local).not.toHaveBeenCalled(); expect(mocks.spawn).not.toHaveBeenCalled();
     } finally { await rm(workspace, { recursive: true, force: true }); }
   });
   it('enforces filesystem and network policy, exits, timeout and cancellation in the Electron runtime', async ({ skip }) => {
     const electron = createRequire(import.meta.url)('electron') as string;
-    const { stdout } = await promisify(execFile)(electron, ['--import', 'tsx', resolve('resources/probe-mxc.ts')], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 60000,
-    });
+    let stdout: string;
+    try {
+      ({ stdout } = await promisify(execFile)(electron, ['--import', 'tsx', resolve('resources/probe-mxc.ts')], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 60000,
+      }));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (/CreateProcessSecurityEnvironment failed|0x800706D9/i.test(detail)) {
+        console.warn('MXC host unavailable: process security environment could not be created');
+        skip();
+        return;
+      }
+      throw error;
+    }
     const report = JSON.parse(stdout.trim().split(/\r?\n/).at(-1)!);
     if (!report.supported) { console.warn(`MXC host unavailable: ${report.reason}`); skip(); return; }
     expect(['base-container', 'appcontainer-bfs', 'appcontainer-dacl']).toContain(report.tier);
