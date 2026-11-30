@@ -33,6 +33,26 @@ describe('SettingsStore', () => {
     const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
     expect(saved).not.toHaveProperty('dshWorkspaceDir');
   });
+  it('drops retired outside-read controls while keeping writable sandbox directories', () => {
+    const writable = join(dir, 'writable');
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({
+      externalFileAccess: 'deny',
+      externalReadDirs: [dir],
+      sandboxReadDirs: [dir],
+      sandboxWriteDirs: [writable],
+    }));
+    const reloaded = new SettingsStore(dir);
+    expect(reloaded.get()).not.toHaveProperty('externalFileAccess');
+    expect(reloaded.get()).not.toHaveProperty('externalReadDirs');
+    expect(reloaded.get()).not.toHaveProperty('sandboxReadDirs');
+    expect(reloaded.get().sandboxWriteDirs).toEqual([writable]);
+    reloaded.patch({ streaming: false });
+    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    expect(saved).not.toHaveProperty('externalFileAccess');
+    expect(saved).not.toHaveProperty('externalReadDirs');
+    expect(saved).not.toHaveProperty('sandboxReadDirs');
+    expect(saved.sandboxWriteDirs).toEqual([writable]);
+  });
   it('defaults auto-archive to 60 minutes', () => {
     const fresh = new SettingsStore(dir);
     expect(fresh.get().archiveAfterMinutes).toBe(60);
@@ -79,18 +99,16 @@ describe('SettingsStore', () => {
     expect(new SettingsStore(dir).get().compactWindow).toEqual({ enabled: false, opacity: .6, alwaysOnTop: false, manualSize: true,
       bounds: { x: -250, y: 100, width: 300, height: 200 } });
   });
-  it('persists external access and exposes standard skill paths', () => {
-    store.patch({ aiEnterAction: 'steer', externalFileAccess: 'ask', externalReadDirs: [dir], skillDirs: [join(dir, 'skills')] });
+  it('persists skill paths and exposes the standard skill directory', () => {
+    store.patch({ aiEnterAction: 'steer', skillDirs: [join(dir, 'skills')] });
     const reloaded = new SettingsStore(dir).publicView();
-    expect(reloaded.externalFileAccess).toBe('ask');
     expect(reloaded.aiEnterAction).toBe('steer');
-    expect(reloaded.externalReadDirs).toEqual([dir]);
     expect(reloaded.skillDirs).toEqual([join(dir, 'skills')]);
     expect(reloaded.standardSkillDir).toMatch(/[\\/]\.agents[\\/]skills$/);
   });
 
   it('rejects invalid access settings before committing other changes', () => {
-    expect(() => store.patch({ model: 'changed', externalReadDirs: ['relative'] } as never)).toThrow();
+    expect(() => store.patch({ model: 'changed', skillDirs: ['relative'] } as never)).toThrow();
     expect(new SettingsStore(dir).get().model).toBe('deepseek-chat');
   });
   it('returns defaults when config is missing', () => {

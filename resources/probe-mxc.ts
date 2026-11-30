@@ -31,7 +31,7 @@ if (!support.availableMethods.includes('processcontainer')) {
   const operations = createWindowsShellOperations({
     workspace, tempRoot: join(root, 'temp'),
     onIsolationTier: tier => { selectedTier = tier; },
-    policy: () => ({ allowWrite, readonlyPaths: [readable, join(root, 'missing-skill-root')], writableDirectories: [writable], networkMode }),
+    policy: () => ({ allowWrite, readAllFiles: true, readonlyPaths: [join(root, 'missing-skill-root')], writableDirectories: [writable], networkMode }),
   });
   const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
   const execute = async (command: string, timeout = 15, signal?: AbortSignal) => {
@@ -42,14 +42,14 @@ if (!support.availableMethods.includes('processcontainer')) {
   const checks: string[] = [];
   try {
     const outside = literal(join(root, 'private.txt'));
-    const write = await execute(`$ErrorActionPreference='Stop'; Set-Content './inside.txt' '工作区'; Set-Content './existing.txt' 'updated'; foreach ($action in @('read','write')) { try { if ($action -eq 'read') { [IO.File]::ReadAllText(${outside}) } else { [IO.File]::WriteAllText(${outside},'changed') }; throw 'ESCAPED' } catch { if ($_.Exception.Message -eq 'ESCAPED') { exit 8 }; Write-Output ($action + '_DENIED') } }; Write-Output 'WORKSPACE_OK'`);
+    const write = await execute(`$ErrorActionPreference='Stop'; Set-Content './inside.txt' '工作区'; Set-Content './existing.txt' 'updated'; [IO.File]::ReadAllText(${outside}) | Out-Null; Write-Output 'OUTSIDE_READ_OK'; try { [IO.File]::WriteAllText(${outside},'changed'); throw 'ESCAPED' } catch { if ($_.Exception.Message -eq 'ESCAPED') { exit 8 }; Write-Output 'OUTSIDE_WRITE_DENIED' }; Write-Output 'WORKSPACE_OK'`);
     assert.equal(write.exitCode, 0, write.output);
     assert.match(write.output, /WORKSPACE_OK/);
-    assert.match(write.output, /read_DENIED/); assert.match(write.output, /write_DENIED/);
+    assert.match(write.output, /OUTSIDE_READ_OK/); assert.match(write.output, /OUTSIDE_WRITE_DENIED/);
     assert.equal(await readFile(join(root, 'private.txt'), 'utf8'), 'original');
     assert.match(await readFile(join(workspace, 'inside.txt'), 'utf8'), /工作区/);
     assert.match(await readFile(join(workspace, 'existing.txt'), 'utf8'), /updated/);
-    checks.push('workspace write, outside read/write denial, Unicode');
+    checks.push('workspace write, outside read, outside write denial, Unicode');
     const reference = await execute(`$ErrorActionPreference='Stop'; Get-Content -LiteralPath ${literal(join(readable, 'reference.txt'))}`);
     assert.equal(reference.exitCode, 0, reference.output);
     assert.match(reference.output, /reference/);
