@@ -58,6 +58,11 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
     for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
       expect(existsSync(resolve(installed, page))).toBe(true);
     }
+    const pptMasterLicense = resolve(installed, 'licenses/ppt-master.txt');
+    expect(existsSync(pptMasterLicense)).toBe(true);
+    expect(readFileSync(pptMasterLicense, 'utf8')).toContain(
+      'Copyright (c) 2025-2026 Hugo He',
+    );
     try {
       await win.evaluate(async () => {
         await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });

@@ -18,7 +18,8 @@
         "office-word.html",
         "office-sheets.html",
         "office-slides.html"
-      ]
+      ],
+      "publicFiles": ["licenses/ppt-master.txt"]
     },
     "rendererSource": "src/renderer",
     "surfaces": {
