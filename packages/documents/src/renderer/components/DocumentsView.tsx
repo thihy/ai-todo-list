@@ -161,6 +161,7 @@ export const DocumentsView: React.FC<{
   isGroup?: boolean;
   /** Open the editor fullscreen (hides the task list; AI pane stays). */
   onFullscreen?: () => void;
+  fullscreen?: boolean;
   /** Controlled active tab id, lifted to the App so the selection survives
    *  the normal ↔ fullscreen unmount/remount of this component. Optional;
    *  when omitted, DocumentsView falls back to its own internal state. */
@@ -173,6 +174,7 @@ export const DocumentsView: React.FC<{
   taskTitle,
   isGroup,
   onFullscreen,
+  fullscreen = false,
   selectedDocId,
   onSelectDoc,
   documentEditors = {},
@@ -409,15 +411,6 @@ export const DocumentsView: React.FC<{
     return () => window.removeEventListener('mousedown', onDown);
   }, [addOpen]);
 
-  const [workspaceExpanded, setWorkspaceExpanded] = useState(false);
-  useEffect(() => {
-    if (!workspaceExpanded) return;
-    const exitOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setWorkspaceExpanded(false);
-    };
-    window.addEventListener('keydown', exitOnEscape);
-    return () => window.removeEventListener('keydown', exitOnEscape);
-  }, [workspaceExpanded]);
   const activeTabId = selected ? tabId(selected) : null;
   const creatableEditors = Object.values(documentEditors).filter(
     editor => editor.createsDocuments
@@ -484,7 +477,7 @@ export const DocumentsView: React.FC<{
   useFocusSync(focus);
 
   return (
-    <div className={`docs-workspace docs-workspace--tabs${workspaceExpanded ? ' docs-workspace--workspace-expanded' : ''}`}>
+    <div className="docs-workspace docs-workspace--tabs">
       <div className="docs-workspace__tabbar">
         <div className="docs-workspace__tabs" role="tablist">
           {tabs.map((t) => {
@@ -574,18 +567,17 @@ export const DocumentsView: React.FC<{
           >
             <IconRefresh size={16} />
           </button>
-          {selected && (onFullscreen || workspaceExpanded || activeEditor?.fullscreenMode === 'workspace') && (
+          {selected && onFullscreen && (
             <button
               type="button"
               className="docs-workspace__add-btn"
-              onClick={() => {
-                if (workspaceExpanded || activeEditor?.fullscreenMode === 'workspace') setWorkspaceExpanded(!workspaceExpanded);
-                else onFullscreen?.();
+              onClick={async () => {
+                if (fullscreen || await allowEditorTransition()) onFullscreen();
               }}
-              title={workspaceExpanded ? '退出全屏' : '全屏编辑'}
-              aria-label={workspaceExpanded ? '退出全屏' : '全屏编辑'}
+              title={fullscreen ? '退出全屏' : '全屏编辑'}
+              aria-label={fullscreen ? '退出全屏' : '全屏编辑'}
             >
-              {workspaceExpanded ? <IconFullscreenExit size={16} /> : <IconFullscreen size={16} />}
+              {fullscreen ? <IconFullscreenExit size={16} /> : <IconFullscreen size={16} />}
             </button>
           )}
           <button

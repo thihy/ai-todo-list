@@ -28,6 +28,5 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
 export const documentPlugin = {
   Editor: OfficeDocumentView,
   managesContent: true,
-  fullscreenMode: 'workspace',
   beforeExit: () => window.todoList.document.closeOffice(),
 } satisfies DocumentEditorPayload;

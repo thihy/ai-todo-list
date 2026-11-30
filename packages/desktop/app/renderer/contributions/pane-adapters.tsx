@@ -89,7 +89,6 @@ export function composeEditorRegistry(
       ...(available && payload ? {
         Editor: payload.Editor,
         managesContent: payload.managesContent,
-        fullscreenMode: payload.fullscreenMode,
         beforeExit: payload.beforeExit?.bind(payload),
       } : {}),
       ...(entry.previewLazyLoadKey && payload?.VersionPreview
@@ -315,6 +314,7 @@ const FullscreenDocument: React.FC<TaskDetailPaneRuntime & { readonly todoId: st
               isGroup={todo?.kind === 'group'}
               documentEditors={editors}
               onFullscreen={onExitFullscreen}
+              fullscreen
               selectedDocId={selectedDocId ?? todo?.selectedDocTab ?? null}
               onSelectDoc={onSelectDoc}
             />

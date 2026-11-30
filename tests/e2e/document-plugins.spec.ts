@@ -87,18 +87,18 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
           webContents.getAllWebContents().find(contents =>
             contents.getType() === 'webview' && contents.getURL().includes(`office-${format}.html`))?.id,
         format);
-        const guestId = await getGuestId();
-        expect(guestId).toBeDefined();
         const taskInfo = win.locator('.editor-pane__section--basic');
+        const fullscreen = win.locator('.task-detail--fullscreen');
         await expect(taskInfo).toBeVisible();
         await win.getByRole('button', { name: '全屏编辑', exact: true }).click();
-        await expect(win.locator('.docs-workspace--workspace-expanded')).toBeVisible();
+        await expect(fullscreen.locator('webview')).toBeVisible();
         await expect(taskInfo).toBeHidden();
-        expect(await getGuestId()).toBe(guestId);
-        await win.getByRole('button', { name: '退出全屏', exact: true }).click();
-        await expect(win.locator('.docs-workspace--workspace-expanded')).toHaveCount(0);
+        await expect.poll(getGuestId).toBeDefined();
+        await fullscreen.locator('.docs-workspace').getByRole('button', { name: '退出全屏', exact: true }).click();
+        await expect(fullscreen).toHaveCount(0);
         await expect(taskInfo).toBeVisible();
-        expect(await getGuestId()).toBe(guestId);
+        await expect.poll(getGuestId).toBeDefined();
+        const guestId = await getGuestId();
         if (format === 'slides') {
           await app.evaluate(async ({ webContents }, id) => {
             const guest = webContents.fromId(id!);
