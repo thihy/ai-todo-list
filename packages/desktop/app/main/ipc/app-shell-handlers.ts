@@ -9,7 +9,7 @@ import { showAbout, popupCategory } from '../menu';
 import { registerScreenshotHandlers } from '../screenshot/handlers';
 import { failResult, okResult, register } from './router';
 
-const TITLEBAR_OVERLAY_DIM = { ...MAIN_TITLEBAR_OVERLAY, color: '#B5BAC2' };
+const TITLEBAR_OVERLAY_DIM = { ...MAIN_TITLEBAR_OVERLAY, symbolColor: '#636970' };
 
 export interface AppShellHandlerDeps {
   rootDir: string;

@@ -7,7 +7,7 @@ type BrowserWindowConstructor = new (
   options: BrowserWindowConstructorOptions,
 ) => BrowserWindow;
 
-export const MAIN_TITLEBAR_OVERLAY = { color: '#D5D8DE', symbolColor: '#4A4F57' } as const;
+export const MAIN_TITLEBAR_OVERLAY = { color: '#00000000', symbolColor: '#4A4F57' } as const;
 
 export interface MainWindowOptions {
   readonly BrowserWindow: BrowserWindowConstructor;
