@@ -64,8 +64,20 @@ export function installOfflineNetworkPolicy(): void {
   };
   syncBuiltinESMExports();
 
-  for (const flag of ['disable-background-networking', 'disable-component-update', 'disable-domain-reliability', 'disable-sync', 'disable-quic']) app.commandLine.appendSwitch(flag);
+  for (const flag of [
+    'disable-background-networking',
+    'disable-component-update',
+    'disable-domain-reliability',
+    'disable-sync',
+    'disable-quic',
+    'no-proxy-server',
+  ]) app.commandLine.appendSwitch(flag);
   const protect = (target: Session) => {
+    // Keep Chromium independent of system and PAC proxy settings, including
+    // sessions created later for embedded document editors.
+    void app.whenReady()
+      .then(() => target.setProxy({ mode: 'direct' }))
+      .catch(error => console.error('Failed to disable Chromium proxy', error));
     target.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isAllowedResourceUrl(details.url) }));
   };
   app.on('session-created', protect);

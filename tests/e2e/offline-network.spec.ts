@@ -2,6 +2,27 @@ import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { installDocumentPlugin, launchApp } from './helpers';
 
+test('Chromium ignores proxy settings for default and partitioned sessions', async () => {
+  const h = await launchApp({ compactWindow: { enabled: false } });
+  try {
+    const chromiumProxy = await h.app.evaluate(async ({ app, session }) => {
+      const officeSession = session.fromPartition('office-editor');
+      return {
+        disabledBySwitch: app.commandLine.hasSwitch('no-proxy-server'),
+        defaultSession: await session.defaultSession.resolveProxy('https://example.com'),
+        officeSession: await officeSession.resolveProxy('https://example.com'),
+      };
+    });
+    expect(chromiumProxy).toEqual({
+      disabledBySwitch: true,
+      defaultSession: 'DIRECT',
+      officeSession: 'DIRECT',
+    });
+  } finally {
+    await h.app.close();
+  }
+});
+
 for (const executionMode of ['sandbox', 'direct'] as const) test(`Chromium and Node deny outside connections while local services and drawing files work (${executionMode})`, async () => {
   test.setTimeout(90000);
   const server = createServer((request, response) => {
