@@ -89,7 +89,6 @@ export interface DocumentEditorContribution {
   focus?(context: DocumentEditorFocusContext): AppFocus | null;
   className?: string;
   managesContent?: boolean;
-  fullscreenMode?: 'workspace';
   beforeExit?(): Promise<RendererIpcResult<boolean>>;
   create?(todoId: string): Promise<RendererIpcResult<TaskFileEntry>>;
   remove?(todoId: string, document: DocumentEditorProps): Promise<RendererIpcResult<void>>;
@@ -119,7 +118,6 @@ export interface DocumentEditorPayload {
   focus?(context: DocumentEditorFocusContext): AppFocus | null;
   className?: string;
   managesContent?: boolean;
-  fullscreenMode?: 'workspace';
   beforeExit?(): Promise<RendererIpcResult<boolean>>;
   create?(todoId: string): Promise<RendererIpcResult<TaskFileEntry>>;
   remove?(

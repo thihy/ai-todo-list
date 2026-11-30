@@ -5,7 +5,7 @@
   min-height: 500px;
 }
 
-.docs-workspace--workspace-expanded .office-document-editor {
+.task-detail--fullscreen .office-document-editor {
   min-height: 0;
 }
 

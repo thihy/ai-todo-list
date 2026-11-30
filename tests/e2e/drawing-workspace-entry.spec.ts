@@ -62,7 +62,7 @@ test('manual tabs, legacy links and drawing-host activation share the task works
     const fullscreen = h.win.getByRole('button', { name: '全屏编辑', exact: true });
     await fullscreen.click();
     await expect(firstTab).toHaveAttribute('aria-selected', 'true');
-    await h.win.getByRole('button', { name: '退出全屏', exact: true }).click();
+    await h.win.locator('.fullscreen-doc__header').getByRole('button', { name: '退出全屏', exact: true }).click();
     await expect(firstTab).toHaveAttribute('aria-selected', 'true');
     // This invokes the actual main-process DrawingCanvasHost navigation and
     // canvas-ready/export handshake, the same path used by AI drawing tools.

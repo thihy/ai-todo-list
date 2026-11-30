@@ -76,25 +76,30 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
         const view = win.locator('.docs-workspace__editor webview');
         await expect(view).toBeVisible();
         await expect(view).toHaveAttribute('src', new RegExp(`office-${format}\\.html`));
-        await expect.poll(() => app.evaluate(async ({ webContents }, format) => {
+        const waitForEditorReady = () => expect.poll(() => app.evaluate(async ({ webContents }, format) => {
           const guest = webContents.getAllWebContents().find(contents =>
             contents.getType() === 'webview' && contents.getURL().includes(`office-${format}.html`));
           return guest ? guest.executeJavaScript(
             "document.querySelector('.autosave-toggle input')?.checked ? 'ready' : document.body.innerText || 'loading'",
           ) : 'no guest';
         }, format), { timeout: 20_000, message: label }).toBe('ready');
+        await waitForEditorReady();
         const getGuestId = () => app.evaluate(({ webContents }, format) =>
           webContents.getAllWebContents().find(contents =>
             contents.getType() === 'webview' && contents.getURL().includes(`office-${format}.html`))?.id,
         format);
-        const guestId = await getGuestId();
-        expect(guestId).toBeDefined();
+        const taskInfo = win.locator('.editor-pane__section--basic');
+        const fullscreen = win.locator('.task-detail--fullscreen');
+        await expect(taskInfo).toBeVisible();
         await win.getByRole('button', { name: '全屏编辑', exact: true }).click();
-        await expect(win.locator('.docs-workspace--workspace-expanded')).toBeVisible();
-        expect(await getGuestId()).toBe(guestId);
-        await win.getByRole('button', { name: '退出全屏', exact: true }).click();
-        await expect(win.locator('.docs-workspace--workspace-expanded')).toHaveCount(0);
-        expect(await getGuestId()).toBe(guestId);
+        await expect(fullscreen.locator('webview')).toBeVisible();
+        await expect(taskInfo).toBeHidden();
+        await waitForEditorReady();
+        await fullscreen.locator('.docs-workspace').getByRole('button', { name: '退出全屏', exact: true }).click();
+        await expect(fullscreen).toHaveCount(0);
+        await expect(taskInfo).toBeVisible();
+        await waitForEditorReady();
+        const guestId = await getGuestId();
         if (format === 'slides') {
           await app.evaluate(async ({ webContents }, id) => {
             const guest = webContents.fromId(id!);
