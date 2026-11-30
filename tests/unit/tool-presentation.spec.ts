@@ -458,6 +458,15 @@ describe('summarizeToolCall — fs / shell collapsed row', () => {
       true,
     )).toBe('查看规范文件');
   });
+
+  it('shows a model-authored call description while the tool is running', () => {
+    expect(summarizeToolCall(
+      'mcp__office__slides_edit_presentation',
+      { description: '把第 2 页标题改为季度目标' },
+      undefined,
+      false,
+    )).toBe('把第 2 页标题改为季度目标');
+  });
 });
 
 // ─── presentToolCall shape ────────────────────────────────────────────────

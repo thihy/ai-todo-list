@@ -162,7 +162,10 @@ describe('foldHistory', () => {
             type: 'toolCall',
             id: 'office-1',
             name: 'mcp__office__slides_edit_presentation',
-            arguments: { session: 'ppt-1' },
+            arguments: {
+              session: 'ppt-1',
+              description: '把第 2 页标题改为季度目标',
+            },
           }],
           stopReason: 'toolUse',
         },
@@ -185,6 +188,7 @@ describe('foldHistory', () => {
       callId: 'office-1',
       name: 'mcp__office__slides_edit_presentation',
       toolTitle: '编辑当前 PPT 演示文稿',
+      args: expect.stringContaining('"description":"把第 2 页标题改为季度目标"'),
     }));
   });
 

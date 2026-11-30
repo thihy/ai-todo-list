@@ -221,7 +221,6 @@ export function summarizeToolCall(
   result: unknown,
   ok: boolean,
 ): string {
-  if (!ok) return '';
   const a = typeof args === 'object' && args !== null
     ? args as Record<string, unknown>
     : undefined;
@@ -230,6 +229,7 @@ export function summarizeToolCall(
     const desc = stringField(a, 'description');
     if (desc) return truncate(desc, 60);
   }
+  if (!ok) return '';
   const resultTitle = (): string | undefined => stringField(result, 'title');
   switch (toolName) {
     case 'todo_write': {
