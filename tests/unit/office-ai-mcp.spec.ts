@@ -45,14 +45,25 @@ function executor(): OfficeToolExecutor & {
       if (command === 'edit_document') {
         return { result: { summary: '已替换 1 个段落' }, revision: 'revision-2' };
       }
+      if (command === 'compose_slides') {
+        return {
+          revision: 'slides-revision-2',
+          composition: {
+            mode: 'replace',
+            slideCount: 1,
+            layouts: ['cover'],
+          },
+        };
+      }
       throw new Error(`unexpected command: ${command}`);
     }),
   } as OfficeToolExecutor & { execute: ReturnType<typeof vi.fn> };
 }
 
 it('serves the Office tools over authenticated local MCP and preserves session arguments', async () => {
+  const officeExecutor = executor();
   const service = await startOfficeMcpServer({
-    executor: executor(),
+    executor: officeExecutor,
     focusedPath: () => 'D:/tasks/01/方案.docx',
   });
   closeServer = () => service.close();
@@ -80,6 +91,7 @@ it('serves the Office tools over authenticated local MCP and preserves session a
     'office_save',
     'slides_read_presentation',
     'slides_edit_presentation',
+    'slides_compose_presentation',
     'slides_get_capabilities',
   ]);
 
@@ -114,6 +126,45 @@ it('serves the Office tools over authenticated local MCP and preserves session a
       revision: 'revision-2',
     });
 
+  const composed = await client.callTool({
+    name: 'slides_compose_presentation',
+    arguments: {
+      session: 'office-session',
+      revision: 'slides-revision-1',
+      presentation: {
+        mode: 'replace',
+        theme: { preset: 'executive' },
+        slides: [{
+          layout: 'cover',
+          title: 'AI 演示文稿',
+          subtitle: '从清晰结论开始',
+        }],
+      },
+    },
+  });
+  expect(composed.isError).not.toBe(true);
+  expect(JSON.parse((composed.content as Array<{ text: string }>)[0].text))
+    .toMatchObject({
+      revision: 'slides-revision-2',
+      composition: {
+        mode: 'replace',
+        slideCount: 1,
+        layouts: ['cover'],
+      },
+    });
+  expect(officeExecutor.execute).toHaveBeenLastCalledWith(
+    'compose_slides',
+    expect.objectContaining({
+      session: 'office-session',
+      revision: 'slides-revision-1',
+      presentation: expect.objectContaining({
+        mode: 'replace',
+        slides: [expect.objectContaining({ layout: 'cover' })],
+      }),
+    }),
+    expect.any(AbortSignal),
+  );
+
   const capabilities = await client.callTool({
     name: 'slides_get_capabilities',
     arguments: {
@@ -131,6 +182,7 @@ it('maps Office reads to auto and writes to notify-undo approval tiers', () => {
   expect(officePermissionTier('office_inspect')).toBe('auto');
   expect(officePermissionTier('word_read_document')).toBe('auto');
   expect(officePermissionTier('slides_get_capabilities')).toBe('auto');
+  expect(officePermissionTier('slides_compose_presentation')).toBe('notify-undo');
   expect(officePermissionTier('word_edit_document')).toBe('notify-undo');
   expect(officePermissionTier('sheet_edit_workbook')).toBe('notify-undo');
   expect(officePermissionTier('slides_edit_presentation')).toBe('notify-undo');

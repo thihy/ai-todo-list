@@ -8,6 +8,7 @@ import {
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ipcMain, type WebContents } from 'electron';
+import { compilePowerPointDeck } from './powerpoint-deck.js';
 
 export type OfficeFormat = 'word' | 'sheets' | 'slides';
 
@@ -35,6 +36,7 @@ export type OfficeToolCommand =
   | 'edit_sheet'
   | 'read_slides'
   | 'edit_slides'
+  | 'compose_slides'
   | 'save';
 
 interface Receipt {
@@ -461,14 +463,18 @@ export function createOfficeToolBridge() {
           result,
         };
       }
-      if (command !== 'edit_slides') {
+      if (command !== 'edit_slides' && command !== 'compose_slides') {
         throw new Error('该工具不适用于当前 Office 文档格式');
       }
       const revision = typeof input.revision === 'string' ? input.revision : '';
       if (!revision || bound.snapshot?.revision !== revision) {
         throw new Error('PPT 内容已变化，请先重新读取当前演示文稿');
       }
-      const program = typeof input.program === 'string' ? input.program.trim() : '';
+      const compiled = command === 'compose_slides'
+        ? compilePowerPointDeck(input.presentation)
+        : undefined;
+      const program = compiled?.program
+        ?? (typeof input.program === 'string' ? input.program.trim() : '');
       if (!program) throw new Error('edit_slides 需要 program');
       if (current() !== guest) {
         throw new Error('Office 文档已切换，请重新检查当前文档');
@@ -497,6 +503,15 @@ export function createOfficeToolBridge() {
       return {
         revision: nextRevision ?? null,
         ...(nextRevision ? {} : { rereadRequired: true }),
+        ...(compiled
+          ? {
+              composition: {
+                mode: compiled.mode,
+                slideCount: compiled.slideCount,
+                layouts: compiled.layouts,
+              },
+            }
+          : {}),
         result,
       };
     }

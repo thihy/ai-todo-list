@@ -1,8 +1,8 @@
 # 开源软件清单 / Open-source software inventory
 
-清单涵盖应用的直接运行时依赖、可选平台包，以及随应用构建交付的 Electron 和 Simple Mind Map。版本来自 pnpm 锁文件，许可证表达式来自对应版本的包元数据。
+清单涵盖应用的直接运行时依赖、可选平台包，以及随应用构建交付的 Electron、Simple Mind Map 和基于 PPT Master 修改的 GenOffice 演示文稿工作流。包版本来自 pnpm 锁文件，许可证表达式来自对应版本的包元数据；PPT Master 使用固定到 GenOffice 集成基线的上游版本。
 
-This inventory covers direct runtime dependencies, optional platform packages, and Electron and Simple Mind Map shipped with the application. Versions follow the pnpm lockfile and license expressions follow the resolved package metadata.
+This inventory covers direct runtime dependencies, optional platform packages, and Electron, Simple Mind Map, and the GenOffice presentation workflow adapted from PPT Master that ship with the application. Package versions follow the pnpm lockfile and license expressions follow the resolved package metadata. PPT Master is pinned to the upstream release used by the GenOffice integration baseline.
 
 | 软件包 / Package | 版本 / Version | 许可证 / License |
 | --- | --- | --- |
@@ -44,6 +44,7 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 | `micromark-util-symbol` | `2.0.1` | `MIT` |
 | `nanoid` | `5.1.16` | `MIT` |
 | `pdf-lib` | `1.17.1` | `MIT` |
+| `ppt-master`（GenOffice 适配版 / GenOffice adaptation） | `6.7.3` | `MIT` |
 | `re2js` | `2.9.1` | `MIT` |
 | `react` | `18.3.1` | `MIT` |
 | `react-dom` | `18.3.1` | `MIT` |
@@ -55,4 +56,5 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 
 - [Simple Mind Map license](./packages/desktop/app/renderer/public/licenses/simple-mind-map.txt)
 - [GenOffice](https://gitcode.com/IntelliOS/GenOffice) © 2026 Mainfunc, Inc.。OpenDesk Office 集成包 © 2026 BitClub。许可证与上游声明随发行包提供，位于 `licenses/opendesk-office/LICENSE` 和 `licenses/opendesk-office/NOTICE`。
+- [PPT Master](https://github.com/hugohe3/ppt-master) © 2025-2026 Hugo He。项目包含基于 PPT Master `6.7.3`（提交 `622bf0148bca4f697b0184322c7e2aa2a04520a2`）修改并适配 GenOffice 的演示文稿工作流。MIT 许可证文本随 Office 插件提供，位于 [`licenses/ppt-master.txt`](./packages/desktop/app/renderer/public/licenses/ppt-master.txt)。
 - Electron 第三方组件声明随 Electron 发行包提供，文件名为 `LICENSES.chromium.html`。

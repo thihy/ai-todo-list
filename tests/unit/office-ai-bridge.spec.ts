@@ -456,7 +456,9 @@ describe('Office live editor tool bridge', () => {
       bytes: new Uint8Array([1, 2, 3]),
       revision: {
         before: request['expectedRevision'],
-        after: request['expectedRevision'] ? 'rev-2' : 'rev-1',
+        after: request['expectedRevision'] === 'rev-1'
+          ? 'rev-2'
+          : request['expectedRevision'] ? 'rev-3' : 'rev-1',
       },
       deck: { slides: [] },
     }));
@@ -503,6 +505,49 @@ describe('Office live editor tool bridge', () => {
     expect(presentation).toHaveBeenLastCalledWith(expect.objectContaining({
       expectedRevision: 'rev-1',
       unsavedChanges: 'save',
+    }));
+
+    const composed = await bridge.execute(
+      'compose_slides',
+      {
+        session,
+        revision: 'rev-2',
+        presentation: {
+          mode: 'replace',
+          theme: { preset: 'editorial' },
+          slides: [
+            {
+              layout: 'cover',
+              title: '季度复盘',
+              subtitle: '用结论推动下一步行动',
+            },
+            {
+              layout: 'chart',
+              title: '关键指标持续改善',
+              chart: {
+                kind: 'line',
+                categories: ['Q1', 'Q2', 'Q3'],
+                series: [{ name: '完成率', values: [62, 76, 91] }],
+                showValues: true,
+              },
+            },
+          ],
+        },
+      },
+      focusedPath,
+      new AbortController().signal,
+    ) as Record<string, unknown>;
+    expect(composed['revision']).toBe('rev-3');
+    expect(composed['composition']).toEqual({
+      mode: 'replace',
+      slideCount: 2,
+      layouts: ['cover', 'chart'],
+    });
+    expect(JSON.stringify(composed)).not.toContain('1,2,3');
+    expect(presentation).toHaveBeenLastCalledWith(expect.objectContaining({
+      expectedRevision: 'rev-2',
+      unsavedChanges: 'save',
+      program: expect.stringContaining('slide0.setBackground'),
     }));
   });
 
