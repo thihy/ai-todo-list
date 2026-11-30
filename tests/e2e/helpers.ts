@@ -33,7 +33,7 @@ export const TEXT_PROMPT = '用一句话回答：1+1等于几？不要调用任�
  *  before we abort. Keep it non-trivial so cancel has a window to land. */
 export const LONG_PROMPT = '写一段 200 字左右的中文短文，介绍光的作用。不要调用工具。';
 
-export async function launchApp(seed: { compactWindow?: Partial<import('../../packages/desktop/app/shared/compact-preferences').CompactPreferences>; aiConfigPath?: string; settings?: { aiWorkspaceDir: string; externalFileAccess: 'ask' | 'deny'; skillDirs: string[] } } = {}, prepareData?: (dataDir: string) => Promise<void>): Promise<AppHandle> {
+export async function launchApp(seed: { compactWindow?: Partial<import('../../packages/desktop/app/shared/compact-preferences').CompactPreferences>; aiConfigPath?: string; settings?: { aiWorkspaceDir: string; skillDirs: string[] } } = {}, prepareData?: (dataDir: string) => Promise<void>): Promise<AppHandle> {
   // Test runners in this repository use Electron itself as the Node runtime.
   // Do not leak that switch into the child process: Playwright needs to start
   // the binary in normal Electron mode, otherwise Chromium flags are rejected

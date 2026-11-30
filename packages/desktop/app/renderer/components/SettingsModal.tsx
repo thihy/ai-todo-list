@@ -138,27 +138,22 @@ interface SettingsSectionAdapterProps extends PaneProps {
 
 const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
   const [executionMode, setExecutionMode] = useState<ShellExecutionMode>(data.shellExecutionMode ?? 'sandbox');
-  const [mode, setMode] = useState(data.externalFileAccess ?? 'ask');
-  const [reads, setReads] = useState((data.externalReadDirs ?? []).join('\n'));
-  const [read, setRead] = useState(data.sandboxReadDirs ?? []);
   const [write, setWrite] = useState(data.sandboxWriteDirs ?? []);
   const [networkMode, setNetworkMode] = useState(data.sandboxNetworkMode ?? 'offline');
   const [busy, setBusy] = useState<'save' | 'check' | 'pick' | null>(null);
   const [notice, setNotice] = useState('');
   const [report, setReport] = useState<SandboxDiagnostic | null>(null);
   const [noticeError, setNoticeError] = useState(false);
-  const dirty = executionMode !== (data.shellExecutionMode ?? 'sandbox') || mode !== (data.externalFileAccess ?? 'ask')
-    || reads !== (data.externalReadDirs ?? []).join('\n') || JSON.stringify(read) !== JSON.stringify(data.sandboxReadDirs ?? [])
+  const dirty = executionMode !== (data.shellExecutionMode ?? 'sandbox')
     || JSON.stringify(write) !== JSON.stringify(data.sandboxWriteDirs ?? []) || networkMode !== (data.sandboxNetworkMode ?? 'offline');
-  const lines = (value: string) => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const save = async () => {
     setBusy('save');
     setNotice('');
     setNoticeError(false);
     setReport(null);
     try {
-      await patch({ shellExecutionMode: executionMode, externalFileAccess: mode, externalReadDirs: lines(reads), sandboxReadDirs: read, sandboxWriteDirs: write, sandboxNetworkMode: networkMode });
-      setNotice('策略已保存。PowerShell 执行方式和沙箱网络策略在下一条命令生效，文件读取规则立即生效。');
+      await patch({ shellExecutionMode: executionMode, sandboxWriteDirs: write, sandboxNetworkMode: networkMode });
+      setNotice('策略已保存。PowerShell 执行方式、写入目录和网络策略在下一条命令生效。');
     } catch (error) { setNoticeError(true); setNotice(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(null); }
   };
@@ -212,27 +207,17 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
     <div className="settings-security__execution">
     <Field label="PowerShell 执行方式" hint={executionMode === 'direct'
       ? '直接执行使用当前 Windows 用户的文件系统与网络权限。只读会话禁止直接执行。'
-      : '使用 MXC 隔离 PowerShell 的文件系统与网络。'}>
+      : '使用 MXC 隔离 PowerShell。读取范围与当前 Windows 用户一致，仅限制可写目录和网络。'}>
       <select className="input" aria-label="PowerShell 执行方式" value={executionMode} disabled={!!busy}
         onChange={event => setExecutionMode(event.target.value as ShellExecutionMode)}>
         <option value="sandbox">沙箱执行</option><option value="direct">直接执行</option>
       </select>
     </Field>
-    <Field label="工作区外的文件读取" hint="适用于原生文件工具的受限模式和 Auto。完全访问模式允许读取外部文件。">
-      <select className="input" aria-label="工作区外的文件读取" value={mode} disabled={!!busy}
-        onChange={event => setMode(event.target.value as 'deny' | 'ask')}>
-        <option value="deny">仅工作区、技能目录与只读白名单</option><option value="ask">其他路径逐次确认</option>
-      </select>
-    </Field>
     </div>
-    <h3>目录授权</h3>
+    <h3>写入目录</h3>
     <Field label="AI 工作区" hint="工作区写入由当前会话权限控制。">
       <input className="input mono" aria-label="AI 工作区" value={data.aiWorkspaceDir ?? ''} readOnly />
     </Field>
-    <Field label="只读目录白名单" hint="原生文件工具与沙箱共用。每行一个绝对目录路径，可使用 ~/。">
-      <textarea className="input mono" rows={3} aria-label="只读目录白名单" value={reads} disabled={!!busy} onChange={event => setReads(event.target.value)} />
-    </Field>
-    {directories('沙箱只读目录', '仅额外授予沙箱读取权限。已有技能目录和只读白名单也会被使用。', read, setRead)}
     {directories('沙箱可读写目录', '仅在允许写入的会话生效。磁盘根目录、系统目录和应用数据目录受保护。', write, setWrite)}
     <Field label="沙箱网络策略" hint={executionMode === 'direct'
       ? '直接执行使用 Windows 用户的网络权限。切回沙箱执行后使用此策略。'

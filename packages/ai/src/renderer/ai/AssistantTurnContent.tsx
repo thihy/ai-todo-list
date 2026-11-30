@@ -84,8 +84,8 @@ export const AssistantTurnContent: React.FC<{
       {status === 'error' && (
         <div className="bubble bubble--error" role="alert">
           <IconWarningOutline16 size={14} /> {error?.includes('PATH_OUTSIDE_WORKSPACE') ? <div>
-            <strong>未获准读取工作区外文件</strong>
-            <p>当前文件访问设置未授权该位置。本次没有读取文件内容。如需访问，可在「设置 → AI 文件与技能」添加只读目录，或选择逐次确认。</p>
+            <strong>写入目标位于工作区外</strong>
+            <p>读取不受工作区限制；写入仍只允许工作区或「设置 → 安全」中配置的沙箱可读写目录。</p>
             <details><summary>技术详情</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{error}</pre></details>
           </div> : error}
         </div>

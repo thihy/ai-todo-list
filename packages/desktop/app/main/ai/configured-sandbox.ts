@@ -1,10 +1,8 @@
 import { app } from 'electron';
-import { stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SettingsStore } from '../settings/store';
 import type { SandboxDiagnostic } from '../../shared/shell-execution';
-import { globalSkillRoots } from './file-access';
 import { createWindowsShellOperations } from './windows-shell';
 import { inspectSandboxDirectory } from './sandbox-local-path';
 
@@ -21,8 +19,8 @@ export function configuredShell(settings: SettingsStore, root: string, workspace
       const builtin = app.isPackaged ? join(process.resourcesPath, 'ai', 'skills') : join(app.getAppPath(), 'resources', 'ai', 'skills');
       return {
         allowWrite: allowWrite(),
-        readonlyPaths: [builtin, ...globalSkillRoots(), ...current.skillDirs, ...current.externalReadDirs],
-        readonlyDirectories: current.sandboxReadDirs,
+        readAllFiles: true,
+        readonlyPaths: [builtin],
         writableDirectories: current.sandboxWriteDirs,
         networkMode: current.sandboxNetworkMode,
         protectedWritePaths: [root, app.getPath('userData')],
@@ -33,19 +31,15 @@ export function configuredShell(settings: SettingsStore, root: string, workspace
 
 export async function checkConfiguredSandbox(settings: SettingsStore, root: string): Promise<SandboxDiagnostic> {
   const workspace = settings.getAIWorkspaceDir();
-  const { sandboxReadDirs, sandboxWriteDirs, skillDirs, externalReadDirs, shellExecutionMode: mode } = settings.get();
+  const { sandboxWriteDirs, shellExecutionMode: mode } = settings.get();
   const entries = [
     { path: workspace, access: 'workspace' as const },
-    ...[...new Set([...sandboxReadDirs, ...skillDirs, ...externalReadDirs])].map(path => ({ path, access: 'read' as const })),
     ...sandboxWriteDirs.map(path => ({ path, access: 'write' as const })),
   ];
   const paths = await Promise.all(entries.map(async entry => {
     try {
-      if (entry.access === 'write' || sandboxReadDirs.includes(entry.path)) {
-        await inspectSandboxDirectory(entry.path);
-        return entry;
-      }
-      return (await stat(entry.path)).isDirectory() ? entry : { ...entry, issue: '路径不是目录' };
+      await inspectSandboxDirectory(entry.path);
+      return entry;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       return { ...entry, issue: code === 'ENOENT' || code === 'ENOTDIR' ? '目录不存在' : error instanceof Error ? error.message : String(error) };

@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { Type } from '@earendil-works/pi-ai';
 import { loadSkillsFromDir, type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
@@ -268,11 +268,6 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           if (typeof path === 'string' && !isWithinWorkspace(workspace, path) && !full) {
             const readOnly = ['read', 'read_image', 'grep', 'find', 'glob', 'ls'].includes(name);
             if (!readOnly) throw new Error('PATH_OUTSIDE_WORKSPACE: 写入目标不在工作区内');
-            const allowed = [builtinSkillsDir, ...globalSkillRoots(), ...settings.skillDirs, ...settings.externalReadDirs];
-            if (!allowed.some(dir => isWithinWorkspace(dir, resolve(workspace, path)))) {
-              if (settings.externalFileAccess === 'deny') throw new Error('PATH_OUTSIDE_WORKSPACE');
-              return ask(`读取工作区外的路径：${path}`);
-            }
           }
           if (full || (!shell && approvalTier !== 'block') || ['skill', 'skill_list', 'find', 'glob', 'ls', 'ask_user_question', 'ask_user_approval'].includes(name)) return true;
           if (currentPreset(id) === 'auto') {

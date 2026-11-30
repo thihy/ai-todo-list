@@ -1,6 +1,6 @@
 // Application AI runtime contract, policy and history projection.
 export { answerUserQuestion, answerUserApproval, drainPendingForConversation, handleUserQuestionRequest, __pendingSnapshotForTest, __seedPendingQuestionForTest, __seedPendingApprovalForTest } from '../ai/interactions';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { logger } from '../logger';
 import type { ResolvedEndpoint } from '../ai/endpoints';
 import type { AIContextSnapshot } from '../../shared/ai-context';
@@ -11,7 +11,7 @@ import type { ConversationStore } from '../files/conversation-store';
 import type { SettingsStore } from '../settings/store';
 import { recoverToolResultValue } from '@shared/tool-presentation';
 import { isWithinWorkspace, extractStringPath } from './path-guard';
-import { globalSkillRoots, type FileAccessSettings } from './file-access';
+import type { FileAccessSettings } from './file-access';
 interface ToolExecution { name: string; arguments: unknown }
 export type PreToolDecision = { kind: 'allow' } | { kind: 'deny'; reason: string } | { kind: 'ask'; reason?: string };
 import { toolInterruptionState } from '../../shared/tool-interruption';
@@ -124,7 +124,7 @@ export interface PermissionPresetCatalog {
 
 // Approval and path policy shared by native SDK tools.
 const PRE_APPROVE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'bash', 'pwsh', 'skill_install', 'automation_remove']);
-const READ_CLASS_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob']);
+const READ_CLASS_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob', 'find', 'ls']);
 
 export const WORKSPACE_MUTATION_DENY_REASON =
   '禁止通过 AI 工具修改工作空间路径或 AI 运行配置;请到「设置 → 数据目录」修改后重启应用。';
@@ -200,34 +200,14 @@ export async function handlePreExecute(
       }
     }
   }
-  if (READ_CLASS_TOOLS.has(toolName)) {
-    const access = deps.settings.get();
-    const workspace = deps.workspace ?? access.aiWorkspaceDir;
-
-    const requested = extractStringPath(args, ['file_path', 'path']);
-    if (workspace && typeof requested === 'string') {
-      if (!isWithinWorkspace(workspace, requested)) {
-        if (deps.currentPreset(exec) === 'danger-full-access') return next();
-        const roots = [...globalSkillRoots(), ...(access.skillDirs ?? []), ...(access.externalReadDirs ?? [])];
-        if (roots.some((root) => isWithinWorkspace(root, resolve(workspace, requested)))) return next();
-        if (access.externalFileAccess !== 'deny') {
-          return { kind: 'ask', reason: `请求读取工作区外的文件（仅本次调用）：${requested}` };
-        }
-        const reason = `PATH_OUTSIDE_WORKSPACE: ${requested} 不在工作区 ${workspace} 内`;
-        logger.warn(`tools/pre-execute deny ${toolName}: ${reason}`);
-        return { kind: 'deny', reason };
-      }
-    }
-
-    return next();
-  }
+  // Reads are intentionally global. The operating-system user can already
+  // read these files; applying a second workspace boundary here only breaks
+  // legitimate work without adding a security boundary.
+  if (READ_CLASS_TOOLS.has(toolName)) return next();
   if (PRE_APPROVE_TOOLS.has(toolName)) {
     if (deps.currentPreset(exec) === 'danger-full-access') return next();
-    // Shell can read arbitrary files: opt-in external access never silently
-    // approves a shell invocation under Auto; show the actual command first.
-    const confirmShell = deps.settings.get().externalFileAccess === 'ask' && (toolName === 'bash' || toolName === 'pwsh');
     // Auto 预设:放行,让插件(已先于我们返回 next())的 allow 生效。
-    if (!confirmShell && decideMutatingToolGate(deps.currentPreset(exec)) === 'auto-passthrough') {
+    if (decideMutatingToolGate(deps.currentPreset(exec)) === 'auto-passthrough') {
       logger.info(`tools/pre-execute auto-passthrough ${toolName}`);
       return next();
     }

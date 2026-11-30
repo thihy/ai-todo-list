@@ -3,7 +3,7 @@
 // handlePreExecute 单测 —— 锁定 host 审批闸门的三条契约:
 //   1. 工作空间路径修改(改 env / 改 settings.json / 改 config.json /
 //      rm -rf ai-workspace)→ 永远 deny,不论 preset 是什么;不弹卡不调 AI
-//   2. read 类工具:workspace 内读直通,workspace 外 deny
+//   2. read 类工具:任何可读路径都直通，不按 workspace 收窄
 //   3. mutate 工具:非 auto preset → ask;auto preset → next()(让插件 allow 生效)
 //
 // 直接调命名导出的 handlePreExecute,不需要 cordis/AI 全栈。
@@ -172,8 +172,9 @@ describe('handlePreExecute — read 类工具', () => {
     expect(r).toBe('next-result' as unknown as PreToolDecision);
   });
 
-  it('workspace 外 read → ask for exact one-time authorization', async () => {
+  it('workspace 外 read → next() without extra authorization', async () => {
     const d = makeDeps();
+    const next = vi.fn().mockResolvedValue('next-result' as unknown as PreToolDecision);
     const r = await handlePreExecute(
       // Must be a real absolute path on the host platform. A hardcoded
       // 'C:\\Windows\\...' is NOT absolute on POSIX — path.resolve() treats it
@@ -181,10 +182,10 @@ describe('handlePreExecute — read 类工具', () => {
       // allows it and CI fails with "next() should not have been called".
       // Use the sibling `outside` temp dir, which is absolute everywhere.
       { name: 'read', arguments: { file_path: join(outside, 'notes.md') } } as never,
-      nextNeverCalled, d,
+      next, d,
     );
-    expect(r.kind).toBe('ask');
-    if (r.kind === 'ask') expect(r.reason).toContain('仅本次调用');
+    expect(next).toHaveBeenCalledOnce();
+    expect(r).toBe('next-result' as unknown as PreToolDecision);
   });
 
   it('workspace 内 grep → next()', async () => {

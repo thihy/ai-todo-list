@@ -7,13 +7,12 @@ import type { ContainerRequest } from '@microsoft/mxc-sdk/v1';
 import type { SandboxNetworkMode, ShellExecutionMode } from '../../shared/shell-execution';
 import { isContained } from './path-guard';
 import { inspectSandboxDirectory } from './sandbox-local-path';
-import { assertSandboxReadDirectory } from './file-access';
 
 export interface WindowsShellPolicy {
   allowWrite: boolean;
-  unrestricted?: boolean;
+  /** Grant read-only access to every volume the Windows user can access. */
+  readAllFiles?: boolean;
   readonlyPaths?: string[];
-  readonlyDirectories?: string[];
   writableDirectories?: string[];
   protectedWritePaths?: string[];
   networkMode?: SandboxNetworkMode;
@@ -52,7 +51,7 @@ async function existingReadPaths(paths: string[]): Promise<string[]> {
 function sandboxAclError(cause: unknown): Error | undefined {
   const detail = cause instanceof Error ? cause.message : String(cause);
   if (!/WRITE_DAC/i.test(detail)) return undefined;
-  return new Error(`PowerShell 沙箱无法准备路径权限，命令尚未启动。Windows 拒绝修改该路径的访问权限（WRITE_DAC）。请在“设置 → 安全”检查沙箱目录，使用具体子目录。MXC：${detail}`, { cause });
+  return new Error(`PowerShell 沙箱无法准备路径权限，命令尚未启动。Windows 拒绝修改该路径的访问权限（WRITE_DAC）。请在“设置 → 安全”检查沙箱写入目录。MXC：${detail}`, { cause });
 }
 
 async function writableDirectories(paths: string[], protectedPaths: string[]): Promise<string[]> {
@@ -85,6 +84,15 @@ async function existingLocalDirectories(paths: string[]): Promise<string[]> {
     }
   }));
   return available.filter(path => path !== null);
+}
+
+/** Windows drive letters are the only stable proxy for the local read scope. */
+export function windowsReadableRoots(): string[] {
+  if (process.platform !== 'win32') return [];
+  return 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    .split('')
+    .map(letter => `${letter}:\\`)
+    .filter(root => existsSync(root));
 }
 
 export function powerShellPath(): string {
@@ -167,14 +175,19 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
     try {
       const shell = powerShellPath();
       const systemRoot = process.env.SystemRoot || 'C:\\Windows';
-      for (const path of policy.readonlyDirectories ?? []) assertSandboxReadDirectory(resolve(path));
+      const readAllRoots = policy.readAllFiles ? windowsReadableRoots() : [];
       const optionalReadPaths = [
         ...await existingReadPaths(policy.readonlyPaths ?? []),
-        ...await existingLocalDirectories(policy.readonlyDirectories ?? []),
+        ...await existingReadPaths(readAllRoots),
       ];
       const readonlyPaths = [...new Set([systemRoot, dirname(shell), ...optionalReadPaths, ...(!policy.allowWrite ? [workspace] : [])])];
+      const optionalRoots = [...new Set([...readAllRoots, parse(workspace).root, parse(shell).root])];
+      const optionalRootKeys = new Set(optionalRoots.map(path => resolve(path).toLowerCase()));
       const extraWritePaths = policy.allowWrite
-        ? await writableDirectories(policy.writableDirectories ?? [], [...readonlyPaths, ...(policy.protectedWritePaths ?? [])])
+        ? await writableDirectories(policy.writableDirectories ?? [], [
+            ...readonlyPaths.filter(path => !optionalRootKeys.has(resolve(path).toLowerCase())),
+            ...(policy.protectedWritePaths ?? []),
+          ])
         : [];
       // Keep provider credentials and unrelated host environment out of the child.
       // Native ProcessContainer needs SystemRoot and LOCALAPPDATA explicitly.
@@ -187,8 +200,11 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
         TEMP: sandboxTemp, TMP: sandboxTemp,
       };
       const script = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding; $ProgressPreference = 'SilentlyContinue'; ${command}`;
+      const enumeratePaths = policy.readAllFiles
+        ? readAllRoots
+        : [...new Set([parse(workspace).root, parse(shell).root])];
       const request: ContainerRequest = {
-        containment: { type: 'processcontainer', ...(supportsEnumeration ? { config: { filesystem: { enumeratePaths: [...new Set([parse(workspace).root, parse(shell).root])] } } } : {}) },
+        containment: { type: 'processcontainer', ...(supportsEnumeration ? { config: { filesystem: { enumeratePaths } } } : {}) },
         // PowerShell needs Win32k. Clipboard, injection and the desktop namespace
         // remain restricted independently.
         ui: { disable: false, clipboard: 'none', allowInputInjection: false },
@@ -224,9 +240,9 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
       } catch (error) {
         const acl = sandboxAclError(error);
         const root = acl?.message.match(/on path\s+([a-z]:\\)(?=[,:;\s]|$)/i)?.[1]?.toLowerCase();
-        const optionalRoots = [parse(workspace).root, parse(shell).root];
+        const requiredReadonlyPaths = readonlyPaths.filter(path => !optionalRootKeys.has(resolve(path).toLowerCase()));
         if (!root || !supportsEnumeration || !optionalRoots.some((path) => path.toLowerCase() === root)
-          || [...readonlyPaths, workspace, ...extraWritePaths].some((path) => resolve(path).toLowerCase() === root)) {
+          || [...requiredReadonlyPaths, workspace, ...extraWritePaths].some((path) => resolve(path).toLowerCase() === root)) {
           throw acl ?? error;
         }
         // Some hosts support enumeration in principle but deny changing a drive root ACL.

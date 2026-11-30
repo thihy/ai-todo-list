@@ -48,11 +48,6 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
         ...(req.shellExecutionMode !== undefined
           ? { shellExecutionMode: req.shellExecutionMode }
           : {}),
-        ...(req.externalFileAccess !== undefined
-          ? { externalFileAccess: req.externalFileAccess }
-          : {}),
-        ...(req.externalReadDirs !== undefined ? { externalReadDirs: req.externalReadDirs } : {}),
-        ...(req.sandboxReadDirs !== undefined ? { sandboxReadDirs: req.sandboxReadDirs } : {}),
         ...(req.sandboxWriteDirs !== undefined ? { sandboxWriteDirs: req.sandboxWriteDirs } : {}),
         ...(req.sandboxNetworkMode !== undefined
           ? { sandboxNetworkMode: req.sandboxNetworkMode }

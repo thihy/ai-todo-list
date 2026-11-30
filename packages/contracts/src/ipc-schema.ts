@@ -392,9 +392,6 @@ export interface SettingsSetReq {
   shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
-  externalFileAccess?: 'deny' | 'ask';
-  externalReadDirs?: string[];
-  sandboxReadDirs?: string[];
   sandboxWriteDirs?: string[];
   sandboxNetworkMode?: SandboxNetworkMode;
   skillDirs?: string[];
@@ -437,9 +434,6 @@ export interface SettingsSetReq {
 }
 export interface SettingsGetRes extends AISettings {
   aiEnterAction: 'queue' | 'steer';
-  externalFileAccess: 'deny' | 'ask';
-  externalReadDirs: string[];
-  sandboxReadDirs: string[];
   sandboxWriteDirs: string[];
   sandboxNetworkMode: SandboxNetworkMode;
   skillDirs: string[];

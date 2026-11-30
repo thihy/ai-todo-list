@@ -1,11 +1,8 @@
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 export interface FileAccessSettings {
-  externalFileAccess?: 'deny' | 'ask';
-  externalReadDirs?: string[];
   skillDirs?: string[];
-  sandboxReadDirs?: string[];
   sandboxWriteDirs?: string[];
 }
 
@@ -25,24 +22,9 @@ export function directoryList(value: unknown): string[] {
   return [...new Map(dirs.map((dir) => [process.platform === 'win32' ? dir.toLowerCase() : dir, dir])).values()];
 }
 
-export function validateFileAccessPatch(value: FileAccessSettings, { allowLegacySandboxReadRoots = false } = {}): FileAccessSettings {
-  if (value.externalFileAccess !== undefined && value.externalFileAccess !== 'ask' && value.externalFileAccess !== 'deny') {
-    throw new Error('外部文件访问方式无效');
-  }
-  const sandboxReadDirs = value.sandboxReadDirs === undefined ? undefined : directoryList(value.sandboxReadDirs);
-  if (!allowLegacySandboxReadRoots) {
-    for (const path of sandboxReadDirs ?? []) assertSandboxReadDirectory(path);
-  }
+export function validateFileAccessPatch(value: FileAccessSettings): FileAccessSettings {
   return {
-    ...(value.externalFileAccess !== undefined ? { externalFileAccess: value.externalFileAccess } : {}),
-    ...(value.externalReadDirs !== undefined ? { externalReadDirs: directoryList(value.externalReadDirs) } : {}),
-    ...(sandboxReadDirs !== undefined ? { sandboxReadDirs } : {}),
     ...(value.sandboxWriteDirs !== undefined ? { sandboxWriteDirs: directoryList(value.sandboxWriteDirs) } : {}),
     ...(value.skillDirs !== undefined ? { skillDirs: directoryList(value.skillDirs) } : {}),
   };
-}
-
-export function assertSandboxReadDirectory(path: string): void {
-  if (process.platform === 'win32' && /^[a-z]:\\$/i.test(path) && parse(path).root === path)
-    throw new Error(`沙箱只读目录不能使用磁盘根目录 ${path}，请选择具体子目录。`);
 }
