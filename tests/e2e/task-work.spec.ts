@@ -20,17 +20,21 @@ test('work stays unique across windows and times out without completing the task
     const compact = app.windows().find(page => page.url().endsWith('#/compact'))!;
     const list = win.getByRole('region', { name: '任务列表' });
     const pinned = list.getByRole('region', { name: '置顶任务' });
-    const row = (title: string) => list.locator('.task-list__body .task-row').filter({ hasText: title });
+    const row = (section: string, title: string) =>
+      list.locator(`section[aria-label="${section}"] .task-row`).filter({ hasText: title });
     await win.bringToFront();
-    await row('确认上线窗口').getByRole('button', { name: '开始处理' }).click();
+    await row('全部任务', '确认上线窗口').getByRole('button', { name: '开始处理' }).click();
     await expect(pinned).toContainText('确认上线窗口');
     await expect(pinned.getByRole('button', { name: '暂停处理' }).locator('svg')).toHaveCount(1);
-    await expect(row('确认上线窗口')).toHaveCount(0);
+    await expect(row('今日任务', '确认上线窗口')).toBeVisible();
+    await expect(row('全部任务', '确认上线窗口')).toBeVisible();
     await list.screenshot({ path: test.info().outputPath('pinned-task.png') });
     await expect(compact.locator('.compact-view__row').first()).toContainText('确认上线窗口');
     await compact.bringToFront();
     await compact.locator('.compact-view__row').filter({ hasText: '更新周报' }).getByRole('button', { name: '开始处理' }).click();
     await expect(pinned).toContainText('更新周报');
+    await expect(row('今日任务', '更新周报')).toBeVisible();
+    await expect(row('全部任务', '更新周报')).toBeVisible();
     const pinnedRows = pinned.locator('.task-work-pinned-row');
     await expect(pinnedRows.first()).toContainText('更新周报');
     await expect(pinnedRows.last().getByRole('button', { name: '继续处理' })).toBeVisible();
