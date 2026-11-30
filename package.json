@@ -1,6 +1,6 @@
 {
   "name": "todo-list",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "private": true,
   "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
   "appId": "com.todolist.app",
@@ -214,7 +214,8 @@
       "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "AI待办"
+      "shortcutName": "AI待办",
+      "deleteAppDataOnUninstall": true
     },
     "mac": {
       "target": [

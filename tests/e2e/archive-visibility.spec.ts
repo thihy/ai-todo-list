@@ -27,7 +27,7 @@ test('shows recent archives in the task tree with the usual row style and action
       location.hash = '/todo/' + parent.data.id;
       return { done, cancelled, recent };
     });
-    await win.getByRole('button', { name: '紧凑', exact: true }).first().click();
+    await win.getByRole('button', { name: '紧凑视图', exact: true }).first().click();
     const row = (title: string) => win.locator('.task-row').filter({ has: win.getByText(title, { exact: true }) });
     const history = win.getByRole('button', { name: '显示已归档任务', exact: true });
     const recent = row('近期归档的取消任务');
