@@ -228,6 +228,7 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
   let wordAfter = '';
   let sheetAfter = '';
   let slidesAfter = '';
+  let slidesComposeAfter = '';
 
   const messageText = (value: unknown): string => {
     if (typeof value === 'string') return value;
@@ -374,18 +375,34 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
           } else if (tools.length === 3) {
             const read = parseTool(tools[2]!);
             call = {
-              name: 'slides_edit_presentation',
+              name: 'slides_compose_presentation',
               arguments: {
                 session,
                 revision: read['revision'],
-                program: [
-                  "const slide = deck.slide(0)",
-                  "slide.add({ kind: 'text', text: 'OFFICE_PPT_MARKER', box: { x: 80, y: 80, w: 720, h: 72 }, style: { fontSize: 32, bold: true }, paragraph: { align: 'left' } })",
-                  "return deck.inspect({ level: 'elements' })",
-                ].join('; '),
+                presentation: {
+                  mode: 'replace',
+                  theme: { preset: 'fresh' },
+                  slides: [
+                    {
+                      layout: 'cover',
+                      eyebrow: 'OFFICE_PPT_MARKER',
+                      title: '由 PPT Master 工作流生成的演示文稿',
+                      subtitle: '通过 GenOffice 原生元素写入。',
+                    },
+                    {
+                      layout: 'metrics',
+                      title: '质量与效率同时提升',
+                      metrics: [
+                        { value: '1×', label: '一次结构化生成' },
+                        { value: '100%', label: '原生可编辑' },
+                      ],
+                    },
+                  ],
+                },
               },
             };
           } else if (tools.length === 4) {
+            slidesComposeAfter = messageText(tools[3]?.content);
             call = {
               name: 'slides_read_presentation',
               arguments: { session },
@@ -557,8 +574,9 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
       'slides_get_capabilities',
       'slides_read_presentation',
       'slides_edit_presentation',
+      'slides_compose_presentation',
     ]));
-    expect(slidesAfter).toContain('OFFICE_PPT_MARKER');
+    expect(slidesAfter, slidesComposeAfter).toContain('OFFICE_PPT_MARKER');
     expect(serverError).toBe('');
   } finally {
     await app.close();

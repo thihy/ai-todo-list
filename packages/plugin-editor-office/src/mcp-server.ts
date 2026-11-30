@@ -12,6 +12,7 @@ import type {
   OfficeToolCommand,
   OfficeToolExecutor,
 } from './ai-bridge.js';
+import { powerpointDeckSchema } from './powerpoint-deck.js';
 
 const TOOL_NAMES = {
   inspect: 'office_inspect',
@@ -22,6 +23,7 @@ const TOOL_NAMES = {
   save: 'office_save',
   readSlides: 'slides_read_presentation',
   editSlides: 'slides_edit_presentation',
+  composeSlides: 'slides_compose_presentation',
   slidesCapabilities: 'slides_get_capabilities',
 } as const;
 
@@ -29,6 +31,7 @@ const WRITE_TOOLS = new Set<string>([
   TOOL_NAMES.editDocument,
   TOOL_NAMES.editSheet,
   TOOL_NAMES.editSlides,
+  TOOL_NAMES.composeSlides,
   TOOL_NAMES.save,
 ]);
 const READ_TOOLS = new Set<string>([
@@ -282,11 +285,41 @@ export async function startOfficeMcpServer(
     );
 
     server.registerTool(
+      TOOL_NAMES.composeSlides,
+      {
+        title: '按 PPT Master 工作流生成原生 PPT',
+        description:
+          '根据结构化演示文稿计划生成或追加原生、可编辑的 GenOffice 演示文稿。'
+          + '这是 PowerPoint 的默认生成入口：先规划一句话结论、页面角色和叙事顺序，'
+          + '再按版式填入精简内容。支持封面、章节、观点页、要点、卡片、对比、时间线、'
+          + '指标、原生图表、原生表格、引言和结束页，并自动应用 PPT Master 的层级、'
+          + '留白、字体角色和主次色规则。必须传入 slides_read_presentation 返回的 revision；'
+          + 'mode=replace 会重建当前演示文稿，mode=append 会追加页面。'
+          + '返回值包含 GenOffice 的结构与排版 validation，发现高风险问题时应修正演示文稿计划后重试。',
+        inputSchema: {
+          session: z.string().min(1).describe('office_inspect 返回的会话 ID'),
+          revision: z.string().min(1).describe('slides_read_presentation 返回的 revision'),
+          presentation: powerpointDeckSchema,
+        },
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+      },
+      async (args, extra) =>
+        call('compose_slides', args as Record<string, unknown>)(extra.signal),
+    );
+
+    server.registerTool(
       TOOL_NAMES.slidesCapabilities,
       {
         title: '查询 PPT 自动化能力',
         description:
-          '查询 GenOffice presentation/v1 的只读能力、字段、枚举和示例。编写不熟悉的 PPT program 前，只请求相关的 1 至 3 个 topics。',
+          '查询 GenOffice presentation/v1 的只读能力、字段、枚举和示例。'
+          + '整体生成或重做演示文稿优先使用 slides_compose_presentation；'
+          + '只有局部精确修改或结构化版式无法表达的品牌级设计才使用 slides_edit_presentation。',
         inputSchema: {
           topics: z.array(z.enum(PRESENTATION_CAPABILITY_TOPICS)).max(3).optional(),
           detail: z.enum(['summary', 'contract', 'examples']).optional(),
