@@ -143,11 +143,12 @@ const kindByTool: Record<ToolName, ToolCallKind> = {
 export function presentToolCall(
   toolName: string,
   args: unknown,
+  toolTitle?: string,
 ): ToolCallView {
   const kind = kindFor(toolName);
   return {
     card: 'generic',
-    title: titleFor(toolName),
+    title: titleFor(toolName, toolTitle),
     rawInput: args,
     kind,
   };
@@ -385,8 +386,9 @@ function kindFor(toolName: string): ToolCallKind {
   return (kindByTool as Record<string, ToolCallKind>)[toolName] ?? 'other';
 }
 
-function titleFor(toolName: string): string {
-  // Friendly Chinese label for the card title; falls back to the raw toolName.
+function titleFor(toolName: string, toolTitle?: string): string {
+  // Known app tools keep their curated labels. MCP/plugin tools use the
+  // registered definition label before falling back to the raw wire name.
   const map: Record<string, string> = {
     'todo_write': '更新执行计划',
     'todo_metadata': '更新任务附加信息',
@@ -450,7 +452,7 @@ function titleFor(toolName: string): string {
     'grep': '文本搜索',
     'glob': '文件匹配',
   };
-  return map[toolName] ?? toolName;
+  return map[toolName] ?? (toolTitle?.trim() || toolName);
 }
 
 function genericResult(_toolName: string, result: unknown): ToolResultView {

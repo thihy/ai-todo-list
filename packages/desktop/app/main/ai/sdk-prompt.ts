@@ -1,5 +1,5 @@
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
-import { piEvent } from './pi-events';
+import { piEvent, TOOL_CALL_TITLE_ENTRY, type ToolTitleResolver } from './pi-events';
 import { createPiActivityReporter } from './sdk-compaction-events';
 import type { AIRawEvent } from './runtime';
 
@@ -19,6 +19,7 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
   let compactionFailure: string | undefined;
   const toolFailures = new Map<string, string>();
   const activity = createPiActivityReporter(session, onEvent);
+  const resolveToolTitle: ToolTitleResolver = name => session.getToolDefinition(name)?.label;
   let receivedInitialUserMessage = false;
   const off = session.subscribe(event => {
     if (event.type === 'message_start' && event.message.role === 'user') {
@@ -29,7 +30,20 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
       }
       receivedInitialUserMessage = true;
     }
-    for (const value of piEvent(event as Parameters<typeof piEvent>[0])) onEvent(value);
+    for (const value of piEvent(event as Parameters<typeof piEvent>[0], resolveToolTitle)) onEvent(value);
+    if (event.type === 'tool_execution_start') {
+      const toolTitle = resolveToolTitle(event.toolName)?.trim();
+      if (toolTitle && toolTitle !== event.toolName) {
+        try {
+          session.sessionManager.appendCustomEntry(TOOL_CALL_TITLE_ENTRY, {
+            callId: event.toolCallId,
+            title: toolTitle,
+          });
+        } catch {
+          // Title persistence is display metadata; never break tool execution for it.
+        }
+      }
+    }
     activity(event);
     if (requireSuccessfulTools && event.type === 'tool_execution_end') {
       if (event.isError) toolFailures.set(event.toolName, (event.result.content as Array<{ type: string; text?: string }>).filter(block => block.type === 'text').map(block => block.text ?? '').join('\n').slice(0, 2000));

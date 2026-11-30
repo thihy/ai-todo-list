@@ -50,6 +50,7 @@ export const AssistantTurnContent: React.FC<{
               key={block.callId}
               callId={block.callId}
               toolName={block.name}
+              toolTitle={block.toolTitle}
               args={block.args}
               argsKnown={block.argsKnown}
               result={block.result}

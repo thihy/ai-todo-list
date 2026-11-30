@@ -57,6 +57,8 @@ export type HistoryTurn =
       /** Raw args JSON string from tool/call. Passed through verbatim so the
        *  renderer can round-trip it through `parseToolArgs`. */
       args?: unknown;
+      /** Human-readable MCP/plugin label resolved from ToolDefinition.label. */
+      toolTitle?: string;
       ok: boolean;
       data?: unknown;
       presentationMeta?: unknown;
@@ -478,8 +480,9 @@ export function foldHistory(events: ReadonlyArray<{ type: string; data?: unknown
       // tool call 会打断 assistant 的文本——把已累积的部分 flush 后再
       // 输出 tool turn。
       flushAssistant();
-      const d = ev.data as { callId?: unknown; name?: string; arguments?: string } | undefined;
+      const d = ev.data as { callId?: unknown; name?: string; arguments?: string; toolTitle?: string } | undefined;
       const rawCallId = d?.callId != null ? String(d.callId) : '';
+      const toolTitle = typeof d?.toolTitle === 'string' && d.toolTitle.trim() ? d.toolTitle.trim() : undefined;
       // tool/call with no callId (corrupt / partial log) is still surfaced
       // as a tool turn — synthesis is better than dropping the call on
       // the floor, but we mark it as `missing-call` so the renderer knows
@@ -494,6 +497,7 @@ export function foldHistory(events: ReadonlyArray<{ type: string; data?: unknown
           callId,
           name: d?.name ?? '',
           args: d?.arguments,
+          ...(toolTitle ? { toolTitle } : {}),
           ok: result.ok,
           data: result.data,
           presentationMeta: result.presentationMeta,
@@ -515,6 +519,7 @@ export function foldHistory(events: ReadonlyArray<{ type: string; data?: unknown
             callId,
             name: d?.name ?? '',
             args: d?.arguments,
+            ...(toolTitle ? { toolTitle } : {}),
             ok: false,
             data: undefined,
             presentationMeta: undefined,
@@ -528,6 +533,7 @@ export function foldHistory(events: ReadonlyArray<{ type: string; data?: unknown
             callId,
             name: d?.name ?? '',
             args: d?.arguments,
+            ...(toolTitle ? { toolTitle } : {}),
             ok: false,
             data: undefined,
             presentationMeta: undefined,

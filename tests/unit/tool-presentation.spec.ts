@@ -479,3 +479,20 @@ describe('presentToolCall — fs / shell', () => {
     expect(presentToolCall('grep', { pattern: 'TODO' }).kind).toBe('search');
   });
 });
+
+describe('presentToolCall — MCP titles', () => {
+  it('uses the registered MCP title for an otherwise unknown tool', () => {
+    expect(presentToolCall(
+      'mcp__office__slides_edit_presentation',
+      {},
+      '编辑当前 PPT 演示文稿',
+    )).toMatchObject({
+      title: '编辑当前 PPT 演示文稿',
+      kind: 'other',
+    });
+  });
+
+  it('keeps the curated title for known application tools', () => {
+    expect(presentToolCall('todo_create', {}, 'MCP slide title').title).toBe('新建 TODO');
+  });
+});

@@ -178,6 +178,8 @@ function toCardModels(
 export const DomainToolRow: React.FC<{
   callId?: string
   toolName: string
+  /** Human-readable title supplied by the MCP/plugin tool definition. */
+  toolTitle?: string
   args: unknown
   argsKnown: boolean
   result: unknown
@@ -209,6 +211,7 @@ export const DomainToolRow: React.FC<{
   const {
     callId,
     toolName,
+    toolTitle,
     args,
     argsKnown,
     result,
@@ -234,7 +237,7 @@ export const DomainToolRow: React.FC<{
       : state === 'missing-result' || !outputRecorded
         ? '未收到工具执行结果，执行状态未知'
         : ok ? '工具已返回，无文本输出' : '工具返回失败，未提供错误详情';
-  const callView = useMemo(() => presentToolCall(toolName, args), [toolName, args])
+  const callView = useMemo(() => presentToolCall(toolName, args, toolTitle), [toolName, args, toolTitle])
   const resultView = useMemo(
     (): ToolResultView => result == null
       ? { card: 'generic', content: [{ type: 'text', text: outputHint }] }
