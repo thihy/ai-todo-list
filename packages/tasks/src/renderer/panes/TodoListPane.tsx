@@ -53,17 +53,8 @@ export const TodoListPane: React.FC<{
   const repoFilter = filter.kind === 'all' && archiveRange !== 'hidden'
     ? { includeArchived: true, archivedSince }
     : filterToRepoFilter(filter);
-  const { data: todos, loading, error, refresh } = useTodos(repoFilter);
+  const { data, loading, error, refresh } = useTodos(repoFilter);
   const pinnedWork = usePinnedWork();
-  const data = useMemo(() => {
-    if (!pinnedWork.length) return todos;
-    const pinned = new Map(pinnedWork.map(task => [task.id, task]));
-    return todos.filter(task => !pinned.has(task.id)).map(task => {
-      let parentId = task.parentId;
-      while (parentId && pinned.has(parentId)) parentId = pinned.get(parentId)!.parentId;
-      return parentId === task.parentId ? task : { ...task, parentId };
-    });
-  }, [todos, pinnedWork]);
   const [density, setDensity] = useState<'card' | 'compact'>(() => {
     try { return localStorage.getItem('todo-list-density') === 'compact' ? 'compact' : 'card'; }
     catch { return 'card'; }
@@ -443,7 +434,7 @@ export const TodoListPane: React.FC<{
                 <IconInboxEmpty size={28} className="task-list__empty-glyph" />
               )}
               <div>
-                {todayEmpty ? pinnedWork.length ? '没有其他今日待办' : '今天还没有安排任务' : nonTodayEmpty ? '没有后续待办' : '暂无任务'}
+                {todayEmpty ? '今天还没有安排任务' : nonTodayEmpty ? '没有后续待办' : '暂无任务'}
               </div>
               <div className="task-list__empty-hint">
                 {todayEmpty

@@ -12,7 +12,6 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
   const action = (action: 'status' | 'install' | 'remove') =>
     win.evaluate(request => window.todoList.app.documentPlugins(request), { action, id: 'office' as const });
   try {
-    const archive = resolve('dist', `ai-todo-list-plugin-office-${version}.zip`);
     const installed = resolve(dirname(dataDir), 'document-plugins', 'office');
     const { packaged, resourcesPath } = await app.evaluate(({ app }) => ({
       packaged: app.isPackaged,
@@ -21,15 +20,12 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
     if (packaged) {
       expect(existsSync(resolve(resourcesPath, 'licenses/opendesk-office/LICENSE'))).toBe(true);
       expect(existsSync(resolve(resourcesPath, 'licenses/opendesk-office/NOTICE'))).toBe(true);
-    } else {
-      expect(existsSync(archive)).toBe(true);
     }
-    await app.evaluate(({ dialog }, { packaged, archive }) => {
+    await app.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () => {
-        if (packaged) throw new Error('Bundled plugins must install without a file picker');
-        return { canceled: false, filePaths: [archive] };
+        throw new Error('Bundled plugins must install without a file picker');
       };
-    }, { packaged, archive });
+    });
     await app.evaluate(({ app, session }) => {
       const officeSession = session.fromPartition('office-editor');
       const requests: string[] = [];
@@ -51,7 +47,7 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
     expect(await action('status')).toMatchObject({
       ok: true,
       data: {
-        editors: { office: packaged },
+        editors: { office: true, drawing: true, mindmap: true },
         catalog: { office: { name: 'Office', contribution: { editorEntries: [
           expect.objectContaining({ documentKinds: ['docx'] }),
           expect.objectContaining({ documentKinds: ['xlsx'] }),
@@ -59,7 +55,6 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
         ] } } },
       },
     });
-    if (!packaged) expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
     for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
       expect(existsSync(resolve(installed, page))).toBe(true);
     }
@@ -172,7 +167,9 @@ test('loads independently installed editors and preserves documents on removal',
     await win.evaluate(hash => { location.hash = hash; }, taskHash);
   };
   try {
-    expect(await action('status')).toMatchObject({ ok: true, data: { managed: true, drawing: false, mindmap: false } });
+    expect(await action('status')).toMatchObject({ ok: true, data: { managed: true, drawing: true, mindmap: true } });
+    await expect(action('remove', 'drawing')).resolves.toMatchObject({ ok: true });
+    await expect(action('remove', 'mindmap')).resolves.toMatchObject({ ok: true });
     await win.evaluate(async () => {
       await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });
       const task = await window.todoList.todo.create({ title: '插件测试任务' });
@@ -190,11 +187,6 @@ test('loads independently installed editors and preserves documents on removal',
       ['mindmap', '思维导图', '[aria-label="思维导图画布"]'],
       ['drawing', '绘图', '.docs-workspace__excalidraw .excalidraw'],
     ] as const) {
-      const archive = resolve('dist', `ai-todo-list-plugin-${id}-${version}.zip`);
-      expect(existsSync(archive)).toBe(true);
-      await app.evaluate(({ dialog }, archive) => {
-        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [archive] });
-      }, archive);
       expect(await action('install', id)).toMatchObject({ ok: true });
       await refreshPluginStatus();
       await add.click();
