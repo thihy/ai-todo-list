@@ -79,10 +79,9 @@ const render = (filter: ListFilter) => {
   });
 };
 
+// 折叠开关是面板头里的标题按钮；面板头本身是容器，右侧还挂着密度开关。
 const headers = () =>
-  [...container.querySelectorAll(
-    '.planned-section__header, .non-today-section__header, .other-section__header',
-  )];
+  [...container.querySelectorAll<HTMLButtonElement>('button.task-list__section-toggle')];
 
 describe('任务面板区域交互', () => {
   it('切换密度保留任务节点，并在重新挂载时恢复偏好', () => {

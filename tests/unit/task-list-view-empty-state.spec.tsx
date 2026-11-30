@@ -16,6 +16,8 @@
 //   - 点该按钮真的调 onCompose（Composer 会因 defaultPlannedToday 自动
 //     勾选「加入今日待办」，新建任务直接落在这个视图里）；
 //   - 非今日为空、全部为空各有自己的文案，不会串；
+//   - 统一视图（全部）整体为空时渲染一个居中空态，两半 section 和
+//     拖拽把手都不出现；
 //   - 非空视图绝不误报空态（否则会在有内容时插入一个假空态）。
 
 import React, { act } from 'react';
@@ -176,7 +178,15 @@ describe('TodoListPane 视图级空态', () => {
     todos = [];
     renderWith({ kind: 'all' });
     expect(viewEmptyEl()).not.toBeNull();
-    expect(viewEmptyText()).toContain('暂无任务');
+    expect(viewEmptyText()).toContain('还没有任务');
+    // 统一视图整体为空：两半 section 和分隔把手都不该出现。
+    expect(sectionTitles()).toHaveLength(0);
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    const btn = emptyAction();
+    expect(btn).not.toBeNull();
+    act(() => btn!.click());
+    expect(onCompose).toHaveBeenCalledTimes(1);
+    expect(onArrangeToday).not.toHaveBeenCalled();
   });
 
   it('空态里的行动按钮可点击并调用 onCompose（非今日视图）', () => {

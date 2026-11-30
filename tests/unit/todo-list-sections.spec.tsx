@@ -26,13 +26,19 @@ const TODOS = [
   { id: 's1', title: '子任务', parentId: 'n1', plannedFor: null, createdAt: 6, updatedAt: 6 },
 ];
 
+// 没有任何任务被安排到今日 —— 统一视图的「今日任务」半区为空。
+const NO_TODAY_TODOS = TODOS.filter((t) => t.plannedFor !== TODAY);
+
+// mock 的 useTodos 读这个可变列表，需要空/无今日数据的用例自行替换。
+let todos = TODOS;
+
 // 覆盖 useTodos：TodoListPane 走的是 repoFilter（这里各视图都返回 {}），
 // 所以统一喂同一份数据，让 section 之间的差异纯粹来自渲染条件。
 vi.mock('@ai-todo/app-ui', async importOriginal => {
   const actual = await importOriginal<typeof import('@ai-todo/app-ui')>();
   return {
     ...actual,
-    useTodos: () => ({ data: TODOS, loading: false, refresh: () => Promise.resolve() }),
+    useTodos: () => ({ data: todos, loading: false, refresh: () => Promise.resolve() }),
     useSettings: () => ({ data: {} }),
   };
 });
@@ -42,6 +48,7 @@ let root: Root | null = null;
 let toastBus: ToastBus;
 
 beforeEach(() => {
+  todos = TODOS;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   container = document.createElement('div');
   document.body.append(container);
@@ -122,5 +129,26 @@ describe('TodoListPane 视图 → section 组合', () => {
     // s1 挂在 n1 下 → 出现在 n1 的子列表里，而不是顶层。
     const nested = container.querySelectorAll('.other-section__list ul li');
     expect(nested.length).toBeGreaterThan(0);
+  });
+
+  it('「今日任务」为空时收起为自然高度，不渲染拖拽把手', () => {
+    todos = NO_TODAY_TODOS;
+    renderWith({ kind: 'all' });
+    const planned = container.querySelector('.planned-section')!;
+    expect(planned.className).toContain('planned-section--empty');
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    const hint = container.querySelector('.task-list__section-empty');
+    expect(hint?.textContent).toContain('今天还没有安排任务');
+    // 下半区仍然有标题和行，不因上半区为空而失去名字。
+    expect(container.querySelector('.other-section__header')).not.toBeNull();
+    expect(container.querySelectorAll('.other-section__list > li').length).toBeGreaterThan(0);
+  });
+
+  it('「全部」整体为空时只渲染一个空态', () => {
+    todos = [];
+    renderWith({ kind: 'all' });
+    expect(container.querySelectorAll('.planned-section, .other-section')).toHaveLength(0);
+    expect(container.querySelector('.task-list__empty--fill')).not.toBeNull();
+    expect(container.querySelector('[role="separator"]')).toBeNull();
   });
 });
