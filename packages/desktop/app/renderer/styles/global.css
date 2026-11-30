@@ -2856,6 +2856,7 @@ a:hover {
 /* ===== Master-detail main area ===== */
 
 .app-main.is-master {
+  display: block;
   overflow: hidden;
 }
 .master-detail {
