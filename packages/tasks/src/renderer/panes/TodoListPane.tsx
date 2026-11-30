@@ -27,7 +27,7 @@ import { ToastHost } from '@ai-todo/app-ui';
 import type { ToastBus } from '@ai-todo/app-ui';
 import type { Todo, TodoKind, TodoStatus, ULID } from '@ai-todo/contracts';
 import { StatusSelect } from '../components/StatusSelect';
-import { IconCalendar, IconCheck, IconCollapseBar, IconDoc, IconFolder, IconInboxEmpty, IconTrash } from '@ai-todo/app-ui';
+import { IconCalendar, IconCards, IconCheck, IconCollapseBar, IconCompact, IconDoc, IconFolder, IconInboxEmpty, IconTrash } from '@ai-todo/app-ui';
 import { todayDateKey } from '../components/PlanGuideModal';
 import TodayGlyph from '../components/TodayGlyph';
 import { ArchiveVisibility, archiveCutoff, TaskStatusTime, type ArchiveRange } from './ArchiveVisibility';
@@ -76,8 +76,12 @@ export const TodoListPane: React.FC<{
      点任意一处两处同步）；单视图仍留在顶部工具栏。 */
   const densityControl = (
     <div className="task-list__density" role="group" aria-label="任务列表显示方式">
-      <button type="button" aria-pressed={density === 'card'} onClick={() => changeDensity('card')}>卡片</button>
-      <button type="button" aria-pressed={density === 'compact'} onClick={() => changeDensity('compact')}>紧凑</button>
+      <button type="button" aria-pressed={density === 'card'} aria-label="卡片视图" title="卡片视图" onClick={() => changeDensity('card')}>
+        <IconCards size={14} />
+      </button>
+      <button type="button" aria-pressed={density === 'compact'} aria-label="紧凑视图" title="紧凑视图" onClick={() => changeDensity('compact')}>
+        <IconCompact size={14} />
+      </button>
     </div>
   );
 
@@ -476,7 +480,7 @@ export const TodoListPane: React.FC<{
               <IconInboxEmpty size={28} className="task-list__empty-glyph" />
               <div>还没有任务</div>
               <div className="task-list__empty-hint">
-                点击上方「新建任务」开始，或按 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 快速捕获
+                点击上方「新建任务」创建第一条待办
               </div>
               <button type="button" className="btn-primary task-list__empty-action" onClick={() => onCompose()}>
                 <PlusGlyph /> 新建任务
@@ -590,30 +594,14 @@ export const TodoListPane: React.FC<{
                 </section>
               )}
 
-              {allView && plannedRoots.length > 0 && todayExpanded && allExpandedInPanel && (
-                <div className="task-list__section-divider" role="separator" tabIndex={0}
-                  aria-label="调整今日任务区域高度" aria-orientation="horizontal"
-                  aria-valuemin={20} aria-valuemax={75} aria-valuenow={todayHeight}
-                  onPointerDown={event => {
-                    if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
-                  }}
-                  onPointerMove={event => {
-                    const divider = event.currentTarget;
-                    if (!divider.hasPointerCapture(event.pointerId)) return;
-                    const bounds = divider.parentElement?.getBoundingClientRect();
-                    if (bounds?.height) {
-                      setTodayHeight(Math.min(75, Math.max(20,
-                        Math.round((event.clientY - bounds.top) * 100 / bounds.height))));
-                    }
-                  }}
-                  onKeyDown={event => {
-                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                    event.preventDefault();
-                    const step = event.key === 'ArrowUp' ? -5 : 5;
-                    setTodayHeight(value => Math.min(75, Math.max(20, value + step)));
-                  }}>
-                  <span aria-hidden="true">⠿</span>
-                </div>
+              {/* 分隔槽常驻：面板间距不随折叠/展开变化（否则会抖动）。
+                  只有两侧都有内容且都展开时才是可拖拽的把手。 */}
+              {allView && (
+                <SectionDivider
+                  resizable={plannedRoots.length > 0 && todayExpanded && allExpandedInPanel}
+                  height={todayHeight}
+                  onHeightChange={setTodayHeight}
+                />
               )}
               {(allView || rootTasks.length > 0) && !todayView && !nonTodayView && (
                 <section className="other-section" aria-label={allView ? '全部任务' : '全部待办'}>
@@ -679,6 +667,46 @@ export const TodoListPane: React.FC<{
           which now owns the sidebar's bottom chrome. */}
       <ToastHost bus={toastBus} />
     </section>
+  );
+};
+
+// 统一视图两个面板之间的分隔槽。高度恒定 —— 之前只在"两半都有内容"时渲染
+// 把手、其余状态靠 margin 补间距，折叠/展开时 20px ↔ 8px 来回跳。现在空槽
+// 也占同样的高度，只是没有把手。
+const clampTodayHeight = (value: number) => Math.min(75, Math.max(20, value));
+
+const SectionDivider: React.FC<{
+  resizable: boolean;
+  height: number;
+  onHeightChange: (next: number) => void;
+}> = ({ resizable, height, onHeightChange }) => {
+  if (!resizable) {
+    return <div className="task-list__section-divider is-idle" aria-hidden="true" />;
+  }
+  return (
+    <div className="task-list__section-divider" role="separator" tabIndex={0}
+      aria-label="调整今日任务区域高度" aria-orientation="horizontal"
+      aria-valuemin={20} aria-valuemax={75} aria-valuenow={height}
+      onPointerDown={event => {
+        if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={event => {
+        const divider = event.currentTarget;
+        if (!divider.hasPointerCapture(event.pointerId)) return;
+        const bounds = divider.parentElement?.getBoundingClientRect();
+        if (bounds?.height) {
+          onHeightChange(clampTodayHeight(
+            Math.round((event.clientY - bounds.top) * 100 / bounds.height)));
+        }
+      }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        const step = event.key === 'ArrowUp' ? -5 : 5;
+        onHeightChange(clampTodayHeight(height + step));
+      }}>
+      <span aria-hidden="true">⠿</span>
+    </div>
   );
 };
 

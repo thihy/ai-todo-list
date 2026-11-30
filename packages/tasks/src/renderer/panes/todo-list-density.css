@@ -1,6 +1,6 @@
 /* Density is local to the task list; both modes reuse the same tree and actions. */
 .task-list__density { display: flex; justify-content: flex-end; gap: 2px; padding: 0 12px 8px; }
-.task-list__density button { border: 0; border-radius: 4px; padding: 4px 10px; background: transparent; color: var(--fg-secondary); font: inherit; cursor: pointer; }
+.task-list__density button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; padding: 3px; background: transparent; color: var(--fg-secondary); cursor: pointer; }
 .task-list__density button[aria-pressed="true"] { background: var(--bg-active); color: var(--accent-primary); }
 
 /* 目录通过字重区分，紧凑视图的层级由缩进和引导线呈现。 */

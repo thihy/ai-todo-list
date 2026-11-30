@@ -7540,17 +7540,9 @@ a:hover {
    "标题 + 空态提示"的自然高度，剩余空间让给「全部任务」。 */
 .task-list__body--combined .planned-section--empty {
   flex: 0 0 auto;
-  margin-bottom: var(--space-sm);
 }
 .task-list__body--combined section:has(.task-list__section-toggle[aria-expanded="false"]) {
   flex: 0 0 auto;
-  margin-bottom: var(--space-sm);
-}
-/* 折叠的是「全部任务」时，它已经不是 flex 填充项，和上方面板之间补一档
-   间距，避免两条面板边框贴成一条粗线。 */
-.task-list__body--combined .other-section:has(.task-list__section-toggle[aria-expanded="false"]) {
-  margin-bottom: 0;
-  margin-top: var(--space-sm);
 }
 .task-list__body--combined .section-collapse {
   min-height: 0;
@@ -7621,7 +7613,7 @@ a:hover {
 }
 .task-list__section-divider {
   flex: none;
-  height: 20px;
+  height: 16px;
   display: grid;
   place-items: center;
   color: var(--fg-muted);
@@ -7629,7 +7621,11 @@ a:hover {
   touch-action: none;
   user-select: none;
 }
-.task-list__section-divider:hover {
+.task-list__section-divider.is-idle {
+  cursor: default;
+  pointer-events: none;
+}
+.task-list__section-divider:not(.is-idle):hover {
   color: var(--fg-secondary);
   background: var(--bg-hover);
 }
