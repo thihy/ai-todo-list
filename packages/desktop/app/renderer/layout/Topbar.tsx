@@ -6,9 +6,9 @@
 //      their native submenu via window.todoList.app.popupMenuCategory.
 //   4. Drag spacer + native caption buttons (env titlebar-area).
 //
-// Visually the topbar shares its background with the sidebar underneath
-// (both bg-surface) and drops the bottom border, so the two read as one
-// continuous chrome band. The brand mark / project switcher lives here,
+// The topbar shares its background with the sidebar. The app body draws
+// a divider below the topbar and the native caption buttons.
+// The brand mark / project switcher lives here,
 // NOT in the sidebar header — the sidebar only hosts list-scoped actions
 // (notification / search / collapse) plus the user avatar at its footer.
 

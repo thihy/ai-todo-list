@@ -2,14 +2,14 @@ import { statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, extname } from 'node:path';
 import { app, BrowserWindow, dialog, Menu } from 'electron';
+import { MAIN_TITLEBAR_OVERLAY } from '@ai-todo/platform';
 import * as composerInbox from '../ai/composer-inbox';
 import { logger } from '../logger';
 import { showAbout, popupCategory } from '../menu';
 import { registerScreenshotHandlers } from '../screenshot/handlers';
 import { failResult, okResult, register } from './router';
 
-const TITLEBAR_OVERLAY_LIGHT = { color: '#D5D8DE', symbolColor: '#1A1D21' };
-const TITLEBAR_OVERLAY_DIM = { color: '#B5BAC2', symbolColor: '#1A1D21' };
+const TITLEBAR_OVERLAY_DIM = { ...MAIN_TITLEBAR_OVERLAY, color: '#B5BAC2' };
 
 export interface AppShellHandlerDeps {
   rootDir: string;
@@ -133,7 +133,7 @@ export function registerAppShellHandlers(deps: AppShellHandlerDeps): void {
       if (!win || win.isDestroyed()) {
         return Promise.resolve(okResult(undefined));
       }
-      win.setTitleBarOverlay(req.dim ? TITLEBAR_OVERLAY_DIM : TITLEBAR_OVERLAY_LIGHT);
+      win.setTitleBarOverlay(req.dim ? TITLEBAR_OVERLAY_DIM : MAIN_TITLEBAR_OVERLAY);
       return Promise.resolve(okResult(undefined));
     } catch (err) {
       return Promise.resolve(failResult('set_title_bar_overlay_failed', (err as Error).message));

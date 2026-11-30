@@ -44,7 +44,7 @@
    * light gray keeps AA contrast untouched. */
   --chrome-bg: #D5D8DE;
   --chrome-hover: rgba(0, 0, 0, 0.06);
-  --chrome-border: rgba(0, 0, 0, 0.08);
+  --chrome-border: #B8BEC8;
 
   /* Foreground — computed AA on canvas/surface */
   --fg-primary: #1A1D21; /* 16.9:1 on canvas */
@@ -269,6 +269,7 @@ a:hover {
   display: flex;
   min-height: 0;
   overflow: hidden;
+  border-top: 1px solid var(--chrome-border);
 }
 
 .app-main {
@@ -295,12 +296,11 @@ a:hover {
   /* Chrome band — a soft graphite gray, deliberately only a few shades
    * darker than the task-list body (`--bg-surface: #F6F7F9`). The native
    * Window Controls Overlay (caption buttons) is drawn by Chromium at
-   * the same band, so its `titleBarOverlay.color` in main/index.ts must
+   * the same band, so `MAIN_TITLEBAR_OVERLAY.color` in the platform package must
    * match --chrome-bg exactly; otherwise a brighter/darker strip bleeds
    * above the topbar and breaks the "fused chrome" seam.
-   * No bottom border — the sidebar header underneath sits flush. */
+   * The border on .app-body runs below both the topbar and native buttons. */
   background: var(--chrome-bg);
-  border-bottom: 0;
   -webkit-app-region: drag;
   /* Reserve space for native caption buttons (Window Controls Overlay).
    * When WCO is active, env(titlebar-area-*) describe the drawable region;
@@ -704,7 +704,7 @@ a:hover {
   flex-direction: column;
   height: 100%;
   background: var(--bg-surface);
-  border-right: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-strong);
   overflow: hidden;
 }
 
@@ -775,7 +775,7 @@ a:hover {
   flex: none;
   height: 100%;
   background: var(--bg-surface);
-  border-left: 1px solid var(--border-default);
+  border-left: 1px solid var(--border-strong);
   position: relative;
   /* Default open width; overridden by the persisted inline width set on the
    * aside in AIPanel. When collapsed (rail) the aside shrinks via the rail

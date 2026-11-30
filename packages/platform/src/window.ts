@@ -7,6 +7,8 @@ type BrowserWindowConstructor = new (
   options: BrowserWindowConstructorOptions,
 ) => BrowserWindow;
 
+export const MAIN_TITLEBAR_OVERLAY = { color: '#D5D8DE', symbolColor: '#4A4F57' } as const;
+
 export interface MainWindowOptions {
   readonly BrowserWindow: BrowserWindowConstructor;
   readonly preloadPath: string;
@@ -33,8 +35,7 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     title: isDevelopment ? 'AI待办（DEV）' : 'AI待办',
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: '#D5D8DE',
-      symbolColor: '#1A1D21',
+      ...MAIN_TITLEBAR_OVERLAY,
       height: 44,
     },
     autoHideMenuBar: true,
