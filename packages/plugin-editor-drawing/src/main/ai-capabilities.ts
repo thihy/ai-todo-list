@@ -16,12 +16,13 @@ import {
 import { createDrawingMcpContribution } from './ai.js';
 import { layoutDrawingGraph } from './graph-layout.js';
 import { createDrawingAgentContext } from './agent-context.js';
-import { drawingPromptFragment, drawingSkill } from './ai-prompt.js';
+import { createDrawingSkill, drawingPromptFragment } from './ai-prompt.js';
 
 export interface DrawingAICapabilityDependencies {
   readonly drawings: DrawingStore;
   readonly host: DrawingCanvasHost;
   readonly focus?: () => AppFocus | null;
+  readonly skillFilePath?: string;
 }
 
 const permissionTier = (name: string): AIPermissionTier => {
@@ -63,7 +64,7 @@ function contribution(
 export function createDrawingAICapabilityPack(
   dependencies: DrawingAICapabilityDependencies,
 ): AICapabilityPack {
-  const { drawings, host, focus } = dependencies;
+  const { drawings, host, focus, skillFilePath } = dependencies;
   const tools: AIToolContribution[] = [
     contribution(
       'drawing_list',
@@ -253,7 +254,7 @@ export function createDrawingAICapabilityPack(
   return {
     tools,
     prompts: [drawingPromptFragment],
-    skills: [drawingSkill],
+    skills: [createDrawingSkill(skillFilePath)],
     contexts: [
       {
         id: 'editor-drawing-live-context',

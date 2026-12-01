@@ -30,6 +30,8 @@
 .skill-card__title > span { margin-left: auto; flex-shrink: 0; font-size: 10px; color: var(--fg-secondary); }
 .skill-card details { font-size: 11px; color: var(--fg-secondary); margin-bottom: 12px; }
 .skill-card code { overflow-wrap: anywhere; }
+.skill-card--bundled { border-color: #a8d7ca; background: #f3faf7; }
+.skill-card--bundled p { color: var(--fg-secondary); margin: 10px 0 14px; }
 .capability-notice { padding: 10px 12px; border-radius: 8px; background: #f4f8f7; }
 .aipane__composer { position: relative; }
 .assistant-command-menu { position: absolute; bottom: calc(100% + 6px); left: 12px; right: 12px; max-height: 260px; overflow-y: auto; z-index: 8; background: var(--bg-surface, #fff); border: 1px solid var(--border-default); border-radius: 12px; padding: 6px; box-shadow: 0 10px 36px #152b3820; }

@@ -8,13 +8,15 @@
 import type { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
 import { expect } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export interface AppHandle {
   app: ElectronApplication;
   win: Page;
+  /** Isolated Electron profile. */
+  userDataDir: string;
   /** Isolated data root the app booted with (see launchApp). Node-side tests
    *  assert on the on-disk projection through it. */
   dataDir: string;
@@ -49,6 +51,15 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   // beside userData, which would otherwise make every E2E run share the same
   // temp/.todo-list database despite having a unique Chromium profile.
   const userDataDir = mkdtempSync(join(tmpdir(), 'ai-todo-e2e-'));
+  // Keep standard user skill roots inside the test profile as well.
+  const appDataDir = join(userDataDir, 'AppData', 'Roaming');
+  const localAppDataDir = join(userDataDir, 'AppData', 'Local');
+  mkdirSync(appDataDir, { recursive: true });
+  mkdirSync(localAppDataDir, { recursive: true });
+  env.HOME = userDataDir;
+  env.USERPROFILE = userDataDir;
+  env.APPDATA = appDataDir;
+  env.LOCALAPPDATA = localAppDataDir;
   // Explicit opt-in real-provider tests copy connection settings only, never the
   // user's task data, automation catalog, or global permission grants.
   const configPath = seed.aiConfigPath ?? process.env.TODO_E2E_REAL_AI_CONFIG;
@@ -87,7 +98,7 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
     app.on('close', () => {
       rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     });
-    return { app, win, dataDir: join(userDataDir, 'data') };
+    return { app, win, userDataDir, dataDir: join(userDataDir, 'data') };
   } catch (error) {
     const logPath = join(userDataDir, 'todo-list.log');
     const appLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
@@ -123,9 +134,9 @@ export async function installDocumentPlugin(
 ): Promise<void> {
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, resolve('out/document-plugins', id));
+  }, resolve('out/plugin-packages', id));
   const result = await win.evaluate(async pluginId =>
-    window.todoList.app.documentPlugins({ action: 'install', id: pluginId }), id);
+    window.todoList.app.pluginPackages({ action: 'install', id: pluginId }), id);
   if (!result.ok) throw new Error(result.message);
 }
 

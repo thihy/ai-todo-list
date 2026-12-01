@@ -337,6 +337,9 @@ importers:
       '@ai-todo/plugin-editor-office':
         specifier: workspace:*
         version: link:../plugin-editor-office
+      '@ai-todo/plugin-management':
+        specifier: workspace:*
+        version: link:../plugin-management
       '@ai-todo/plugin-pet':
         specifier: workspace:*
         version: link:../plugin-pet
@@ -493,6 +496,15 @@ importers:
       zod:
         specifier: ^3.23.8
         version: 3.25.76
+
+  packages/plugin-management:
+    dependencies:
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
 
   packages/plugin-editor-office:
     dependencies:

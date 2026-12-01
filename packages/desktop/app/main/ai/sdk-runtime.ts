@@ -1,8 +1,8 @@
 import { app, BrowserWindow } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Type } from '@earendil-works/pi-ai';
-import { loadSkillsFromDir, type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   AIContextSession,
   AIContextTurn,
@@ -37,6 +37,13 @@ import { SdkSessionStorage } from './sdk-session-storage';
 import { reviewAutoTool } from './auto-review';
 import { connectMcpTools } from './sdk-mcp-tools';
 import { approvalFailureMessage } from './approval-outcome';
+import {
+  buildSkillItems,
+  contributedFileSkills,
+  filterContributedSkills,
+  loadSkillFilesFromRoots,
+  mergeSkillCatalog,
+} from './skill-catalog';
 
 export interface SdkRuntimeOptions {
   toolFilter?: (conversationId: string, toolName: string) => boolean;
@@ -156,18 +163,30 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     } catch (error) { logger.warn(`Background job notification failed: ${(error as Error).message}`); }
   });
   const currentPreset = (id: string) => presets.get(id) ?? deps.conversations.get(id)?.permissionPreset ?? 'auto';
-  const skills = (): Skill[] => {
-    const roots = [builtinSkillsDir, ...globalSkillRoots(), join(workspace, '.agents', 'skills'), join(workspace, '.pi', 'skills'), ...deps.settings.get().skillDirs];
-    const result = new Map<string, Skill>();
-    for (const dir of roots) for (const skill of loadSkillsFromDir({ dir, source: 'application' }).skills) if (!result.has(skill.name)) result.set(skill.name, skill);
-    return [...result.values()];
+  const applicationSkills = (): Skill[] => {
+    const roots = [
+      { dir: builtinSkillsDir, source: 'application' },
+      ...globalSkillRoots().map(dir => ({ dir, source: 'application' })),
+      { dir: join(workspace, '.agents', 'skills'), source: 'application' },
+      { dir: join(workspace, '.pi', 'skills'), source: 'application' },
+      ...deps.settings.get().skillDirs.map(dir => ({ dir, source: 'application' })),
+    ];
+    return loadSkillFilesFromRoots(roots);
   };
-  const contributedSkills = () => deps.aiTools.activeSkills();
+  const skills = (): Skill[] => mergeSkillCatalog(
+    applicationSkills(),
+    contributedFileSkills(deps.aiTools.activeSkills()),
+  );
+  const contributedSkills = () =>
+    filterContributedSkills(
+      skills(),
+      deps.aiTools.activeSkills().filter(skill => !skill.filePath),
+    );
   const contributedPrompt = () => {
     const prompts = deps.aiTools.activePrompts()
       .map(prompt => prompt.content.trim())
       .filter(Boolean);
-    const skillInstructions = contributedSkills()
+    const skillInstructions = deps.aiTools.activeSkills()
       .map(skill => skill.instructions?.trim())
       .filter((value): value is string => !!value);
     return [...prompts, ...skillInstructions].join('\n');
@@ -177,19 +196,13 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
       if (name === 'attachments') return images;
       if (name === 'skills') {
         return {
-          list: async () => [
-            ...skills().map(skill => ({
-              ...skill,
-              source: 'application',
-              invocation: { userInvocable: true },
-            })),
-            ...contributedSkills().map(skill => ({
-              name: skill.name,
-              description: skill.description,
-              source: skill.source ?? 'plugin',
-              invocation: { userInvocable: skill.userInvocable ?? true },
-            })),
-          ],
+          list: async () => buildSkillItems(
+            skills(),
+            contributedSkills(),
+          ).map(skill => ({
+            ...skill,
+            invocation: { userInvocable: skill.userInvocable },
+          })),
         };
       }
       if (name === 'llm') {
@@ -356,17 +369,27 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
             const skill = skills().find(value => value.name === name);
             if (skill) {
               return {
-                content: [{ type: 'text', text: await readFile(skill.filePath, 'utf8') }],
+                content: [{
+                  type: 'text',
+                  text: `Skill directory: ${dirname(skill.filePath)}\n\n${await readFile(skill.filePath, 'utf8')}`,
+                }],
                 details: { name: skill.name, path: skill.filePath },
               };
             }
             const contributed = contributedSkills().find(value => value.name === name);
-            if (!contributed?.instructions) {
+            const contributedInstructions = contributed?.filePath
+              ? `Skill directory: ${dirname(contributed.filePath)}\n\n${await readFile(contributed.filePath, 'utf8')}`
+              : contributed?.instructions;
+            if (!contributed || !contributedInstructions) {
               throw new Error('未知技能，请先调用 skill_list');
             }
             return {
-              content: [{ type: 'text', text: contributed.instructions }],
-              details: { name: contributed.name, source: contributed.source ?? 'plugin' },
+              content: [{ type: 'text', text: contributedInstructions }],
+              details: {
+                name: contributed.name,
+                source: contributed.source ?? 'plugin',
+                ...(contributed.filePath ? { path: contributed.filePath } : {}),
+              },
             };
           } });
           tools.push(...(options.tools?.(id) ?? []));
@@ -448,22 +471,10 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
     },
     isConversationRunning: id => active.has(id), backgroundJobs: id => jobs.list(id),
     async contextUsage(id) { if (!deps.conversations.get(id)) return undefined; await (sessions.get(id) ?? ensureSession(id)); return contextStatuses.get(id)?.snapshot(); },
-    skillCatalog: async () => [
-      ...skills().map(skill => ({
-        name: skill.name,
-        description: skill.description,
-        path: skill.filePath,
-        source: 'application',
-        userInvocable: true,
-      })),
-      ...contributedSkills().map(skill => ({
-        name: skill.name,
-        description: skill.description,
-        path: '',
-        source: skill.source ?? 'plugin',
-        userInvocable: skill.userInvocable ?? true,
-      })),
-    ],
+    skillCatalog: async () => buildSkillItems(
+      skills(),
+      contributedSkills(),
+    ),
     commandCatalog: async () => [{ name: 'help', description: '查看命令' }, { name: 'skills', description: '查看技能' }, { name: 'compact', description: '压缩模型上下文' }, { name: 'automations', description: '查看自动化' }],
     async runTurn(options) {
       const { conversationId: id, signal, onEvent, invocationId } = options;
@@ -502,10 +513,11 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
               content = 'Pi 已完成上下文压缩，摘要已生效，原始历史记录保留。';
             }
           }
-          else if (command === '/skills') content = [
-            ...skills().map(skill => `${skill.name} — ${skill.description}`),
-            ...contributedSkills().map(skill => `${skill.name} — ${skill.description}`),
-          ].join('\n') || '暂无可用技能。';
+          else if (command === '/skills') content = buildSkillItems(
+            skills(),
+            contributedSkills(),
+          ).map(skill => `${skill.name} — ${skill.description}`).join('\n')
+            || '暂无可用技能。';
           else if (command === '/automations') {
             const automation = deps.getAutomationScheduler?.();
             content = automation

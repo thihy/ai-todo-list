@@ -174,6 +174,7 @@ export interface TodoListApi {
   skill: {
     list(): Promise<IpcResponse<'skill.list'>>;
     install(source?: string): Promise<IpcResponse<'skill.install'>>;
+    installBundled(name: string): Promise<IpcResponse<'skill.installBundled'>>;
     commands(conversationId?: string): Promise<IpcResponse<'ai.commands'>>;
   };
   automation: {
@@ -339,7 +340,7 @@ export interface TodoListApi {
     chooseDataDir(): Promise<IpcResponse<'settings.chooseDataDir'>>;
   };
   app: {
-    documentPlugins(request: IpcRequest<'app.documentPlugins'>): Promise<IpcResponse<'app.documentPlugins'>>;
+    pluginPackages(request: IpcRequest<'app.pluginPackages'>): Promise<IpcResponse<'app.pluginPackages'>>;
     compact(enabled: boolean, todoId?: string): Promise<IpcResponse<'app.compact'>>;
     compactSize(count: number): Promise<IpcResponse<'app.compactSize'>>;
     compactConfigure(patch: { enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }): Promise<IpcResponse<'app.compactConfigure'>>;

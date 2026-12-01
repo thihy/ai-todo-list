@@ -553,15 +553,19 @@ export interface IpcRegistry {
   'pet.desktop.animation': IpcChannel<{ clip?: string | null; [key: string]: unknown }, IpcResult<void>>;
   'skill.list': IpcChannel<void, IpcResult<import('./assistant-capabilities.js').SkillItem[]>>;
   'skill.install': IpcChannel<{ source?: string }, IpcResult<{ name: string; path: string } | null>>;
+  'skill.installBundled': IpcChannel<
+    { name: string },
+    IpcResult<{ name: string; path: string }>
+  >;
   'ai.commands': IpcChannel<{ conversationId?: string }, IpcResult<import('./assistant-capabilities.js').AssistantCommand[]>>;
   'automation.list': IpcChannel<void, IpcResult<import('./index.js').AutomationSnapshot>>;
   'automation.save': IpcChannel<{ id?: string; input: import('./index.js').AutomationInput }, IpcResult<import('./index.js').Automation>>;
   'automation.remove': IpcChannel<{ id: string }, IpcResult<void>>;
   'automation.run': IpcChannel<{ id: string }, IpcResult<AutomationRun>>;
   'app.compact': IpcChannel<{ enabled: boolean; todoId?: string }, IpcResult<void>>;
-  'app.documentPlugins': IpcChannel<
-    { action: 'status' | 'install' | 'remove'; id?: string },
-    IpcResult<import('./renderer-api.js').RendererDocumentPluginStatus>
+  'app.pluginPackages': IpcChannel<
+    import('./plugin-packages.js').PluginPackageRequest,
+    IpcResult<import('./plugin-packages.js').PluginPackageStatus>
   >;
   'app.compactSize': IpcChannel<{ count: number }, IpcResult<void>>;
   'app.compactConfigure': IpcChannel<{ enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }, IpcResult<import('./compact-preferences.js').CompactPreferences>>;

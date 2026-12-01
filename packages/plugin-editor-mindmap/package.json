@@ -46,36 +46,40 @@
     "surface": "renderer",
     "mainSource": "src/main",
     "protocolSource": "src/protocol",
-    "documentPlugin": {
+    "plugin": {
       "id": "mindmap",
-      "manifestExport": "mindmapManifest",
       "display": {"name": "思维导图", "description": "用分支梳理想法和任务结构。", "icon": "脑"},
-      "rendererEntry": "document-plugin-mindmap",
-      "sourceEntry": "src/document-plugin-mindmap.tsx",
-      "publicFiles": ["licenses/simple-mind-map.txt"],
-      "capabilities": {
-        "documentKind": "mindmap",
-        "fileType": {
-          "kind": "mindmap",
-          "label": "思维导图",
-          "fileExtensions": [".mindmap"],
-          "order": 30,
-          "referenceKind": "file",
-          "atomicWrite": true,
-          "supportsVersionDescription": false,
-          "initialContentTemplate": "{\"data\":{\"text\":\"{{label}}\"},\"children\":[]}"
-        },
-        "editor": "MindMapEditor",
-        "preview": "VersionMindMapPreview",
-        "toolPresentation": "MindMapToolPresentation",
-        "tools": [
-          "mindmap_getContext",
-          "mindmap_reviewProposal"
-        ],
-        "mcpServer": "editor-mindmap-mcp",
-        "prompt": "editor-mindmap-prompt",
-        "skill": "mind-map-tools",
-        "importExtensions": [".xmind", ".opml", ".md"]
+      "renderer": {
+        "entry": "document-plugin-mindmap",
+        "source": "src/document-plugin-mindmap.tsx",
+        "manifestExport": "mindmapManifest",
+        "publicFiles": ["licenses/simple-mind-map.txt"]
+      },
+      "document": {
+        "capabilities": {
+          "documentKind": "mindmap",
+          "fileType": {
+            "kind": "mindmap",
+            "label": "思维导图",
+            "fileExtensions": [".mindmap"],
+            "order": 30,
+            "referenceKind": "file",
+            "atomicWrite": true,
+            "supportsVersionDescription": false,
+            "initialContentTemplate": "{\"data\":{\"text\":\"{{label}}\"},\"children\":[]}"
+          },
+          "editor": "MindMapEditor",
+          "preview": "VersionMindMapPreview",
+          "toolPresentation": "MindMapToolPresentation",
+          "tools": [
+            "mindmap_getContext",
+            "mindmap_reviewProposal"
+          ],
+          "mcpServer": "editor-mindmap-mcp",
+          "prompt": "editor-mindmap-prompt",
+          "skill": "mind-map-tools",
+          "importExtensions": [".xmind", ".opml", ".md"]
+        }
       }
     },
     "surfaces": {

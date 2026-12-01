@@ -21,7 +21,8 @@
     "paths": {
       "@shared/*": ["packages/desktop/app/shared/*"],
       "@main/*": ["packages/desktop/app/main/*"],
-      "@preload/*": ["packages/desktop/app/preload/*"]
+      "@preload/*": ["packages/desktop/app/preload/*"],
+      "@ai-todo/plugin-management": ["packages/plugin-management/src/index.ts"]
     },
     "outDir": "./out-tsc/node",
     "rootDir": "."
@@ -29,6 +30,7 @@
   "include": [
     "packages/desktop/app/main/**/*.ts",
     "packages/desktop/app/preload/**/*.ts",
-    "packages/desktop/app/shared/**/*.ts"
+    "packages/desktop/app/shared/**/*.ts",
+    "packages/plugin-management/src/**/*.ts"
   ]
 }

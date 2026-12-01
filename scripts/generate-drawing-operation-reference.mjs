@@ -15,7 +15,7 @@ const source = await readFile(resolve(root, 'packages/contracts/src/drawing-engi
 const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   .replace(/from ['"]zod['"]/g, `from ${JSON.stringify(import.meta.resolve('zod'))}`);
 const { drawingApplyFields, drawingOperationSchema, DRAWING_OPERATION_EXAMPLES } = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString('base64')}`);
-const output = resolve(root, 'packages/plugin-editor-drawing/resources/skills/drawing-mcp/references');
+const output = resolve(root, 'packages/plugin-editor-drawing/skills/drawing-mcp/references');
 const schema = toJsonSchemaCompat(z.object(drawingApplyFields).strict(), { strictUnions: true, pipeStrategy: 'input' });
 const dereference = value => {
   while (value?.$ref?.startsWith('#/')) value = value.$ref.slice(2).split('/').reduce((node, key) => node[key.replaceAll('~1', '/').replaceAll('~0', '~')], schema);

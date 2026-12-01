@@ -16,6 +16,8 @@ import {
 } from '@ai-todo/kernel';
 import { startDesktopCorePlugins, startDesktopOptionalPlugins } from '@ai-todo/desktop';
 import type { DocumentEditorRuntime } from '@ai-todo/desktop';
+import { documentFileTypesFromCapabilities } from '@ai-todo/documents';
+import { PluginPackageManager } from '@ai-todo/plugin-management';
 import {
   APP_SERVICE_KEYS,
   DRAWING_EXTENSION_SERVICE_ID,
@@ -29,7 +31,7 @@ import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
 import { createAutomationRuntimePlugin } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { installRouter, okResult, failResult, register } from './ipc/router';
 import {
@@ -38,13 +40,12 @@ import {
 } from './ipc/router';
 import { createCoreHandlerBatch } from './ipc/core-handlers';
 import { broadcastDataChanged } from './ipc/broadcast';
-import { DocumentPluginStore } from './document-plugin-store';
 import { getFocus } from './app-context';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
 import { officeFileTypes } from './files/office-templates';
-import { registerDocumentPluginHandlers } from './ipc/document-plugin-handlers';
+import { registerPluginPackageHandlers } from './ipc/plugin-package-handlers';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
 import { registerHealthHandlers } from './ipc/health-handler';
 import { registerUpdaterHandlers } from './ipc/updater-handler';
@@ -256,20 +257,42 @@ function bootstrap(userDataDir: string): void {
       // so the same code path works for both disk files (prod) and dev server.
       // Cheap (just installs a handler); not timing-meaningful.
       const rendererRoot = join(__dirname, '../renderer');
-      const inventoryPath = join(rendererRoot, 'document-plugin-inventory.json');
-      const plugins = new DocumentPluginStore(
-        join(app.getPath('userData'), 'document-plugins'),
+      const inventoryPath = join(rendererRoot, 'plugin-package-inventory.json');
+      const pluginPackagesDir = join(app.getPath('userData'), 'plugin-packages');
+      const legacyPluginPackagesDir = join(
+        app.getPath('userData'),
+        'document-plugins',
+      );
+      if (
+        !existsSync(pluginPackagesDir) &&
+        existsSync(legacyPluginPackagesDir)
+      ) {
+        try {
+          renameSync(legacyPluginPackagesDir, pluginPackagesDir);
+        } catch (error) {
+          logger.warn(
+            `plugin package directory migration failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+      const pluginPackages = new PluginPackageManager(
+        pluginPackagesDir,
         JSON.parse(readFileSync(inventoryPath, 'utf8')),
       );
       const stagedPlugins = app.isPackaged
-        ? join(process.resourcesPath, 'document-plugins')
-        : join(rendererRoot, '../document-plugins');
+        ? join(process.resourcesPath, 'plugin-packages')
+        : join(rendererRoot, '../plugin-packages');
       const defaultPluginSource = existsSync(stagedPlugins) ? stagedPlugins : undefined;
-      await plugins.initialize(defaultPluginSource, stagedPlugins);
-      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins, defaultPluginSource));
+      await pluginPackages.initialize(defaultPluginSource, stagedPlugins);
+      coreHandlers.capture(() =>
+        registerPluginPackageHandlers(pluginPackages, defaultPluginSource)
+      );
       const rendererAssets = {
         rendererRoot,
-        resolveAsset: (relativePath: string) => plugins.asset(relativePath),
+        resolveAsset: (relativePath: string) =>
+          pluginPackages.asset(relativePath),
         fetchFile: (path: string) => net.fetch(pathToFileURL(path).href),
       };
       type OfficeOpener = {
@@ -406,8 +429,12 @@ function bootstrap(userDataDir: string): void {
       if (!documentImporters) {
         throw new Error('documents.importers is unavailable');
       }
-      for (const fileType of plugins.catalogFileTypes()) {
-        documentEditors.registerCatalog(fileType);
+      for (const id of pluginPackages.ids()) {
+        for (const fileType of documentFileTypesFromCapabilities(
+          pluginPackages.capabilities(id),
+        )) {
+          documentEditors.registerCatalog(fileType);
+        }
       }
       for (const fileType of officeFileTypes) {
         documentEditors.registerCatalog(fileType);
@@ -444,7 +471,7 @@ function bootstrap(userDataDir: string): void {
       const syncOfficeCapabilities = (): Promise<void> => {
         officeCapabilitySync = officeCapabilitySync.then(async () => {
           if (officeCapabilitiesShuttingDown) return;
-          if (!plugins.available('office')) {
+          if (!pluginPackages.available('office')) {
             const dispose = disposeOfficeAIPack;
             disposeOfficeAIPack = undefined;
             await dispose?.();
@@ -465,7 +492,7 @@ function bootstrap(userDataDir: string): void {
         });
         return officeCapabilitySync;
       };
-      const unsubscribeOfficeCapabilities = plugins.subscribe(() => {
+      const unsubscribeOfficeCapabilities = pluginPackages.subscribe(() => {
         void syncOfficeCapabilities();
       });
       await syncOfficeCapabilities();
@@ -629,7 +656,7 @@ function bootstrap(userDataDir: string): void {
           taskMeta,
           documentImporters,
           documentEditors,
-          () => plugins.available('office'),
+          () => pluginPackages.available('office'),
           openOffice,
           closeOffice,
         );
@@ -766,7 +793,7 @@ function bootstrap(userDataDir: string): void {
         ? join(__dirname, '../../resources/tray.png')
         : join(process.resourcesPath, 'tray.png');
 
-      const editorAvailability = plugins;
+      const editorAvailability = pluginPackages;
       const editorPlugins: DocumentEditorRuntime[] = [{
         id: 'editor-drawing',
         plugin: createAvailabilityGatePlugin(
@@ -780,6 +807,8 @@ function bootstrap(userDataDir: string): void {
               );
               return createDrawingRuntimePlugin({
                 availability: editorAvailability,
+                resolveResource: relativePath =>
+                  editorAvailability.packageFile('drawing', relativePath),
                 storage: {
                   resolveTaskDir,
                   files: taskFiles,
