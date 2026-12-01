@@ -211,7 +211,7 @@ describe('PPT Master deck composer', () => {
     expect(appended.diff.slidesRemoved).toEqual([]);
   }, 30_000);
 
-  it('writes generated titles into template placeholders on existing and new slides', async () => {
+  async function styledTitleDeck() {
     const template = await runPresentationProgram({
       startFrom: 'blank',
       program: "return deck.slide(0).inspect().layout;",
@@ -221,13 +221,18 @@ describe('PPT Master deck composer', () => {
     const zip = await JSZip.loadAsync(template.bytes);
     const layoutXml = await zip.file(layoutPath)!.async('string');
     zip.file(layoutPath, layoutXml.replace('</p:spTree>',
-      '<p:sp><p:nvSpPr><p:cNvPr id="10" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="300000"/><a:ext cx="8000000" cy="900000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="3200"/></a:pPr></a:p></p:txBody></p:sp></p:spTree>'));
+      '<p:sp><p:nvSpPr><p:cNvPr id="10" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="300000"/><a:ext cx="8000000" cy="900000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr sz="3200"/></a:lvl1pPr></a:lstStyle><a:p/></p:txBody></p:sp></p:spTree>'));
     const styledTemplate = await runPresentationProgram({
       startFrom: 'current',
       currentBytes: await zip.generateAsync({ type: 'uint8array' }),
       program: `deck.slide(0).setLayout(${JSON.stringify(layoutPath)});`,
     });
     if (!styledTemplate.ok) throw new Error(styledTemplate.error.message);
+    return styledTemplate;
+  }
+
+  it('writes generated titles into template placeholders on existing and new slides', async () => {
+    const styledTemplate = await styledTitleDeck();
     const compiled = compilePowerPointDeck({
       mode: 'replace',
       slides: [{ layout: 'cover', title: 'Template cover' }, { layout: 'cover', title: 'Template next' }],
@@ -242,6 +247,35 @@ describe('PPT Master deck composer', () => {
     });
     if (!result.ok) throw new Error(result.error.message);
     expect(result.value).toMatchObject([{ text: 'Template cover' }, { text: 'Template next' }]);
+  });
+
+  it('creates layout title placeholders on manually added slides', async () => {
+    const styledTemplate = await styledTitleDeck();
+    const result = await runPresentationProgram({
+      startFrom: 'current',
+      currentBytes: styledTemplate.bytes,
+      currentRevision: styledTemplate.revision.after,
+      expectedRevision: styledTemplate.revision.after,
+      program: `deck.addSlide();
+        const title = deck.slide(1).findOne({ role: 'ctrTitle' });
+        if (!title) return null;
+        title.update({ text: '手工标题' });
+        return null;`,
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    const reopened = await runPresentationProgram({
+      startFrom: 'current',
+      currentBytes: result.bytes,
+      currentRevision: result.revision.after,
+      expectedRevision: result.revision.after,
+      program: "return deck.slide(1).findOne({ role: 'ctrTitle' }).inspect();",
+    });
+    if (!reopened.ok) throw new Error(reopened.error.message);
+    expect(reopened.value).toMatchObject({
+      role: 'ctrTitle',
+      text: '手工标题',
+      style: { fontSize: 32 },
+    });
   });
 
   it('rejects layouts that do not include their required content', () => {

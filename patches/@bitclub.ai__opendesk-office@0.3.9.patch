@@ -2,6 +2,26 @@ diff --git a/dist/main.js b/dist/main.js
 index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..6ec6a4639f16bade13b0648a9df2369a5f40db0a 100644
 --- a/dist/main.js
 +++ b/dist/main.js
+@@ -213103,13 +213103,18 @@ function insertBlankSlide(opened, sourceIndex) {
+ function insertBlankSlide(opened, sourceIndex) {
+   const { deck, archive } = opened;
+   const src = deck.slides[sourceIndex];
+   if (!src) return null;
+   const newPath = nextSlidePath2(archive);
+-  archive.entries.set(newPath, Buffer.from(BLANK_SLIDE_XML, "utf8"));
+   const layout = [...archive.readRels(src.path).values()].find(
+     (r) => r.type.endsWith("/slideLayout")
+   );
++  let slideXml = BLANK_SLIDE_XML;
++  if (layout) {
++    const layoutXml = archive.readText(resolveTarget(src.path, layout.target));
++    if (layoutXml) slideXml = buildSlideXmlWithPlaceholders(parseLayoutPlaceholders(layoutXml));
++  }
++  archive.entries.set(newPath, Buffer.from(slideXml, "utf8"));
+   const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + (layout ? `<Relationship Id="rId1" Type="${layout.type}" Target="${escapeXmlAttr(layout.target)}"/>` : "") + "</Relationships>";
+   archive.entries.set(relsPathFor(newPath), Buffer.from(rels, "utf8"));
+   return registerNewSlide(opened, sourceIndex, newPath);
+ }
 @@ -215482,7 +215482,8 @@ function configuredAuthorName(app5) {
  var INSTALLED2 = Symbol.for("genoffice.navigation-guard-installed");
  
@@ -170,6 +190,34 @@ index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..6ec6a4639f16bade13b0648a9df2369a
      return writeElementClipboardImage(clipboardToken, pngBase64);
    });
    ipcMain3.handle("slides:paste-elements", (e, op) => {
+diff --git a/dist/presentation-automation.js b/dist/presentation-automation.js
+index 0000000000000000000000000000000000000000..1111111111111111111111111111111111111111 100644
+--- a/dist/presentation-automation.js
++++ b/dist/presentation-automation.js
+@@ -31442,13 +31442,22 @@ function insertBlankSlide(opened, sourceIndex) {
+ function insertBlankSlide(opened, sourceIndex) {
+   const { deck, archive } = opened;
+   const src = deck.slides[sourceIndex];
+   if (!src) return null;
+   const newPath = nextSlidePath(archive);
+-  archive.entries.set(newPath, Buffer.from(BLANK_SLIDE_XML, "utf8"));
+   const layout = [...archive.readRels(src.path).values()].find(
+     (r) => r.type.endsWith("/slideLayout")
+   );
++  let slideXml = BLANK_SLIDE_XML;
++  if (layout) {
++    const layoutXml = archive.readText(resolveTarget(src.path, layout.target));
++    if (layoutXml) {
++      const shapes = parseLayoutPlaceholders(layoutXml).map((ph, i) => placeholderSpXml(ph, i + 2));
++      const spTree = `<p:spTree>${EMPTY_SPTREE}${shapes.join("")}</p:spTree>`;
++      slideXml = XMLDECL + `<p:sld xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}"><p:cSld>${spTree}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
++    }
++  }
++  archive.entries.set(newPath, Buffer.from(slideXml, "utf8"));
+   const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + (layout ? `<Relationship Id="rId1" Type="${layout.type}" Target="${escapeXmlAttr(layout.target)}"/>` : "") + "</Relationships>";
+   archive.entries.set(relsPathFor(newPath), Buffer.from(rels, "utf8"));
+   return registerNewSlide(opened, sourceIndex, newPath);
+ }
 diff --git a/dist/sheets-main.js b/dist/sheets-main.js
 index b0484cce92d429dd3a49e60256aba5931cab0b83..53e64b5be5b05d48db519b9e1331446fb80daf31 100644
 --- a/dist/sheets-main.js
