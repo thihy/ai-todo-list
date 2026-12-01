@@ -222,8 +222,8 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
     <Field label="沙箱网络策略" hint={executionMode === 'direct'
       ? '直接执行使用 Windows 用户的网络权限。切回沙箱执行后使用此策略。'
       : networkMode === 'outbound'
-        ? '允许沙箱内的 PowerShell 主动连接局域网和外网。入站连接及宿主机回环仍阻断。'
-        : '阻断入站和出站连接，包括本机回环。应用内的 AI 和绘图 MCP 使用各自的本机连接。'}>
+        ? '允许沙箱内的 PowerShell 主动连接局域网和外网。入站连接及宿主机回环仍阻断。该设置不影响模型 API 请求。'
+        : '阻断沙箱内 PowerShell 的入站和出站连接，包括本机回环。该设置不影响模型 API 请求。'}>
       <select className="input" aria-label="沙箱网络策略" value={networkMode} disabled={!!busy}
         onChange={event => setNetworkMode(event.target.value as SandboxNetworkMode)}>
         <option value="offline">离线隔离</option>
@@ -730,7 +730,7 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
 
           <Field
             label="Base URL"
-            hint="填写服务的 HTTP 或 HTTPS 地址，例如 http://192.168.1.10:9999/v1。"
+            hint="支持本机、局域网和互联网的 HTTP 或 HTTPS 地址，例如 http://192.168.1.10:9999/v1 或 https://api.example.com/v1。"
           >
             <input
               type="text"
@@ -1466,8 +1466,8 @@ const AboutPane: React.FC<PaneProps> = ({ data }) => {
       <Field label="当前版本">
         <div className="muted mono">版本 {updater.currentVersion || '—'}</div>
       </Field>
-      <Field label="网络策略" hint="模型请求可连接已配置的服务地址，应用的其他网络请求限于本机回环。升级请使用离线安装包。">
-        <div className="muted">本机离线模式</div>
+      <Field label="网络边界" hint="模型 API 直接联网；沙箱网络策略只约束模型调用的 PowerShell 等执行工具。升级请使用离线安装包。">
+        <div className="muted">模型直连 · 工具沙箱独立</div>
       </Field>
       <Field label="用量统计">
         <div className="muted mono">
