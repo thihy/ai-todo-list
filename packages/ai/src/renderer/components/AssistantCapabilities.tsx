@@ -154,16 +154,55 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
   const filtered = skills.filter((item) => `${item.name} ${item.description}`.toLowerCase().includes(query.toLowerCase()));
   const showPluginDevelopment = !pluginDevelopmentInstalled
     && (!query || '插件开发 plugin-development'.toLowerCase().includes(query.toLowerCase()));
+  const sourceLabel = (source: string) => {
+    if (source === 'application') return '应用';
+    if (source === 'plugin') return '插件';
+    if (source === 'custom') return '全局 / 自定义';
+    return source.startsWith('plugin:') ? `插件 · ${source.slice('plugin:'.length)}` : source;
+  };
+
+  const renderSkillCard = (item: SkillItem) => <article className="skill-card" key={item.name}>
+    <div className="skill-card__top">
+      <span className="skill-card__icon"><CapabilityIcon kind="skills" /></span>
+      <div className="skill-card__heading">
+        <strong>{item.name}</strong>
+        <span>{sourceLabel(item.source)}</span>
+      </div>
+    </div>
+    <p>{item.description}</p>
+    {item.path && <details><summary>来源目录</summary><code>{item.path}</code></details>}
+    <div className="skill-card__footer">
+      <button
+        className="btn-secondary"
+        type="button"
+        disabled={!item.userInvocable}
+        onClick={() => onCompose(`请使用 ${item.name} 技能，`)}
+      >在对话中使用</button>
+    </div>
+  </article>;
+
   return <section className="skills-pane">
     <span className="capability-eyebrow">你的助手，也有拿手好戏</span><h3>让技能随时待命</h3><p className="muted">发现全局、自定义和已启用插件提供的技能，随时用于当前对话。</p>
     <div className="skills-pane__toolbar"><input className="input" type="search" aria-label="搜索技能" placeholder={`搜索 ${skills.length} 个技能…`} value={query} onChange={(event) => setQuery(event.target.value)} /><button className="btn-secondary" type="button" disabled={loading} onClick={() => { setNotice(''); void reload(); }}>刷新</button><button className="btn-primary" type="button" disabled={installing} onClick={() => void install()}>{installing ? '安装中…' : '安装技能'}</button></div>
     {notice && <p role="status" className="capability-notice">{notice}</p>}
     {!loading && showPluginDevelopment && <article className="skill-card skill-card--bundled">
-      <div className="skill-card__title"><CapabilityIcon kind="skills" /><strong>插件开发</strong><span>随应用提供</span></div>
+      <div className="skill-card__top">
+        <span className="skill-card__icon"><CapabilityIcon kind="skills" /></span>
+        <div className="skill-card__heading">
+          <strong>插件开发</strong>
+          <span>随应用提供</span>
+        </div>
+      </div>
       <p>安装 AI待办插件开发指南，包括 Git worktree、隔离数据目录和构建产物验收流程。</p>
-      <button className="btn-primary" type="button" disabled={installingBundled} onClick={() => void installPluginDevelopment()}>{installingBundled ? '安装中…' : '安装插件开发技能'}</button>
+      <div className="skill-card__footer">
+        <button className="btn-primary" type="button" disabled={installingBundled} onClick={() => void installPluginDevelopment()}>{installingBundled ? '安装中…' : '安装插件开发技能'}</button>
+      </div>
     </article>}
-    {loading ? <div className="capability-skeleton" role="status">正在读取技能…</div> : !filtered.length ? <div className="capability-empty"><strong>{query ? '没有匹配的技能' : '把常用方法变成技能'}</strong><p>{query ? '试试其他名称或关键词。' : '选择一个包含 SKILL.md 的文件夹，即可安装。'}</p></div> : <div className="skill-grid">{filtered.map((item) => <article className="skill-card" key={item.name}><div className="skill-card__title"><CapabilityIcon kind="skills" /><strong>{item.name}</strong><span>{item.source === 'custom' ? '全局 / 自定义' : item.source}</span></div><p>{item.description}</p>{item.path && <details><summary>来源目录</summary><code>{item.path}</code></details>}<button className="btn-secondary" type="button" disabled={!item.userInvocable} onClick={() => onCompose(`请使用 ${item.name} 技能，`)}>在对话中使用</button></article>)}</div>}
+    {loading
+      ? <div className="capability-skeleton" role="status">正在读取技能…</div>
+      : !filtered.length
+        ? <div className="capability-empty"><strong>{query ? '没有匹配的技能' : '把常用方法变成技能'}</strong><p>{query ? '试试其他名称或关键词。' : '选择一个包含 SKILL.md 的文件夹，即可安装。'}</p></div>
+        : <div className="skill-grid">{filtered.map(renderSkillCard)}</div>}
     <p className="capability-footnote">来自全局、自定义与已启用插件 · 权限沿用当前会话</p>
   </section>;
 }
