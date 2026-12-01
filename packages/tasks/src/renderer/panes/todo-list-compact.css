@@ -1,20 +1,9 @@
-/* Density is local to the task list; both modes reuse the same tree and actions. */
-.task-list__density { display: flex; justify-content: flex-end; gap: 2px; padding: 0 12px 8px; }
-.task-list__density button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; padding: 3px; background: transparent; color: var(--fg-secondary); cursor: pointer; }
-.task-list__density button[aria-pressed="true"] { background: var(--bg-active); color: var(--accent-primary); }
-
-/* 目录通过字重区分，紧凑视图的层级由缩进和引导线呈现。 */
+/* 目录通过字重区分，任务树的层级由缩进和引导线呈现。 */
 .task-list .task-row:has(.task-row__icon--group) .task-row__title {
   font-weight: 700;
 }
 .task-list .task-row:has(.task-row__icon--group) .task-row__toggle {
   color: var(--fg-primary);
-}
-.task-list--card .task-row:has(.task-row__icon--group) .task-row__title {
-  font-size: 15px;
-}
-.task-list--card .task-row:has(.task-row__icon--group):not(.is-active, :hover) {
-  background: color-mix(in srgb, var(--accent-primary) 6%, var(--bg-surface));
 }
 .task-list--compact .task-branch__children::before {
   background: var(--border-strong);
@@ -110,10 +99,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.task-list__view-toolbar .task-list__density { margin-left: auto; padding: 2px; border: 1px solid var(--border-default); border-radius: 5px; }
 .task-list--compact .task-row__icon { display: none; }
 .task-list--compact .task-row__title-line > .status-select { order: -1; margin-left: 0; flex-shrink: 0; }
-.task-list--card .task-row__title-line > .status-select { --status-menu-align: right; }
 .task-list--compact .task-row__subtask-create .task-row__title-line { gap: var(--space-sm); }
 /* Match the task status button's slot so sibling titles start together. */
 .task-list--compact .task-row__title-line > .task-row__icon--group {
