@@ -207,7 +207,26 @@ diff --git a/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx b/dist/vendor/
 index efe1eb124eae9654160f34d3eb52466870dd93f3..c7415061d39484edf9b8a3564fe7b5735d872113 100644
 --- a/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx
 +++ b/dist/vendor/apps/slides/src/renderer/SlideCanvas.tsx
-@@ -1751,12 +1751,12 @@ export function SlideCanvas({
+@@ -1209,14 +1209,17 @@ export function SlideCanvas({
+     const layer = layerRef.current
+     if (!tr || !layer) return
+     const nodes = selectedIds
+       .filter((id) => {
++        // The text editor draws its own frame, which follows its live layout.
++        if (id === editingText?.sourceId && !editingText.cell) return false
++
+         const n = findNodeDeep(slide.nodes, id)
+         // A lone connector keeps its endpoint handles instead of a frame; in a multi-selection
+         // it must be attached, or the Transformer's proxy drag leaves it behind
+         return n && (selectedIds.length > 1 || !isConnectorNode(n)) && id !== editPoints?.sourceId
+       })
+       .map((id) => layer.findOne(`#node_${id}`))
+       .filter((n): n is Konva.Node => !!n)
+     tr.nodes(nodes)
+     tr.getLayer()?.batchDraw()
+-  }, [selectedIds, slide, enteredGroupId, editPoints?.sourceId])
++  }, [selectedIds, slide, enteredGroupId, editPoints?.sourceId, editingText?.sourceId, editingText?.cell])
+@@ -1751,12 +1754,12 @@ export function SlideCanvas({
            // Pictures default to proportional scaling (corner handles); shapes/text boxes scale freely
            keepRatio={ratioLocked}
            centeredScaling={ctrlHeld && !isMac}
