@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
 import { runPresentationProgram } from '@bitclub.ai/opendesk-office/presentation-automation';
 import {
   compilePowerPointDeck,
@@ -209,6 +210,39 @@ describe('PPT Master deck composer', () => {
     expect(appended.diff.slidesAdded).toHaveLength(1);
     expect(appended.diff.slidesRemoved).toEqual([]);
   }, 30_000);
+
+  it('writes generated titles into template placeholders on existing and new slides', async () => {
+    const template = await runPresentationProgram({
+      startFrom: 'blank',
+      program: "return deck.slide(0).inspect().layout;",
+    });
+    if (!template.ok) throw new Error(template.error.message);
+    const layoutPath = String(template.value);
+    const zip = await JSZip.loadAsync(template.bytes);
+    const layoutXml = await zip.file(layoutPath)!.async('string');
+    zip.file(layoutPath, layoutXml.replace('</p:spTree>',
+      '<p:sp><p:nvSpPr><p:cNvPr id="10" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="300000"/><a:ext cx="8000000" cy="900000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="3200"/></a:pPr></a:p></p:txBody></p:sp></p:spTree>'));
+    const styledTemplate = await runPresentationProgram({
+      startFrom: 'current',
+      currentBytes: await zip.generateAsync({ type: 'uint8array' }),
+      program: `deck.slide(0).setLayout(${JSON.stringify(layoutPath)});`,
+    });
+    if (!styledTemplate.ok) throw new Error(styledTemplate.error.message);
+    const compiled = compilePowerPointDeck({
+      mode: 'replace',
+      slides: [{ layout: 'cover', title: 'Template cover' }, { layout: 'cover', title: 'Template next' }],
+    });
+    const result = await runPresentationProgram({
+      startFrom: 'current',
+      currentBytes: styledTemplate.bytes,
+      currentRevision: styledTemplate.revision.after,
+      expectedRevision: styledTemplate.revision.after,
+      program: compiled.program.replace("return deck.inspect({ level: 'outline' });",
+        "return [deck.slide(0).findOne({ role: 'ctrTitle' }).inspect(), deck.slide(1).findOne({ role: 'ctrTitle' }).inspect()];"),
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value).toMatchObject([{ text: 'Template cover' }, { text: 'Template next' }]);
+  });
 
   it('rejects layouts that do not include their required content', () => {
     expect(() => compilePowerPointDeck({
