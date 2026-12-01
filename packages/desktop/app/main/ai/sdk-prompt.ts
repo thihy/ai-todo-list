@@ -1,4 +1,4 @@
-import type { AgentSession } from '@earendil-works/pi-coding-agent';
+import { estimateTokens, type AgentSession } from '@earendil-works/pi-coding-agent';
 import { piEvent, TOOL_CALL_TITLE_ENTRY, type ToolTitleResolver } from './pi-events';
 import { createPiActivityReporter } from './sdk-compaction-events';
 import type { AIRawEvent } from './runtime';
@@ -65,6 +65,17 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
     }
   });
   try {
+    const settings = session.settingsManager.getCompactionSettings();
+    const usage = session.getContextUsage();
+    const pendingTokens = estimateTokens({ role: 'user', content: prompt, timestamp: Date.now() });
+    if (settings.enabled && usage?.tokens && usage.tokens + pendingTokens >= usage.contextWindow - settings.reserveTokens) {
+      try {
+        await session.compact();
+      } catch {
+        // Pi reports compaction errors through its session events. Still let it send the prompt.
+      }
+    }
+    signal.throwIfAborted();
     await session.prompt(prompt);
     signal.throwIfAborted();
     if (failure) throw new Error(compactionFailure || failure);

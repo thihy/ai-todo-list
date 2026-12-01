@@ -20,6 +20,9 @@ function fakeSession(events: AgentSessionEvent[], labels: Record<string, string>
   const session = {
     sessionManager: { appendCustomEntry: vi.fn() },
     agent: { streamFunction: vi.fn() },
+    settingsManager: { getCompactionSettings: () => ({ enabled: true, reserveTokens: 20000 }) },
+    getContextUsage: vi.fn(),
+    compact: vi.fn(),
     getToolDefinition: (name: string) => labels[name] ? { label: labels[name] } : undefined,
     subscribe: (callback: typeof listener) => { listener = callback; return off; },
     prompt: async () => { events.forEach(event => listener(event)); },
@@ -27,6 +30,17 @@ function fakeSession(events: AgentSessionEvent[], labels: Record<string, string>
   } as unknown as AgentSession;
   return { session, off };
 }
+
+it('uses Pi compaction before sending a prompt that crosses the reserve', async () => {
+  const { session } = fakeSession([assistant('stop', 'OK')]);
+  vi.mocked(session.getContextUsage).mockReturnValue({ tokens: 107999, contextWindow: 128000, percent: 84 });
+  const prompt = 'x'.repeat(40);
+  const send = vi.spyOn(session, 'prompt');
+  vi.mocked(session.compact).mockRejectedValue(new Error('Nothing to compact'));
+  await expect(runSdkPrompt(session, prompt, new AbortController().signal, () => {})).resolves.toMatchObject({ content: 'OK' });
+  expect(vi.mocked(session.compact).mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]);
+  expect(send).toHaveBeenCalledWith(prompt);
+});
 
 it('reports unresolved automation tool failures while preserving normal chat and successful retries', async () => {
   const failed = { type: 'tool_execution_end', toolCallId: 'failed', toolName: 'pwsh', isError: true, result: { content: [{ type: 'text', text: '实际命令失败' }] } } as AgentSessionEvent;
