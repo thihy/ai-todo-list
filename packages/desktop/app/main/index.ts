@@ -23,7 +23,6 @@ import {
   type DrawingExtensionService,
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
-import { installOfflineNetworkPolicy } from './security/offline-network';
 import { officeMediaSchemes } from '../shared/network-policy';
 import { join } from 'node:path';
 import { CompactWindowController } from './compact-window';
@@ -94,8 +93,6 @@ import { startWorkReminderMonitor } from './notification/work-reminder';
 import { APP_PRODUCT_NAME, APP_USER_MODEL_ID } from '../shared/constants';
 import type { ULID } from '../shared/todo-types';
 import { drawingWorkspaceHash } from '@ai-todo/contracts';
-
-installOfflineNetworkPolicy();
 
 // Headless/CI Windows images do not always ship the GPU runtime DLLs Chromium
 // probes at startup. Disable acceleration only for E2E so the real application

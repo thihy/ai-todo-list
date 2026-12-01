@@ -4,7 +4,6 @@ import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.l
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import type { ResolvedEndpoint } from './endpoints';
 import { parseModelEndpoint } from '../../shared/network-policy';
-import { withModelEndpoint } from '../security/model-network';
 import { resolveModelTokenLimits } from '../../shared/model-token-limits';
 
 /** Uses only explicit application credentials; no ambient provider discovery. */
@@ -26,9 +25,9 @@ export function createPiModel(endpoint: ResolvedEndpoint, userAgent: string) {
   }));
   return {
     model,
-    streamFn: (selected: Model<Api>, context: Context, options?: SimpleStreamOptions) => withModelEndpoint(endpoint.baseUrl, () => models.streamSimple(selected, context, {
+    streamFn: (selected: Model<Api>, context: Context, options?: SimpleStreamOptions) => models.streamSimple(selected, context, {
       ...options,
       transformHeaders: headers => userAgent ? { ...headers, 'User-Agent': userAgent } : headers,
-    })),
+    }),
   };
 }
