@@ -24,6 +24,7 @@ const officePrompt: AIPromptFragmentContribution = {
   content: [
     '操作 Word、Excel 或 PPT 时，先调用 office_inspect 绑定当前可见文档。',
     '写入前必须读取当前文档并复用返回的 revision；读取后用户内容若发生变化，重新读取。',
+    '处理 Office AI 标注时，只修改标注引用的选区、块、单元格范围或幻灯片元素；引用必须先用最新读取结果核实。',
     'Word 和 Excel 使用 GenOffice 现有编辑批次。',
     '生成、重做、美化或续写 PPT 前，先用 skill 工具加载 office_ppt_master 技能。',
     '生成、重做或续写演示文稿时，按 PPT Master 的 Plan → Do → Check → Act 工作流执行：'
