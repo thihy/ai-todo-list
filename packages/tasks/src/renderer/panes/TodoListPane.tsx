@@ -8,7 +8,7 @@
 //   - Indentation by nesting depth is owned by the CSS, not by this file:
 //     every `.task-branch__children` level shifts itself right via
 //     margin-left and draws a tree guide line, so SubTasks (and
-//     sub-sub-tasks) form a visible staircase of cards automatically.
+//     sub-sub-tasks) form a visible staircase of compact task rows.
 //   - Single-click selects; double-click toggles expand/collapse (so you
 //     can stay on the same row and drill in). The chevron after the status
 //     glyph also toggles.
@@ -27,12 +27,12 @@ import { ToastHost } from '@ai-todo/app-ui';
 import type { ToastBus } from '@ai-todo/app-ui';
 import type { Todo, TodoKind, TodoStatus, ULID } from '@ai-todo/contracts';
 import { StatusSelect } from '../components/StatusSelect';
-import { IconCalendar, IconCards, IconCheck, IconCollapseBar, IconCompact, IconDoc, IconFolder, IconInboxEmpty, IconTrash } from '@ai-todo/app-ui';
+import { IconCalendar, IconCheck, IconCollapseBar, IconDoc, IconFolder, IconInboxEmpty, IconTrash } from '@ai-todo/app-ui';
 import { todayDateKey } from '../components/PlanGuideModal';
 import TodayGlyph from '../components/TodayGlyph';
 import { ArchiveVisibility, archiveCutoff, TaskStatusTime, type ArchiveRange } from './ArchiveVisibility';
 import { PinnedWork, TaskWorkControls, usePinnedWork } from '../components/TaskWork';
-import './todo-list-density.css';
+import './todo-list-compact.css';
 
 export const TodoListPane: React.FC<{
   filter: ListFilter;
@@ -55,26 +55,6 @@ export const TodoListPane: React.FC<{
     : filterToRepoFilter(filter);
   const { data, loading, error, refresh } = useTodos(repoFilter);
   const pinnedWork = usePinnedWork();
-  const [density, setDensity] = useState<'card' | 'compact'>(() => {
-    try { return localStorage.getItem('todo-list-density') === 'compact' ? 'compact' : 'card'; }
-    catch { return 'card'; }
-  });
-  const changeDensity = (next: 'card' | 'compact') => {
-    setDensity(next);
-    try { localStorage.setItem('todo-list-density', next); } catch { /* Display remains usable without storage. */ }
-  };
-  /* 密度开关是整列的全局设置：统一视图在两个面板头各放一份（同一份状态，
-     点任意一处两处同步）；单视图仍留在顶部工具栏。 */
-  const densityControl = (
-    <div className="task-list__density" role="group" aria-label="任务列表显示方式">
-      <button type="button" aria-pressed={density === 'card'} aria-label="卡片视图" title="卡片视图" onClick={() => changeDensity('card')}>
-        <IconCards size={14} />
-      </button>
-      <button type="button" aria-pressed={density === 'compact'} aria-label="紧凑视图" title="紧凑视图" onClick={() => changeDensity('compact')}>
-        <IconCompact size={14} />
-      </button>
-    </div>
-  );
 
   // Auto-refresh when a new todo is created outside this list instance.
   // 主进程在 AI 走 todo_create 建完任务后会推 app:todo-created { id }，
@@ -337,7 +317,7 @@ export const TodoListPane: React.FC<{
   const viewEmpty = todayEmpty || nonTodayEmpty || allEmpty;
   const isEmpty = !loading && !error && data.length === 0;
   return (
-    <section className={`task-list task-list--${density}`} aria-label="任务列表">
+    <section className="task-list task-list--compact" aria-label="任务列表">
       {/* This pane owns the column's visible chrome. The resizable width and
           the right border live on the TaskListPanel shell that wraps it —
           width in particular MUST stay on the wrapper, because that is the
@@ -387,14 +367,13 @@ export const TodoListPane: React.FC<{
       </header>
 
       {/* 统一视图里两个分区就是全部内容，顶部再放一行「任务」标题是重复的
-          chrome；密度开关下沉到面板头，归档筛选只归「全部任务」。单视图没有
-          分区结构，仍由工具栏承载标题与密度开关。 */}
+          chrome；归档筛选只归「全部任务」。单视图没有分区结构，仍由工具栏
+          承载标题与数量。 */}
       {!allView && (
         <div className="task-list__view-toolbar">
           <span className="task-list__view-label">{filter.kind === 'today' ? '今日待办' : filter.kind === 'non-today' ? '后续待办' : '当前筛选'}</span>
           <span className="task-list__view-count">{data.filter(t => t.kind !== 'group' &&
             (!todayView || plannedSet.has(t.id)) && (!nonTodayView || !plannedSet.has(t.id))).length}</span>
-          {densityControl}
         </div>
       )}
 
@@ -496,7 +475,6 @@ export const TodoListPane: React.FC<{
                         <span className="planned-section__title">今日任务</span>
                         <span className="planned-section__count">{plannedSet.size}</span>
                       </button>
-                      {densityControl}
                     </div>
                   ) : !todayView && (
                     <div className="planned-section__header">
@@ -607,7 +585,6 @@ export const TodoListPane: React.FC<{
                       </button>
                       <div className="task-list__section-tools">
                         <ArchiveVisibility value={archiveRange} onChange={setArchiveRange} />
-                        {densityControl}
                       </div>
                     </div>
                   ) : (
