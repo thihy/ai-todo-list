@@ -5,6 +5,8 @@
     "src/ai-capabilities.ts",
     "src/embed-document.ts",
     "src/host.ts",
+    "src/main/index.ts",
+    "src/main/runtime-plugin.ts",
     "src/mcp-server.ts",
     "src/open-document.ts",
     "src/powerpoint-deck.ts",

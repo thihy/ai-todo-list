@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApplicationRuntime, startPluginManifest } from '@ai-todo/kernel';
 import type { ApplicationRuntime, PluginManifestRuntime } from '@ai-todo/kernel';
-import { createOfficeCapabilitiesPlugin } from '../../packages/desktop/app/main/cordis/office-capabilities-plugin';
+import { createOfficeRuntimePlugin } from '../../packages/plugin-editor-office/src/main/runtime-plugin';
 
 const applications: ApplicationRuntime[] = [];
 const manifests: PluginManifestRuntime[] = [];
@@ -69,7 +69,7 @@ describe('office AI capabilities plugin', () => {
         },
         {
           id: 'editor-office',
-          plugin: createOfficeCapabilitiesPlugin({
+          plugin: createOfficeRuntimePlugin({
             availability: {
               available: () => available,
               subscribe(listener) {

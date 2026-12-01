@@ -27,13 +27,15 @@
     "rendererSource": "src/renderer",
     "surfaces": {
       "./manifest": "renderer",
-      "./payload": "renderer"
+      "./payload": "renderer",
+      "./main": "main"
     }
   },
   "dependencies": {
     "@bitclub.ai/opendesk-office": "0.3.9",
     "@ai-todo/app-ui": "workspace:*",
     "@ai-todo/contracts": "workspace:*",
+    "@ai-todo/kernel": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -50,10 +52,14 @@
     "./payload": {
       "types": "./dist/renderer/payload.d.ts",
       "import": "./dist/renderer/payload.js"
+    },
+    "./main": {
+      "types": "./dist/main/index.d.ts",
+      "import": "./dist/main/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.renderer.json && node ../../scripts/copy-package-renderer-css.mjs renderer",
+    "build": "tsc -p tsconfig.main.build.json && tsc -p tsconfig.renderer.json && node ../../scripts/copy-package-renderer-css.mjs renderer",
     "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.typecheck.json"
   }
 }

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.typecheck.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "paths": {}
+  },
+  "include": [
+    "src/main/index.ts",
+    "src/main/runtime-plugin.ts"
+  ]
+}

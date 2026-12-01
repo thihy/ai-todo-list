@@ -38,6 +38,7 @@
       "@ai-todo/plugin-pet": ["packages/plugin-pet/src/index.ts"],
       "@ai-todo/plugin-pet/renderer": ["packages/plugin-pet/src/renderer/index.ts"],
       "@ai-todo/plugin-editor-drawing": ["packages/plugin-editor-drawing/src/index.ts"],
+      "@ai-todo/plugin-editor-office/main": ["packages/plugin-editor-office/src/main/index.ts"],
       "@ai-todo/plugin-editor-mindmap": ["packages/plugin-editor-mindmap/src/index.ts"],
       "@ai-todo/plugin-management": ["packages/plugin-management/src/index.ts"]
     }

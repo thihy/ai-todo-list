@@ -88,7 +88,7 @@ import { InboxStore } from './files/inbox';
 import * as composerInbox from './ai/composer-inbox';
 import { startCoreServices, type CoreServicesRuntime } from './cordis/core-services';
 import { createPluginPackageResourcePlugin } from './cordis/plugin-package-service';
-import { createOfficeCapabilitiesPlugin } from './cordis/office-capabilities-plugin';
+import { createOfficeRuntimePlugin } from '@ai-todo/plugin-editor-office/main';
 import { TrayController } from './tray/tray';
 import { ClipboardWatcher } from './clipboard/watcher';
 import { installAppMenu } from './menu';
@@ -878,7 +878,7 @@ function bootstrap(userDataDir: string): void {
         ],
       }, {
         id: 'editor-office',
-        plugin: createOfficeCapabilitiesPlugin({
+        plugin: createOfficeRuntimePlugin({
           availability: pluginPackages,
           loadPack: async () => (await loadOfficeOpener()).createAICapabilityPack(),
           onError: error => logger.warn(

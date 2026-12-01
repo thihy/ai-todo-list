@@ -8,7 +8,7 @@ import {
   type Plugin,
 } from '@ai-todo/kernel';
 
-export interface OfficeCapabilitiesPluginOptions {
+export interface OfficeRuntimePluginOptions {
   readonly availability: PluginPackageResourceService;
   readonly loadPack: () => Promise<AICapabilityPack | undefined>;
   readonly onError?: (error: Error) => void;
@@ -16,10 +16,10 @@ export interface OfficeCapabilitiesPluginOptions {
 
 /**
  * The Office plugin owns its AI capability registration. Package installation
- * only gates the Cordis fiber; it does not own or store AI contributions.
+ * only gates this Cordis fiber; it does not own or store AI contributions.
  */
-export function createOfficeCapabilitiesPlugin(
-  options: OfficeCapabilitiesPluginOptions,
+export function createOfficeRuntimePlugin(
+  options: OfficeRuntimePluginOptions,
 ): Plugin<unknown> {
   const gate = createAvailabilityGatePlugin('editor-office-capabilities', {
     available: () => options.availability.available('office'),
@@ -44,7 +44,7 @@ export function createOfficeCapabilitiesPlugin(
   });
 
   return {
-    name: 'editor-office-capabilities-runtime',
+    name: 'editor-office-runtime',
     apply(ctx) {
       ctx.plugin(gate);
     },
