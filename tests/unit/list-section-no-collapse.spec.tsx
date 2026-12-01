@@ -43,7 +43,6 @@ let root: Root | null = null;
 let toastBus: ToastBus;
 
 beforeEach(() => {
-  localStorage.removeItem('todo-list-density');
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   container = document.createElement('div');
   document.body.append(container);
@@ -79,27 +78,17 @@ const render = (filter: ListFilter) => {
   });
 };
 
-// 折叠开关是面板头里的标题按钮；面板头本身是容器，右侧还挂着密度开关。
+// 折叠开关是面板头里的标题按钮；任务列表固定为紧凑模式。
 const headers = () =>
   [...container.querySelectorAll<HTMLButtonElement>('button.task-list__section-toggle')];
 
 describe('任务面板区域交互', () => {
-  it('切换密度保留任务节点，并在重新挂载时恢复偏好', () => {
+  it('始终使用紧凑模式且不再提供密度切换', () => {
     render({ kind: 'all' } as ListFilter);
     const pane = container.querySelector('.task-list')!;
-    const row = container.querySelector('.task-row');
-    expect(pane.classList.contains('task-list--card')).toBe(true);
-    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.task-list__density button')];
-    act(() => buttons[1].click());
     expect(pane.classList.contains('task-list--compact')).toBe(true);
-    expect(container.querySelector('.task-row')).toBe(row);
-    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
-    act(() => root!.unmount());
-    root = createRoot(container);
-    render({ kind: 'all' } as ListFilter);
-    expect(container.querySelector('.task-list--compact')).not.toBeNull();
-    act(() => container.querySelector<HTMLButtonElement>('.task-list__density button')!.click());
-    expect(localStorage.getItem('todo-list-density')).toBe('card');
+    expect(pane.classList.contains('task-list--card')).toBe(false);
+    expect(container.querySelector('.task-list__density')).toBeNull();
   });
 
   it('可以分别折叠和恢复今日任务与全部任务', () => {

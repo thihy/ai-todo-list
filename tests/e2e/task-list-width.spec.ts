@@ -12,7 +12,6 @@ test('compact rows reclaim action space until hovered or focused with the keyboa
       if (!result.ok) throw Error(result.message);
       location.hash = '/todo/' + result.data.id;
     }, title);
-    await win.getByRole('button', { name: '紧凑视图', exact: true }).first().click();
     const row = win.locator('.task-list--compact .task-row').filter({ hasText: title });
     const actions = row.locator('.task-row__actions');
     const titleWidth = () => row.locator('.task-row__title').evaluate((element) => element.getBoundingClientRect().width);
