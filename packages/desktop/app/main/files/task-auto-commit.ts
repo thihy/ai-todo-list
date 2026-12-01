@@ -11,6 +11,10 @@
 //   2. 定时兜底：每 intervalMs 检查一次，把监听漏掉的改动（以及应用没开着
 //      期间发生的改动）补上。
 //
+// Office 二进制容器（doc/docx/xls/xlsx/ppt/pptx）不参与高频提交。文本与
+// JSON 仍走写入防抖；二进制由独立的 binaryIntervalMs 检查器按上次提交时间
+// 决定是否到期，默认每小时最多提交一次。
+//
 // 提交本身复用 git-history 的 `commitAll` —— 它跑在**同一条串行队列**上，
 // 所以不会跟文档版本提交抢 git 的 index.lock；顺带也把版本锚点的时序保住
 // （版本记录写进文件 → 锚点提交 → 扫尾提交，三步的顺序由队列保证）。
@@ -20,32 +24,46 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { logger } from '../logger';
-import { commitAll } from '../git-history';
+import {
+  commitAll,
+  commitBinaryDocuments,
+  hasPendingBinaryDocuments,
+  isBinaryDocumentPath,
+  lastBinaryDocumentCommitAt,
+} from '../git-history';
 
 export interface TaskAutoCommitOptions {
   /** 写入后防抖多久再提交（毫秒）。 */
   debounceMs?: number;
   /** 定时提交间隔（毫秒）；传 0 关闭定时器。 */
   intervalMs?: number;
+  /** Office 二进制文档最短提交间隔（毫秒）；传 0 关闭。 */
+  binaryIntervalMs?: number;
   /** 提交信息。 */
   message?: string;
 }
 
 const DEFAULT_DEBOUNCE_MS = 1_500;
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
+const DEFAULT_BINARY_INTERVAL_MS = 60 * 60_000;
+const MAX_BINARY_CHECK_INTERVAL_MS = 60_000;
 
 export class TaskAutoCommit {
   private readonly todosDir: string;
   private readonly debounceMs: number;
   private readonly intervalMs: number;
+  private readonly binaryIntervalMs: number;
   private readonly message: string;
   private watcher: FSWatcher | null = null;
   private interval: NodeJS.Timeout | null = null;
+  private binaryInterval: NodeJS.Timeout | null = null;
   private debounce: NodeJS.Timeout | null = null;
+  private binaryCommitCheck: Promise<boolean> | null = null;
   constructor(todosDir: string, options: TaskAutoCommitOptions = {}) {
     this.todosDir = todosDir;
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
+    this.binaryIntervalMs = options.binaryIntervalMs ?? DEFAULT_BINARY_INTERVAL_MS;
     this.message = options.message ?? '自动提交任务数据';
   }
 
@@ -58,6 +76,7 @@ export class TaskAutoCommit {
     if (!this.enabled) return;
     this.startWatcher();
     this.startTimer();
+    this.startBinaryTimer();
     logger.info(`task-auto-commit: enabled for ${this.todosDir}`);
   }
 
@@ -66,6 +85,8 @@ export class TaskAutoCommit {
     this.watcher = null;
     if (this.interval) clearInterval(this.interval);
     this.interval = null;
+    if (this.binaryInterval) clearInterval(this.binaryInterval);
+    this.binaryInterval = null;
     if (this.debounce) clearTimeout(this.debounce);
     this.debounce = null;
   }
@@ -78,6 +99,7 @@ export class TaskAutoCommit {
       this.debounce = null;
     }
     await this.commit();
+    await this.commitBinaryIfDue();
   }
 
   private startWatcher(): void {
@@ -86,6 +108,7 @@ export class TaskAutoCommit {
         // .git 里的变动是我们自己提交产生的，别再触发一轮。
         const name = typeof filename === 'string' ? filename : '';
         if (!name || name.split(/[\\/]/).includes('.git')) return;
+        if (isBinaryDocumentPath(name)) return;
         this.schedule();
       });
     } catch (error) {
@@ -103,6 +126,18 @@ export class TaskAutoCommit {
     this.interval.unref?.();
   }
 
+  private startBinaryTimer(): void {
+    if (this.binaryIntervalMs <= 0) return;
+    this.binaryInterval = setInterval(
+      () => {
+        void this.commitBinaryIfDue();
+      },
+      Math.min(this.binaryIntervalMs, MAX_BINARY_CHECK_INTERVAL_MS),
+    );
+    this.binaryInterval.unref?.();
+    void this.commitBinaryIfDue();
+  }
+
   /** 防抖：连续写入只提交一次。 */
   private schedule(): void {
     if (this.debounce) clearTimeout(this.debounce);
@@ -118,10 +153,38 @@ export class TaskAutoCommit {
     if (!this.enabled) return false;
     try {
       const sha = await commitAll(this.todosDir, this.message);
-      if (sha) logger.info(`task-auto-commit: committed (${sha.slice(0, 7)})`);
+      if (sha) logger.info(`task-auto-commit: committed text data (${sha.slice(0, 7)})`);
       return sha !== null;
     } catch (error) {
       logger.warn(`task-auto-commit: commit failed: ${(error as Error).message}`);
+      return false;
+    }
+  }
+
+  private commitBinaryIfDue(): Promise<boolean> {
+    if (this.binaryCommitCheck) return this.binaryCommitCheck;
+    this.binaryCommitCheck = this.runBinaryCommitCheck().finally(() => {
+      this.binaryCommitCheck = null;
+    });
+    return this.binaryCommitCheck;
+  }
+
+  private async runBinaryCommitCheck(): Promise<boolean> {
+    if (!this.enabled || this.binaryIntervalMs <= 0) return false;
+    try {
+      const pending = await hasPendingBinaryDocuments(this.todosDir);
+      const lastCommitAt = await lastBinaryDocumentCommitAt(this.todosDir);
+      if (!pending) return false;
+      if (lastCommitAt !== null && Date.now() - lastCommitAt < this.binaryIntervalMs) {
+        return false;
+      }
+      const sha = await commitBinaryDocuments(this.todosDir, `${this.message}（Office 文档）`);
+      if (sha) {
+        logger.info(`task-auto-commit: committed Office documents (${sha.slice(0, 7)})`);
+      }
+      return sha !== null;
+    } catch (error) {
+      logger.warn(`task-auto-commit: Office document commit failed: ${(error as Error).message}`);
       return false;
     }
   }
