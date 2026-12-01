@@ -497,15 +497,6 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
 
-  packages/plugin-management:
-    dependencies:
-      '@ai-todo/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      jszip:
-        specifier: 3.10.2
-        version: 3.10.2
-
   packages/plugin-editor-office:
     dependencies:
       '@ai-todo/app-ui':
@@ -514,6 +505,9 @@ importers:
       '@ai-todo/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ai-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
         version: 0.3.9(patch_hash=a850e56569392f9c679a8b10ee02c6f630bd3287c770ff37826383665b4a8849)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
@@ -533,6 +527,15 @@ importers:
       electron:
         specifier: ^44.10.1
         version: 44.10.1
+
+  packages/plugin-management:
+    dependencies:
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
 
   packages/plugin-pet:
     dependencies:

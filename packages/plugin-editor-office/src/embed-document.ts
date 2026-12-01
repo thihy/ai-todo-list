@@ -6,6 +6,7 @@ import type { PresentationProgramRequest } from '@bitclub.ai/opendesk-office/pre
 import { authorizeMcpSheetWrite } from '@bitclub.ai/opendesk-office/sheets-main';
 import {
   createOfficeAICapabilityPack,
+  OFFICE_PPT_MASTER_SKILL_PATH,
   type OfficeAICapabilityDependencies,
 } from './ai-capabilities.js';
 import {
@@ -36,6 +37,11 @@ type PendingGuest = {
   preload: string;
   path: string;
   kind: Format;
+};
+type OfficeDocumentAIDependencies = Pick<OfficeAICapabilityDependencies, 'focusedPath'> & {
+  readonly resolveResource?: (
+    relativePath: string,
+  ) => string | null | undefined;
 };
 
 function createOfficeGuest(
@@ -71,7 +77,7 @@ export function createOfficeDocumentEmbedder(
   window: BrowserWindow,
   mainOutputDir: string,
   configureSession: (editorSession: Session) => void,
-  aiDependencies?: Pick<OfficeAICapabilityDependencies, 'focusedPath'>,
+  aiDependencies?: OfficeDocumentAIDependencies,
 ) {
   const partition = 'office-editor';
   const editorSession = session.fromPartition(partition);
@@ -193,8 +199,12 @@ export function createOfficeDocumentEmbedder(
     },
     createAICapabilityPack() {
       if (!aiDependencies) return undefined;
+      const skillFilePath = aiDependencies.resolveResource?.(
+        OFFICE_PPT_MASTER_SKILL_PATH,
+      ) ?? undefined;
       return createOfficeAICapabilityPack({
         focusedPath: aiDependencies.focusedPath,
+        ...(skillFilePath ? { skillFilePath } : {}),
         executor: {
           execute: (command, input, signal) => bridge.execute(
             command,

@@ -287,11 +287,11 @@ export async function startOfficeMcpServer(
     server.registerTool(
       TOOL_NAMES.composeSlides,
       {
-        title: '按 PPT Master 工作流生成原生 PPT',
+        title: '按 Office PPT Master 工作流生成原生 PPT',
         description:
           '根据结构化演示文稿计划生成或追加原生、可编辑的 GenOffice 演示文稿。'
           + '这是 PowerPoint 的默认生成入口：先规划一句话结论、页面角色和叙事顺序，'
-          + '再按版式填入精简内容。支持封面、章节、观点页、要点、卡片、对比、时间线、'
+          + '再按 office_ppt_master 技能中的版式规范填入精简内容。支持封面、章节、观点页、要点、卡片、对比、时间线、'
           + '指标、原生图表、原生表格、引言和结束页，并自动应用 PPT Master 的层级、'
           + '留白、字体角色和主次色规则。必须传入 slides_read_presentation 返回的 revision；'
           + 'mode=replace 会重建当前演示文稿，mode=append 会追加页面。'
