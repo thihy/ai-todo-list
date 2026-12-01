@@ -13,7 +13,10 @@ import {
 export interface OfficeAICapabilityDependencies {
   readonly executor: OfficeToolExecutor;
   readonly focusedPath: () => string | undefined;
+  readonly skillFilePath?: string;
 }
+
+export const OFFICE_PPT_MASTER_SKILL_PATH = 'skills/office_ppt_master/SKILL.md';
 
 const officePrompt: AIPromptFragmentContribution = {
   id: 'editor-office-prompt',
@@ -22,7 +25,7 @@ const officePrompt: AIPromptFragmentContribution = {
     '操作 Word、Excel 或 PPT 时，先调用 office_inspect 绑定当前可见文档。',
     '写入前必须读取当前文档并复用返回的 revision；读取后用户内容若发生变化，重新读取。',
     'Word 和 Excel 使用 GenOffice 现有编辑批次。',
-    '生成、重做或续写 PPT 前，先用 skill 工具加载 ppt-master-genoffice 技能。',
+    '生成、重做、美化或续写 PPT 前，先用 skill 工具加载 office_ppt_master 技能。',
     '生成、重做或续写演示文稿时，按 PPT Master 的 Plan → Do → Check → Act 工作流执行：'
       + '先提炼听众、目的、一句话结论和逐页叙事，再为每页选择一个语义版式并压缩文案。',
     'PPT 的默认生成入口是 slides_compose_presentation。先调用 slides_read_presentation，'
@@ -38,55 +41,36 @@ const officePrompt: AIPromptFragmentContribution = {
   ].join('\n'),
 };
 
-const powerpointMasterSkill: AISkillContribution = {
-  id: 'office-ppt-master-genoffice',
-  name: 'ppt-master-genoffice',
-  description:
-    '采用 PPT Master Skill 的叙事规划、页面角色、视觉层级与质量检查方法，'
-    + '通过 slides_compose_presentation 调用 GenOffice 生成原生可编辑 PPTX。',
-  source: 'application',
-  userInvocable: true,
-  instructions: [
-    '# PPT Master for GenOffice',
-    '',
-    '此技能只采用 PPT Master 的工作方法，不执行其 Python、SVG 或 PPTX 导出脚本。'
-      + '演示文稿必须通过 Office MCP 工具生成。',
-    '',
-    '## 1. Plan',
-    '',
-    '1. 明确听众、演示目的、期望行动和一句话核心结论。',
-    '2. 先列完整页面顺序，再写文案。每页只承担一个沟通任务。',
-    '3. 为每页选择语义版式：cover、section、statement、bullets、cards、comparison、'
-      + 'timeline、metrics、chart、table、quote 或 closing。',
-    '4. 证据优先使用原生 chart/table。没有数据时使用 cards、comparison、timeline 或 metrics，'
-      + '不要虚构图表。',
-    '5. 检查全稿节奏：封面要明确承诺，章节页负责转向，内容页推进论证，结束页给出下一步。'
-      + '避免连续多页使用相同构图。',
-    '',
-    '## 2. Do',
-    '',
-    '1. 调用 office_inspect 绑定当前 PPT。',
-    '2. 调用 slides_read_presentation 获取 revision，并参考现有内容和页数决定 replace 或 append。',
-    '3. 调用 slides_compose_presentation，把完整演示文稿计划放进 presentation 参数。',
-    '4. 文案要短而具体。标题表达判断，正文补充证据或行动，不要把讲稿塞进页面。',
-    '5. 使用主题、字体角色和主次色建立一致层级。中文默认使用 Microsoft YaHei UI，'
-      + '英文展示字可使用 Aptos Display。',
-    '',
-    '## 3. Check',
-    '',
-    '1. 读取工具返回的 validation、diff、revision 和 composition。',
-    '2. 优先处理 high 风险问题，再处理 medium。文字重叠、装饰穿越文字、文字溢出必须先修复。',
-    '3. 信息过多时减少文字、重排页面或拆分内容。不要整体缩小字体掩盖密度问题。',
-    '4. 需要修正时，以新 revision 重新提交完整计划。',
-    '',
-    '## 4. Act',
-    '',
-    '1. 整体生成和重做使用 slides_compose_presentation。',
-    '2. 已生成演示文稿的局部精确修改使用 slides_edit_presentation。',
-    '3. 不生成 Python、SVG、PPTX 打包脚本，不调用 PPT Master exporter。',
-    '4. 最终回复说明页数、页面类型、原生图表/表格和验证结果。',
-  ].join('\n'),
-};
+const fallbackPowerPointMasterInstructions = [
+  '# PPT Master for GenOffice',
+  '',
+  '此技能适配 PPT Master 6.10.1 的规划、设计、文案和审查方法。'
+    + '演示文稿必须通过 GenOffice 原生 Office MCP 工具生成和修改。',
+  '',
+  '1. 明确听众、目标、阅读方式和一句话结论，再规划完整页面顺序。',
+  '2. 每页只承担一个沟通任务，标题表达判断，正文补充证据或行动。',
+  '3. 从 cover、section、statement、bullets、cards、comparison、timeline、'
+    + 'metrics、chart、table、quote、closing 中选择语义版式。',
+  '4. 调用 office_inspect、slides_read_presentation 和 '
+    + 'slides_compose_presentation，使用读取返回的 revision。',
+  '5. 优先修复 validation 中的 high 和 medium 风险，不靠整体缩小文字掩盖内容过量。',
+  '6. 不生成 Python、SVG 或 PPTX 导出脚本。',
+].join('\n');
+
+function createPowerPointMasterSkill(filePath?: string): AISkillContribution {
+  return {
+    id: 'office-ppt-master',
+    name: 'office_ppt_master',
+    description:
+      '基于 PPT Master 6.10.1 的演示规划、内容写作、颜色字体、页面布局与质量审查方法，'
+      + '通过 GenOffice 生成或修改原生可编辑 PPTX。',
+    source: 'plugin:office',
+    userInvocable: true,
+    ...(filePath
+      ? { filePath }
+      : { instructions: fallbackPowerPointMasterInstructions }),
+  };
+}
 
 export function createOfficeMcpContribution(
   dependencies: OfficeAICapabilityDependencies,
@@ -110,7 +94,7 @@ export function createOfficeAICapabilityPack(
 ): AICapabilityPack {
   return {
     prompts: [officePrompt],
-    skills: [powerpointMasterSkill],
+    skills: [createPowerPointMasterSkill(dependencies.skillFilePath)],
     mcpServers: [createOfficeMcpContribution(dependencies)],
   };
 }

@@ -27,3 +27,14 @@ export interface PluginPackageRequest {
   readonly action: 'status' | 'install' | 'remove';
   readonly id?: PluginPackageId;
 }
+
+/**
+ * Narrow Cordis-facing view over installable plugin packages. Runtime plugins
+ * use this to locate package-owned resources without binding to the package
+ * manager implementation.
+ */
+export interface PluginPackageResourceService {
+  available(id: PluginPackageId): boolean;
+  subscribe(listener: () => void): () => void;
+  packageFile(id: PluginPackageId, relativePath: string): string | null | undefined;
+}

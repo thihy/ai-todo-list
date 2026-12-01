@@ -63,6 +63,11 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
     expect(readFileSync(pptMasterLicense, 'utf8')).toContain(
       'Copyright (c) 2025-2026 Hugo He',
     );
+    const pptMasterSkill = resolve(installed, 'skills/office_ppt_master/SKILL.md');
+    expect(existsSync(pptMasterSkill)).toBe(true);
+    expect(readFileSync(pptMasterSkill, 'utf8')).toContain(
+      'upstream_version: "6.10.1"',
+    );
     try {
       await win.evaluate(async () => {
         await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });

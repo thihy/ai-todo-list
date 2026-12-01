@@ -43,27 +43,27 @@ it('loads plugin skill packages with source labels and deterministic precedence'
       },
       {
         id: 'office-ppt',
-        name: 'ppt-master',
+        name: 'office_ppt_master',
         description: 'Presentation workflow',
-        filePath: '/plugins/office/skills/ppt-master/SKILL.md',
+        filePath: '/plugins/office/skills/office_ppt_master/SKILL.md',
         source: 'plugin:office',
       },
     ]);
-    expect(contributed.map((skill) => skill.name)).toEqual(['ppt-master']);
+    expect(contributed.map((skill) => skill.name)).toEqual(['office_ppt_master']);
 
     expect(contributedFileSkills([
       {
         id: 'office-ppt',
-        name: 'ppt-master',
+        name: 'office_ppt_master',
         description: 'Presentation workflow',
-        filePath: '/plugins/office/skills/ppt-master/SKILL.md',
+        filePath: '/plugins/office/skills/office_ppt_master/SKILL.md',
         source: 'plugin:office',
       },
     ])).toEqual([
       expect.objectContaining({
-        name: 'ppt-master',
-        filePath: '/plugins/office/skills/ppt-master/SKILL.md',
-        baseDir: '/plugins/office/skills/ppt-master',
+        name: 'office_ppt_master',
+        filePath: '/plugins/office/skills/office_ppt_master/SKILL.md',
+        baseDir: '/plugins/office/skills/office_ppt_master',
         sourceInfo: expect.objectContaining({ source: 'plugin:office' }),
       }),
     ]);
@@ -80,8 +80,8 @@ it('loads plugin skill packages with source labels and deterministic precedence'
         userInvocable: true,
       }),
       expect.objectContaining({
-        name: 'ppt-master',
-        path: '/plugins/office/skills/ppt-master/SKILL.md',
+        name: 'office_ppt_master',
+        path: '/plugins/office/skills/office_ppt_master/SKILL.md',
         source: 'plugin:office',
         userInvocable: true,
       }),

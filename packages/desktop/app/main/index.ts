@@ -22,6 +22,7 @@ import {
   APP_SERVICE_KEYS,
   DRAWING_EXTENSION_SERVICE_ID,
   type AICapabilityPack,
+  type PluginPackageResourceService,
   type DrawingExtensionService,
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
@@ -86,6 +87,8 @@ import { TaskFileIndex } from './files/task-files';
 import { InboxStore } from './files/inbox';
 import * as composerInbox from './ai/composer-inbox';
 import { startCoreServices, type CoreServicesRuntime } from './cordis/core-services';
+import { createPluginPackageResourcePlugin } from './cordis/plugin-package-service';
+import { createOfficeCapabilitiesPlugin } from './cordis/office-capabilities-plugin';
 import { TrayController } from './tray/tray';
 import { ClipboardWatcher } from './clipboard/watcher';
 import { installAppMenu } from './menu';
@@ -308,12 +311,21 @@ function bootstrap(userDataDir: string): void {
         officeOpener ??= import(
           pathToFileURL(join(__dirname, 'office-host.js')).href
         ).then(module => {
+          const packageResources =
+            coreRuntime.application.ctx.get<PluginPackageResourceService>(
+              APP_SERVICE_KEYS.pluginPackages,
+            );
+          if (!packageResources) throw new Error('plugin.packages is unavailable');
           const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
             main,
             __dirname,
             (editorSession: Electron.Session) =>
               installApplicationProtocol(editorSession.protocol, rendererAssets),
-            { focusedPath: () => focusedOfficePath() },
+            {
+              focusedPath: () => focusedOfficePath(),
+              resolveResource: relativePath =>
+                packageResources.packageFile('office', relativePath) ?? undefined,
+            },
           );
           officeAttachReady = true;
           return embedder;
@@ -462,40 +474,6 @@ function bootstrap(userDataDir: string): void {
         }
         return join(resolveTaskDir(focus.todoId), focus.documentFileName);
       };
-
-      const aiTools = coreRuntime.application.ctx.get(APP_SERVICE_KEYS.aiTools);
-      if (!aiTools) throw new Error('ai.tools is unavailable');
-      let disposeOfficeAIPack: (() => void | Promise<void>) | undefined;
-      let officeCapabilitySync = Promise.resolve();
-      let officeCapabilitiesShuttingDown = false;
-      const syncOfficeCapabilities = (): Promise<void> => {
-        officeCapabilitySync = officeCapabilitySync.then(async () => {
-          if (officeCapabilitiesShuttingDown) return;
-          if (!pluginPackages.available('office')) {
-            const dispose = disposeOfficeAIPack;
-            disposeOfficeAIPack = undefined;
-            await dispose?.();
-            return;
-          }
-          if (disposeOfficeAIPack) return;
-          const opener = await loadOfficeOpener();
-          if (officeCapabilitiesShuttingDown) return;
-          const pack = opener.createAICapabilityPack();
-          if (!pack) throw new Error('Office AI 能力包不可用');
-          disposeOfficeAIPack = aiTools.registerPack(pack);
-        }).catch(error => {
-          logger.warn(
-            `editor-office AI capabilities: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-        });
-        return officeCapabilitySync;
-      };
-      const unsubscribeOfficeCapabilities = pluginPackages.subscribe(() => {
-        void syncOfficeCapabilities();
-      });
-      await syncOfficeCapabilities();
 
       const repo = new TodoRepo((names) => tags.activateUsedNames(names), {
         store: taskMeta,
@@ -769,6 +747,7 @@ function bootstrap(userDataDir: string): void {
               collectIpcHandlerContributions(registerUpdaterHandlers),
             ),
           ),
+          pluginPackages: createPluginPackageResourcePlugin(pluginPackages),
         },
       );
       if (coreBackgroundPlugins.startup.state === 'failed') {
@@ -896,6 +875,19 @@ function bootstrap(userDataDir: string): void {
           APP_SERVICE_KEYS.aiCompletion,
           APP_SERVICE_KEYS.documentImporters,
           APP_SERVICE_KEYS.documentEditors,
+        ],
+      }, {
+        id: 'editor-office',
+        plugin: createOfficeCapabilitiesPlugin({
+          availability: pluginPackages,
+          loadPack: async () => (await loadOfficeOpener()).createAICapabilityPack(),
+          onError: error => logger.warn(
+            `editor-office AI capabilities: ${error.message}`,
+          ),
+        }),
+        requiredServices: [
+          APP_SERVICE_KEYS.aiTools,
+          APP_SERVICE_KEYS.pluginPackages,
         ],
       }];
       optionalPluginsStart = startDesktopOptionalPlugins(
@@ -1147,11 +1139,6 @@ function bootstrap(userDataDir: string): void {
             return false;
           }
           try {
-            officeCapabilitiesShuttingDown = true;
-            unsubscribeOfficeCapabilities();
-            await officeCapabilitySync;
-            await disposeOfficeAIPack?.();
-            disposeOfficeAIPack = undefined;
             const plugins = await optionalPluginsStart;
             await (plugins ?? optionalPlugins)?.dispose();
             if (officeOpener) (await officeOpener).dispose();

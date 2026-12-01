@@ -44,7 +44,7 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 | `micromark-util-symbol` | `2.0.1` | `MIT` |
 | `nanoid` | `5.1.16` | `MIT` |
 | `pdf-lib` | `1.17.1` | `MIT` |
-| `ppt-master`（GenOffice 适配版 / GenOffice adaptation） | `6.7.3` | `MIT` |
+| `ppt-master`（GenOffice 适配版 / GenOffice adaptation） | `6.10.1` | `MIT` |
 | `re2js` | `2.9.1` | `MIT` |
 | `react` | `18.3.1` | `MIT` |
 | `react-dom` | `18.3.1` | `MIT` |
@@ -56,5 +56,5 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 
 - [Simple Mind Map license](./packages/desktop/app/renderer/public/licenses/simple-mind-map.txt)
 - [GenOffice](https://gitcode.com/IntelliOS/GenOffice) © 2026 Mainfunc, Inc.。OpenDesk Office 集成包 © 2026 BitClub。许可证与上游声明随发行包提供，位于 `licenses/opendesk-office/LICENSE` 和 `licenses/opendesk-office/NOTICE`。
-- [PPT Master](https://github.com/hugohe3/ppt-master) © 2025-2026 Hugo He。项目包含基于 PPT Master `6.7.3`（提交 `622bf0148bca4f697b0184322c7e2aa2a04520a2`）修改并适配 GenOffice 的演示文稿工作流。MIT 许可证文本随 Office 插件提供，位于 [`licenses/ppt-master.txt`](./packages/desktop/app/renderer/public/licenses/ppt-master.txt)。
+- [PPT Master](https://github.com/hugohe3/ppt-master) © 2025-2026 Hugo He。项目包含基于 PPT Master `6.10.1`（提交 `5860bbe22076339160a73f200a0ea02b382fe6ef`）修改并适配 GenOffice 的演示文稿工作流。MIT 许可证文本随 Office 插件提供，位于 [`licenses/ppt-master.txt`](./packages/desktop/app/renderer/public/licenses/ppt-master.txt)。
 - Electron 第三方组件声明随 Electron 发行包提供，文件名为 `LICENSES.chromium.html`。
