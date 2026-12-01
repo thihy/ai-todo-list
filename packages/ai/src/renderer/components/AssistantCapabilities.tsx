@@ -160,8 +160,13 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
     if (source === 'custom') return '全局 / 自定义';
     return source.startsWith('plugin:') ? `插件 · ${source.slice('plugin:'.length)}` : source;
   };
+  const sourceKind = (source: string) => {
+    if (source === 'application') return 'application';
+    if (source === 'custom') return 'custom';
+    return source === 'plugin' || source.startsWith('plugin:') ? 'plugin' : 'other';
+  };
 
-  const renderSkillCard = (item: SkillItem) => <article className="skill-card" key={item.name}>
+  const renderSkillCard = (item: SkillItem) => <article className="skill-card" key={item.name} data-source-kind={sourceKind(item.source)}>
     <div className="skill-card__top">
       <span className="skill-card__icon"><CapabilityIcon kind="skills" /></span>
       <div className="skill-card__heading">
@@ -169,8 +174,8 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
         <span>{sourceLabel(item.source)}</span>
       </div>
     </div>
-    <p>{item.description}</p>
-    {item.path && <details><summary>来源目录</summary><code>{item.path}</code></details>}
+    <p className="skill-card__description">{item.description}</p>
+    {item.path && <details className="skill-card__path"><summary>来源目录</summary><code>{item.path}</code></details>}
     <div className="skill-card__footer">
       <button
         className="btn-secondary"
@@ -202,7 +207,7 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
       ? <div className="capability-skeleton" role="status">正在读取技能…</div>
       : !filtered.length
         ? <div className="capability-empty"><strong>{query ? '没有匹配的技能' : '把常用方法变成技能'}</strong><p>{query ? '试试其他名称或关键词。' : '选择一个包含 SKILL.md 的文件夹，即可安装。'}</p></div>
-        : <div className="skill-grid">{filtered.map(renderSkillCard)}</div>}
+        : <div className="skill-grid">{filtered.map((item) => renderSkillCard(item))}</div>}
     <p className="capability-footnote">来自全局、自定义与已启用插件 · 权限沿用当前会话</p>
   </section>;
 }
