@@ -60,6 +60,11 @@ export interface AISkillContribution {
   readonly name: string;
   readonly description: string;
   readonly instructions?: string;
+  /**
+   * Absolute path to the skill entry document. Plugins use this for packaged
+   * file-backed skills whose references are relative to the skill directory.
+   */
+  readonly filePath?: string;
   readonly source?: string;
   readonly userInvocable?: boolean;
 }

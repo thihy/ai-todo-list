@@ -14,6 +14,7 @@ export * from './document-import.js';
 export * from './document-editors.js';
 export * from './mind-map-numbering.js';
 export * from './pet.js';
+export * from './plugin-packages.js';
 export * from './renderer-contributions.js';
 export * from './renderer-api.js';
 export * from './routes.js';

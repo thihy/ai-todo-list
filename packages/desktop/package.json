@@ -29,6 +29,7 @@
     "@ai-todo/plugin-editor-drawing": "workspace:*",
     "@ai-todo/plugin-editor-mindmap": "workspace:*",
     "@ai-todo/plugin-editor-office": "workspace:*",
+    "@ai-todo/plugin-management": "workspace:*",
     "@ai-todo/kernel": "workspace:*",
     "@ai-todo/platform": "workspace:*",
     "@ai-todo/plugin-automation": "workspace:*",

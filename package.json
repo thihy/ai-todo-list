@@ -12,9 +12,9 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm build && electron-vite preview --skipBuild",
-    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build && node scripts/stage-document-plugins.mjs --thin",
+    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build && node scripts/stage-plugin-packages.mjs --thin",
     "build:packages": "pnpm -r --filter \"./packages/*\" run build",
-    "build:document-plugins": "pnpm build",
+    "build:plugins": "pnpm build",
     "build:release": "pnpm build",
     "manifests:generate": "node scripts/generate-renderer-manifests.mjs",
     "manifests:check": "node scripts/generate-renderer-manifests.mjs --check",
@@ -163,8 +163,8 @@
     ],
     "extraResources": [
       {
-        "from": "out/document-plugins",
-        "to": "document-plugins"
+        "from": "out/plugin-packages",
+        "to": "plugin-packages"
       },
       {
         "from": "node_modules/@bitclub.ai/opendesk-office",

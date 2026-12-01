@@ -4,22 +4,24 @@
   "private": true,
   "type": "module",
   "todoPackage": {
-    "documentPlugin": {
+    "plugin": {
       "id": "office",
-      "manifestExport": "officeManifest",
       "display": {
         "name": "Office",
         "description": "编辑文档、电子表格和演示文稿。",
         "icon": "O"
       },
-      "rendererEntry": "document-plugin-office",
-      "sourceEntry": "src/renderer/payload.tsx",
-      "pages": [
-        "office-word.html",
-        "office-sheets.html",
-        "office-slides.html"
-      ],
-      "publicFiles": ["licenses/ppt-master.txt"]
+      "renderer": {
+        "entry": "document-plugin-office",
+        "source": "src/renderer/payload.tsx",
+        "manifestExport": "officeManifest",
+        "pages": [
+          "office-word.html",
+          "office-sheets.html",
+          "office-slides.html"
+        ],
+        "publicFiles": ["licenses/ppt-master.txt"]
+      }
     },
     "rendererSource": "src/renderer",
     "surfaces": {

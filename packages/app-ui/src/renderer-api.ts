@@ -28,11 +28,12 @@ import type {
   PetSendInput,
   PetSnapshot,
   PetWorkInput,
+  PluginPackageRequest,
+  PluginPackageStatus,
   ProgressLogEntry,
   RendererAppEvent,
   RendererAppEventMap,
   RendererDocumentEditorId,
-  RendererDocumentPluginStatus,
   RendererDrawingMeta,
   RendererInboxAttachment,
   RendererIpcResult,
@@ -85,6 +86,7 @@ export interface RendererTodoListApi {
   readonly skill: {
     list(): Promise<RendererIpcResult<SkillItem[]>>;
     install(source?: string): Promise<RendererIpcResult<SkillItem | null>>;
+    installBundled(name: string): Promise<RendererIpcResult<{ name: string; path: string }>>;
     commands(conversationId?: string): Promise<RendererIpcResult<AssistantCommand[]>>;
   };
   readonly automation: {
@@ -346,10 +348,9 @@ export interface RendererTodoListApi {
     confirm(req: { preset: string }): Promise<RendererIpcResult<{ confirmed: boolean }>>;
   };
   readonly app: {
-    documentPlugins(request: {
-      action: 'status' | 'install' | 'remove';
-      id?: RendererDocumentEditorId;
-    }): Promise<RendererIpcResult<RendererDocumentPluginStatus>>;
+    pluginPackages(
+      request: PluginPackageRequest,
+    ): Promise<RendererIpcResult<PluginPackageStatus>>;
     setFocus(focus: AppFocus | null): Promise<RendererIpcResult>;
     setTitleBarOverlay(opts: { dim: boolean }): Promise<RendererIpcResult>;
     compact(enabled: boolean, todoId?: string): Promise<RendererIpcResult<void>>;
