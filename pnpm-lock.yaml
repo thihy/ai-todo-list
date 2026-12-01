@@ -22,6 +22,9 @@ importers:
       '@ai-todo/plugin-editor-office':
         specifier: workspace:*
         version: link:packages/plugin-editor-office
+      '@ai-todo/plugin-github':
+        specifier: workspace:*
+        version: link:packages/plugin-github
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
         version: 0.3.9(patch_hash=af7fd3147353bb9a65595f8cd315e64429d4371bd0f70c972035bc2568da9b8e)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
@@ -521,6 +524,12 @@ importers:
       electron:
         specifier: ^44.10.1
         version: 44.10.1
+
+  packages/plugin-github:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
   packages/plugin-pet:
     dependencies:

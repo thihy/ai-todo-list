@@ -124,6 +124,10 @@ export class DocumentPluginStore {
     return Object.hasOwn(this.inventory, id) && this.installed.has(id);
   }
 
+  capabilities(id: DocumentPluginId): Readonly<Record<string, unknown>> | null {
+    return this.inventory[id]?.capabilities ?? null;
+  }
+
   has(id: DocumentPluginId): boolean {
     return Object.hasOwn(this.inventory, id);
   }

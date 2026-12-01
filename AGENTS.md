@@ -271,6 +271,7 @@ When changing a contract, update all relevant layers:
 | AI-create envelope | `packages/desktop/app/shared/task-creation.ts`, AI handler/runtime, history decoding, tests |
 | AI behavior | `resources/ai/system-prompt.md` and matching tool descriptions |
 | AI intent triage | `resources/ai/system-prompt.md` → `意图判断`, `todo_create` / `todo_update` / `todo_search` / `app_currentContext` descriptions, `tests/unit/ai-persona-intent-triage.spec.ts` |
+| Plugin MCP/CLI capability | `packages/contracts/src/plugin-packages.ts`, `packages/desktop/app/main/plugin-capabilities/*`, `packages/desktop/app/main/ipc/plugin-capability-handlers.ts`; credentials stay in `config.json` |
 | Storage path | `TaskMetaStore` / `TaskDirectoryStore` and every file store; never add a separate title resolver |
 | Task metadata | `packages/desktop/app/main/files/task-meta.ts` (`todo.json`) |
 | Task repository | `packages/desktop/app/main/files/task-repo.ts`; `packages/desktop/app/main/files/todo-repo.ts` is only a thin facade over it |

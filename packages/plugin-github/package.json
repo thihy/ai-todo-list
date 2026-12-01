@@ -1,0 +1,90 @@
+{
+  "name": "@ai-todo/plugin-github",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub MCP and gh CLI capability package",
+  "exports": {
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "todoPackage": {
+    "surface": "renderer",
+    "documentPlugin": {
+      "id": "github",
+      "manifestExport": "githubManifest",
+      "display": {
+        "name": "GitHub",
+        "description": "通过授权后的 MCP 或 GitHub CLI 访问仓库、Issue 与 PR。",
+        "icon": "GH"
+      },
+      "rendererEntry": "document-plugin-github",
+      "sourceEntry": "src/document-plugin-github.ts",
+      "capabilities": {
+        "aiCapabilities": {
+          "mcpServers": [
+            {
+              "kind": "mcp",
+              "id": "remote",
+              "name": "GitHub MCP",
+              "version": "1.0.0",
+              "url": "https://api.githubcopilot.com/mcp/",
+              "timeoutMs": 60000,
+              "permissionTier": "block",
+              "oauth2": {
+                "authorizationUrl": "https://github.com/login/oauth/authorize",
+                "tokenUrl": "https://github.com/login/oauth/access_token",
+                "clientId": "REPLACE_WITH_GITHUB_APP_CLIENT_ID",
+                "scopes": ["repo", "read:user"]
+              }
+            }
+          ],
+          "cli": [
+            {
+              "kind": "cli",
+              "id": "gh_cli",
+              "name": "GitHub CLI",
+              "description": "Execute reviewed gh commands. Run gh auth login outside AI chat first.",
+              "command": ["gh"],
+              "tools": [
+                {
+                  "name": "auth_status",
+                  "description": "Check the local gh authentication state.",
+                  "command": ["gh", "auth", "status"],
+                  "permissionTier": "auto",
+                  "timeoutMs": 15000
+                },
+                {
+                  "name": "repo_list",
+                  "description": "List repositories visible to gh auth.",
+                  "command": ["gh", "repo", "list"],
+                  "permissionTier": "auto",
+                  "timeoutMs": 30000
+                },
+                {
+                  "name": "api",
+                  "description": "Call one GitHub REST/GraphQL endpoint through gh api. Use only when the user asks for GitHub data or explicitly confirms a mutation.",
+                  "command": ["gh", "api"],
+                  "permissionTier": "block",
+                  "timeoutMs": 60000,
+                  "stdin": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

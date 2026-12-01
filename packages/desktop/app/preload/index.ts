@@ -198,6 +198,7 @@ const api: TodoListApi = {
   },
   app: {
     documentPlugins: request => invoke('app.documentPlugins', request),
+    pluginCapabilities: request => invoke('plugin.capabilities', request),
     compact: (enabled, todoId) => invoke('app.compact', { enabled, todoId }),
     compactSize: (count) => invoke('app.compactSize', { count }),
     compactConfigure: (patch) => invoke('app.compactConfigure', patch),

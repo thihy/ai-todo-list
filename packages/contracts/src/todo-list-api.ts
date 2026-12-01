@@ -340,6 +340,7 @@ export interface TodoListApi {
   };
   app: {
     documentPlugins(request: IpcRequest<'app.documentPlugins'>): Promise<IpcResponse<'app.documentPlugins'>>;
+    pluginCapabilities(request: IpcRequest<'plugin.capabilities'>): Promise<IpcResponse<'plugin.capabilities'>>;
     compact(enabled: boolean, todoId?: string): Promise<IpcResponse<'app.compact'>>;
     compactSize(count: number): Promise<IpcResponse<'app.compactSize'>>;
     compactConfigure(patch: { enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }): Promise<IpcResponse<'app.compactConfigure'>>;

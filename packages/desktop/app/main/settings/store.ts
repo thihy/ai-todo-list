@@ -21,6 +21,7 @@ import { ensureAIWorkspace } from '../ai/workspace';
 import { normaliseModelTokenLimits, resolveModelTokenLimits, validateModelLimitsMap, type ModelTokenLimits } from '../../shared/model-token-limits';
 import { validateShellExecutionMode, type SandboxNetworkMode, type ShellExecutionMode } from '../../shared/shell-execution';
 import type { AppLogLevel, AppSettingsChange } from '@ai-todo/contracts';
+import type { PluginOAuth2TokenRecord } from '@ai-todo/contracts';
 
 export interface PersistedSettings {
   calendarDays?: import('@ai-todo/contracts').CalendarDayMarks;
@@ -95,6 +96,8 @@ export interface PersistedSettings {
   maxConversations: number;
 
   aiGrantedTools: Record<string, 'session' | 'always'>;
+  /** OAuth credentials for installed plugin capability endpoints. */
+  pluginCredentials: Record<string, PluginOAuth2TokenRecord>;
 
   aiWorkspaceDir: string | null;
   aiEnterAction: 'queue' | 'steer';
@@ -132,6 +135,7 @@ const DEFAULTS: PersistedSettings = {
   autoUpdate: false,
   maxConversations: 100,
   aiGrantedTools: {},
+  pluginCredentials: {},
   aiWorkspaceDir: null,
   aiEnterAction: 'queue',
   sandboxWriteDirs: [],
@@ -295,6 +299,9 @@ export class SettingsStore {
       merged.tags = normaliseTagCatalog(raw.tags);
       merged.aiEnterAction = raw.aiEnterAction === 'steer' ? 'steer' : 'queue';
       merged.compactWindow = normaliseCompactPreferences(raw.compactWindow);
+      if (!raw.pluginCredentials || typeof raw.pluginCredentials !== 'object' || Array.isArray(raw.pluginCredentials)) {
+        merged.pluginCredentials = {};
+      }
       try {
         Object.assign(merged, validateFileAccessPatch(raw));
       } catch {

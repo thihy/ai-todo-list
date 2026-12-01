@@ -563,6 +563,10 @@ export interface IpcRegistry {
     { action: 'status' | 'install' | 'remove'; id?: string },
     IpcResult<import('./renderer-api.js').RendererDocumentPluginStatus>
   >;
+  'plugin.capabilities': IpcChannel<
+    import('./plugin-packages.js').PluginCapabilityRequest,
+    IpcResult<import('./plugin-packages.js').PluginCapabilityResponse>
+  >;
   'app.compactSize': IpcChannel<{ count: number }, IpcResult<void>>;
   'app.compactConfigure': IpcChannel<{ enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }, IpcResult<import('./compact-preferences.js').CompactPreferences>>;
   'app.compactMenu': IpcChannel<undefined, IpcResult<void>>;

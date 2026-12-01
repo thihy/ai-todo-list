@@ -149,6 +149,7 @@ const RUNTIME_CHANNEL_KEYS = [
   'app.popupMenu',
   'app.compact',
   'app.documentPlugins',
+  'plugin.capabilities',
   'app.compactSize',
   'app.compactConfigure',
   'app.compactMenu',

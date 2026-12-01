@@ -1,6 +1,6 @@
 // Single source of truth for IPC handlers wiring, window factory, lifecycle.
 
-import { app, BrowserWindow, protocol, net, webContents } from 'electron';
+import { app, BrowserWindow, protocol, net, shell, webContents } from 'electron';
 import {
   configureApplicationIdentity,
   createMainWindow as createPlatformMainWindow,
@@ -45,6 +45,9 @@ import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
 import { officeFileTypes } from './files/office-templates';
 import { registerDocumentPluginHandlers } from './ipc/document-plugin-handlers';
+import { registerPluginCapabilityHandlers } from './ipc/plugin-capability-handlers';
+import { createPluginCapabilityRuntime } from './plugin-capabilities/provider';
+import { createPluginOAuthService, settingsPluginCredentialPersistence } from './plugin-capabilities/oauth';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
 import { registerHealthHandlers } from './ipc/health-handler';
 import { registerUpdaterHandlers } from './ipc/updater-handler';
@@ -267,6 +270,21 @@ function bootstrap(userDataDir: string): void {
       const defaultPluginSource = existsSync(stagedPlugins) ? stagedPlugins : undefined;
       await plugins.initialize(defaultPluginSource, stagedPlugins);
       coreHandlers.capture(() => registerDocumentPluginHandlers(plugins, defaultPluginSource));
+      const pluginCapabilityRuntime = createPluginCapabilityRuntime({
+        catalog: plugins,
+        oauth: createPluginOAuthService({
+          persistence: settingsPluginCredentialPersistence(settings),
+          openExternal: url => void shell.openExternal(url),
+        }),
+        onError: error => logger.warn(`plugin AI capabilities: ${
+          error instanceof Error ? error.message : String(error)
+        }`),
+      });
+      coreHandlers.capture(() => registerPluginCapabilityHandlers(pluginCapabilityRuntime));
+      coreRuntime.application.ctx.provide(
+        APP_SERVICE_KEYS.pluginCapabilities,
+        pluginCapabilityRuntime,
+      );
       const rendererAssets = {
         rendererRoot,
         resolveAsset: (relativePath: string) => plugins.asset(relativePath),
@@ -469,6 +487,29 @@ function bootstrap(userDataDir: string): void {
         void syncOfficeCapabilities();
       });
       await syncOfficeCapabilities();
+
+      let disposePluginCapabilityPack: (() => void | Promise<void>) | undefined;
+      let pluginCapabilitySync = Promise.resolve();
+      let pluginCapabilitiesShuttingDown = false;
+      const syncPluginCapabilities = (): Promise<void> => {
+        pluginCapabilitySync = pluginCapabilitySync.then(async () => {
+          if (pluginCapabilitiesShuttingDown) return;
+          const dispose = disposePluginCapabilityPack;
+          disposePluginCapabilityPack = undefined;
+          await dispose?.();
+          const pack = pluginCapabilityRuntime.pack();
+          if (pack) disposePluginCapabilityPack = aiTools.registerPack(pack);
+        }).catch(error => {
+          logger.warn(`plugin capability pack: ${
+            error instanceof Error ? error.message : String(error)
+          }`);
+        });
+        return pluginCapabilitySync;
+      };
+      const unsubscribePluginCapabilities = pluginCapabilityRuntime.subscribe(() => {
+        void syncPluginCapabilities();
+      });
+      await syncPluginCapabilities();
 
       const repo = new TodoRepo((names) => tags.activateUsedNames(names), {
         store: taskMeta,
@@ -1123,6 +1164,12 @@ function bootstrap(userDataDir: string): void {
             await officeCapabilitySync;
             await disposeOfficeAIPack?.();
             disposeOfficeAIPack = undefined;
+            pluginCapabilitiesShuttingDown = true;
+            unsubscribePluginCapabilities();
+            await pluginCapabilitySync;
+            await disposePluginCapabilityPack?.();
+            disposePluginCapabilityPack = undefined;
+            await pluginCapabilityRuntime.dispose();
             const plugins = await optionalPluginsStart;
             await (plugins ?? optionalPlugins)?.dispose();
             if (officeOpener) (await officeOpener).dispose();
