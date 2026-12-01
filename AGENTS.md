@@ -117,7 +117,10 @@ Important implementation points:
 - Conversation storage: `packages/desktop/app/main/files/conversation-store.ts`
   (`ConversationStore`)
 - Task data auto-commit (only when `<dataDir>/todos` is a Git repo):
-  `packages/desktop/app/main/files/task-auto-commit.ts`
+  `packages/desktop/app/main/files/task-auto-commit.ts`. Text and JSON use the
+  normal debounce; Office binary containers (`.doc`, `.docx`, `.xls`, `.xlsx`,
+  `.ppt`, `.pptx`) are committed at most once per hour and are excluded from
+  ordinary text commits.
 - Workspace resolution: `packages/desktop/app/main/ai/workspace.ts`
 - Pet state files: `packages/desktop/app/main/pet/pet-store.ts`
 - Data-layout version constant: `DATA_LAYOUT_VERSION` in

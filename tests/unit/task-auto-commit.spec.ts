@@ -1,14 +1,15 @@
-// 任务数据自动提交：写入触发 + 定时兜底。
+// 任务数据自动提交：文本高频、Office 二进制低频。
 //
 // 契约：
 //   - 目录里没有 .git 时完全不启用（不监听、不提交）
-//   - 写入后防抖提交；没有改动时不产生空提交
+//   - 文本/JSON 写入后防抖提交；没有改动时不产生空提交
+//   - Office 二进制不会被文本提交顺带带走，只在到达间隔后提交
 //   - 定时器能补上监听漏掉的改动
 //   - 提交失败只影响自己，不抛给调用方
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TaskAutoCommit } from '../../packages/desktop/app/main/files/task-auto-commit';
@@ -16,7 +17,15 @@ import { TaskAutoCommit } from '../../packages/desktop/app/main/files/task-auto-
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const waitFor = async (predicate: () => boolean, timeoutMs = 5_000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error('timed out waiting for condition');
+    await sleep(50);
+  }
+};
 
 describe('任务数据自动提交', () => {
   let dir: string;
@@ -40,8 +49,7 @@ describe('任务数据自动提交', () => {
     git(repo, 'commit', '-q', '-m', 'init');
   };
 
-  const commitCount = () =>
-    Number(git(repo, 'rev-list', '--count', 'HEAD').trim());
+  const commitCount = () => Number(git(repo, 'rev-list', '--count', 'HEAD').trim());
 
   it('目录不是 Git 仓库时不启用', () => {
     const auto = new TaskAutoCommit(repo);
@@ -55,14 +63,56 @@ describe('任务数据自动提交', () => {
     const auto = new TaskAutoCommit(repo, { debounceMs: 60, intervalMs: 0 });
     expect(auto.enabled).toBe(true);
     auto.start();
-    const before = commitCount();
+    try {
+      const before = commitCount();
+      writeFileSync(join(repo, 'todo.json'), '{"id":"y"}', 'utf8');
+      await waitFor(() => commitCount() === before + 1);
 
-    writeFileSync(join(repo, 'todo.json'), '{"id":"y"}', 'utf8');
-    await sleep(600);
+      expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+    } finally {
+      auto.stop();
+    }
+  });
+
+  it('文本提交不会顺带提交 Office 二进制文件', async () => {
+    makeRepo();
+    const auto = new TaskAutoCommit(repo, {
+      debounceMs: 60_000,
+      intervalMs: 0,
+      binaryIntervalMs: 60_000,
+    });
+    const before = commitCount();
+    mkdirSync(join(repo, 'docs'));
+
+    writeFileSync(join(repo, 'docs', 'plan.docx'), Buffer.from([1, 2, 3]));
+    writeFileSync(join(repo, 'todo.json'), '{"id":"text"}', 'utf8');
+    expect(await auto.commit()).toBe(true);
 
     expect(commitCount()).toBe(before + 1);
-    expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+    expect(git(repo, 'status', '--porcelain', '--untracked-files=all')).toContain('docs/plan.docx');
+    expect(git(repo, 'show', '--name-only', '--pretty=format:', 'HEAD')).not.toContain(
+      'docs/plan.docx',
+    );
     auto.stop();
+  });
+
+  it('Office 二进制按独立间隔提交', async () => {
+    makeRepo();
+    const auto = new TaskAutoCommit(repo, {
+      debounceMs: 60_000,
+      intervalMs: 0,
+      binaryIntervalMs: 120,
+    });
+    auto.start();
+    try {
+      const before = commitCount();
+      writeFileSync(join(repo, 'deck.pptx'), Buffer.from([4, 5, 6]));
+      await waitFor(() => commitCount() === before + 1);
+
+      expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+    } finally {
+      auto.stop();
+    }
   });
 
   it('没有改动时不产生空提交', async () => {
@@ -82,13 +132,13 @@ describe('任务数据自动提交', () => {
     // debounce 设得很大，只靠定时器提交。
     const auto = new TaskAutoCommit(repo, { debounceMs: 60_000, intervalMs: 120 });
     auto.start();
-    const before = commitCount();
-
-    writeFileSync(join(repo, 'todo.json'), '{"id":"z"}', 'utf8');
-    await sleep(900);
-
-    expect(commitCount()).toBe(before + 1);
-    auto.stop();
+    try {
+      const before = commitCount();
+      writeFileSync(join(repo, 'todo.json'), '{"id":"z"}', 'utf8');
+      await waitFor(() => commitCount() === before + 1);
+    } finally {
+      auto.stop();
+    }
   });
 
   it('flush 在退出前提交未落盘的改动', async () => {
