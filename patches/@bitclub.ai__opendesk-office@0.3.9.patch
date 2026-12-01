@@ -12,6 +12,74 @@ index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..6ec6a4639f16bade13b0648a9df2369a
  var INSTALLED3 = Symbol.for("genoffice.drop-open-installed");
  
  // dist/vendor/packages/electron-utils/src/safe-external-url.ts
+@@ -230802,34 +230802,24 @@ function recordPaste(clip, targetKey) {
+ }
+ 
+ // dist/vendor/apps/slides/src/main/element-clipboard.ts
+-import { clipboard, nativeImage } from "electron";
+-var ELEMENT_CLIPBOARD_FORMAT = "io.genoffice.slides.elements";
++import { clipboard, ClipboardItem, nativeImage } from "electron";
++var SLIDE_CLIPBOARD_MARKER = "<span data-opendesk-slide-clipboard=\"true\"></span>";
+ var MAX_TOKEN_LENGTH = 256;
+ var MAX_PNG_BASE64_LENGTH = 40 * 1024 * 1024;
+ function isElementClipboardToken(value) {
+   return typeof value === "string" && value.length > 0 && value.length <= MAX_TOKEN_LENGTH;
+ }
+-function markerBufferMatches(token) {
+-  try {
+-    return clipboard.readBuffer(ELEMENT_CLIPBOARD_FORMAT).equals(Buffer.from(token));
+-  } catch {
+-    return false;
+-  }
++function elementClipboardMarker(token) {
++  return '<span data-opendesk-element-clipboard="' + encodeURIComponent(token) + '"></span>';
+ }
+-function markerHtmlMatches(token) {
+-  try {
+-    const encodedToken = encodeURIComponent(token);
+-    const images = clipboard.readHTML().matchAll(/<img\b[^>]*\bdata-genoffice-slides-elements\s*=\s*"([^"]*)"[^>]*>/gi);
+-    return [...images].some((match) => match[1] === encodedToken);
+-  } catch {
+-    return false;
+-  }
++async function clipboardType(items, type) {
++  return items.find((item) => item.types.includes(type))?.getType(type);
+ }
+-function elementClipboardMarkerMatches(token) {
+-  return isElementClipboardToken(token) && (markerBufferMatches(token) || markerHtmlMatches(token));
++async function clipboardHtml(items) {
++  return (await (await clipboardType(items, "text/html"))?.text()) ?? "";
+ }
+-function canWriteElementClipboardImage(current, senderId, token) {
+-  return isElementClipboardToken(token) && current?.senderId === senderId && current.token === token && elementClipboardMarkerMatches(token);
++function elementClipboardMarkerMatches(token, html) {
++  return isElementClipboardToken(token) && html.includes(elementClipboardMarker(token));
+ }
+ function decodePngBase64(pngBase64) {
+   if (typeof pngBase64 !== "string" || pngBase64.length === 0 || pngBase64.length > MAX_PNG_BASE64_LENGTH || pngBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(pngBase64)) {
+@@ -230838,7 +230828,7 @@ function decodePngBase64(pngBase64) {
+   const bytes = Buffer.from(pngBase64, "base64");
+   return bytes.length ? bytes : null;
+ }
+-function writeElementClipboardImage(token, pngBase64) {
++async function writeElementClipboardImage(token, pngBase64) {
+   if (!isElementClipboardToken(token)) return false;
+   const bytes = decodePngBase64(pngBase64);
+   if (!bytes) return false;
+@@ -230848,8 +230838,11 @@ function writeElementClipboardImage(token, pngBase64) {
+     const normalizedPng = decoded.toPNG();
+     if (!normalizedPng.length) return false;
+     const html = `<img src="data:image/png;base64,${normalizedPng.toString("base64")}" data-genoffice-slides-elements="${encodeURIComponent(token)}">`;
+-    if (!elementClipboardMarkerMatches(token)) return false;
+-    clipboard.write({ image: decoded, html });
++    if (!elementClipboardMarkerMatches(token, await clipboardHtml(await clipboard.read()))) return false;
++    await clipboard.write([new ClipboardItem({
++      "image/png": new Blob([normalizedPng], { type: "image/png" }),
++      "text/html": html + elementClipboardMarker(token)
++    })]);
+     return true;
+   } catch {
+     return false;
 @@ -232474,7 +232475,7 @@ async function createHarfBuzz(moduleArg = {}) {
  var harfbuzz_default = createHarfBuzz;
  
@@ -21,6 +89,87 @@ index 6eb2b6b8cf9b0467fda4da904cf2ffbc2df42d67..6ec6a4639f16bade13b0648a9df2369a
  var SCRIPT_RES = [
    ["arabic", /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/],
    ["hebrew", /[\u0590-\u05ff\ufb1d-\ufb4f]/],
+@@ -241622,7 +241615,7 @@ function registerSlidesIpc(mediaProtocol) {
+       index: op.sourceIndex + 1
+     };
+   });
+-  ipcMain3.handle("slides:copy-slides", (e, op) => {
++  ipcMain3.handle("slides:copy-slides", async (e, op) => {
+     const session = sessions.get(e.sender.id);
+     if (!session || !op.slideIndexes.length) return false;
+     const bundles = [];
+@@ -241633,7 +241626,7 @@ function registerSlidesIpc(mediaProtocol) {
+     }
+     const pngs = op.pngs?.length === bundles.length ? op.pngs : void 0;
+     slideClipboard = { bundles, ...pngs ? { pngs } : {} };
+-    clipboard2.writeBuffer("ai.bitclub.open-slides.slide", Buffer.from("1"));
++    await clipboard2.write([new ClipboardItem({ "text/html": SLIDE_CLIPBOARD_MARKER })]);
+     return true;
+   });
+   ipcMain3.handle("slides:has-slide-clipboard", () => slideClipboard !== null);
+@@ -242398,30 +242391,25 @@ function registerSlidesIpc(mediaProtocol) {
+       return r ? rebuildSlide(session, op.slideIndex) : null;
+     }
+   );
+-  const clipboardMarker = (format2) => {
+-    try {
+-      return clipboard2.readBuffer(format2).length > 0;
+-    } catch {
+-      return false;
+-    }
+-  };
+-  ipcMain3.handle("slides:clipboard-external", () => {
+-    if (slideClipboard && clipboardMarker("io.genoffice.slides.slide")) return { kind: "slide" };
+-    if (elementClipboard && elementClipboardMarkerMatches(elementClipboard.token))
+-      return { kind: "internal" };
+-    const img = clipboard2.readImage();
+-    if (!img.isEmpty()) return { kind: "image", base64: img.toPNG().toString("base64"), ext: "png" };
+-    const text = clipboard2.readText();
+-    if (text.trim()) return { kind: "text", text };
+-    return { kind: "none" };
++  ipcMain3.handle("slides:clipboard-external", async () => {
++    const items = await clipboard2.read();
++    const html = await clipboardHtml(items);
++    if (slideClipboard && html.includes(SLIDE_CLIPBOARD_MARKER)) return { kind: "slide" };
++    if (elementClipboard && elementClipboardMarkerMatches(elementClipboard.token, html)) return { kind: "internal" };
++    const image = await clipboardType(items, "image/png");
++    if (image) return { kind: "image", base64: Buffer.from(await image.arrayBuffer()).toString("base64"), ext: "png" };
++    const text = (await (await clipboardType(items, "text/plain"))?.text()) ?? "";
++    return text.trim() ? { kind: "text", text } : { kind: "none" };
+   });
+-  ipcMain3.handle("slides:clipboard-probe", () => {
+-    if (slideClipboard && clipboardMarker("io.genoffice.slides.slide")) return true;
+-    if (elementClipboard && elementClipboardMarkerMatches(elementClipboard.token)) return true;
+-    if (clipboard2.availableFormats().some((f) => f.startsWith("image/"))) return true;
+-    return clipboard2.readText().trim().length > 0;
++  ipcMain3.handle("slides:clipboard-probe", async () => {
++    const items = await clipboard2.read();
++    const html = await clipboardHtml(items);
++    if (slideClipboard && html.includes(SLIDE_CLIPBOARD_MARKER)) return true;
++    if (elementClipboard && elementClipboardMarkerMatches(elementClipboard.token, html)) return true;
++    if (items.some((item) => item.types.includes("image/png"))) return true;
++    return ((await (await clipboardType(items, "text/plain"))?.text()) ?? "").trim().length > 0;
+   });
+-  ipcMain3.handle("slides:copy-elements", (e, op) => {
++  ipcMain3.handle("slides:copy-elements", async (e, op) => {
+     const session = sessions.get(e.sender.id);
+     if (!session) return 0;
+     const slide = session.opened.deck.slides[op.slideIndex];
+@@ -242435,12 +242423,12 @@ function registerSlidesIpc(mediaProtocol) {
+         token,
+         senderId: e.sender.id
+       };
+-      clipboard2.writeBuffer(ELEMENT_CLIPBOARD_FORMAT, Buffer.from(token));
++      await clipboard2.write([new ClipboardItem({ "text/html": elementClipboardMarker(token) })]);
+     }
+     return items.length;
+   });
+   ipcMain3.handle("slides:copy-elements-image", (e, clipboardToken, pngBase64) => {
+-    if (!canWriteElementClipboardImage(elementClipboard, e.sender.id, clipboardToken)) return false;
++    if (!isElementClipboardToken(clipboardToken) || elementClipboard?.senderId !== e.sender.id || elementClipboard.token !== clipboardToken) return false;
+     return writeElementClipboardImage(clipboardToken, pngBase64);
+   });
+   ipcMain3.handle("slides:paste-elements", (e, op) => {
 diff --git a/dist/sheets-main.js b/dist/sheets-main.js
 index b0484cce92d429dd3a49e60256aba5931cab0b83..53e64b5be5b05d48db519b9e1331446fb80daf31 100644
 --- a/dist/sheets-main.js
