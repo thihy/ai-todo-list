@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SettingsStore } from '../../packages/desktop/app/main/settings/store';
@@ -34,9 +34,9 @@ describe('model token limits', () => {
       expect(restored.get().customProviders[0].apiKey).toBe('unit-secret');
       expect(JSON.stringify(restored.publicView())).not.toContain('unit-secret');
       expect(createPiModel(resolveEndpoint(restored.get())!, '').model).toMatchObject({ contextWindow: 1000000, maxTokens: 32000 });
-      const before = readFileSync(join(dir, 'config.json'), 'utf8');
+      const before = readFileSync(join(dir, 'config', 'config.json'), 'utf8');
       expect(() => restored.mergeCustomProviders([{ ...instance, contextWindow: 10, maxTokens: 20 }])).toThrow('小于');
-      expect(readFileSync(join(dir, 'config.json'), 'utf8')).toBe(before);
+      expect(readFileSync(join(dir, 'config', 'config.json'), 'utf8')).toBe(before);
       restored.mergeCustomProviders([{ ...instance, model: 'different' }]);
       expect(restored.get().customProviders[0]).toMatchObject(DEFAULT_MODEL_TOKEN_LIMITS);
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -60,9 +60,10 @@ describe('model token limits', () => {
   it('loads legacy and malformed persisted overrides using compatible defaults', () => {
     const dir = mkdtempSync(join(tmpdir(), 'model-limits-'));
     try {
-      writeFileSync(join(dir, 'config.json'), JSON.stringify({ provider: 'custom', customProviders: [instance] }));
+      mkdirSync(join(dir, 'config'), { recursive: true });
+      writeFileSync(join(dir, 'config', 'config.json'), JSON.stringify({ provider: 'custom', customProviders: [instance] }));
       expect(resolveEndpoint(new SettingsStore(dir).get())).toMatchObject(DEFAULT_MODEL_TOKEN_LIMITS);
-      writeFileSync(join(dir, 'config.json'), JSON.stringify({ provider: 'custom', customProviders: [{ ...instance, contextWindow: '1000000', maxTokens: 32000 }], modelLimits: { 'ollama:bad': { contextWindow: 100, maxTokens: 200 } } }));
+      writeFileSync(join(dir, 'config', 'config.json'), JSON.stringify({ provider: 'custom', customProviders: [{ ...instance, contextWindow: '1000000', maxTokens: 32000 }], modelLimits: { 'ollama:bad': { contextWindow: 100, maxTokens: 200 } } }));
       const store = new SettingsStore(dir);
       expect(resolveEndpoint(store.get())).toMatchObject(DEFAULT_MODEL_TOKEN_LIMITS);
       expect(store.get().modelLimits['ollama:bad']).toEqual(DEFAULT_MODEL_TOKEN_LIMITS);

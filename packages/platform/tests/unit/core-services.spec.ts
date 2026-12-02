@@ -32,6 +32,7 @@ describe('Cordis platform services', () => {
       rootDirectoryName: '.todo-list',
       developmentRootDirectoryName: '.todo-list-dev',
       configFileName: 'config.json',
+      configDirectoryName: 'config',
       logFileName: 'todo-list.log',
       aiWorkspaceDirectoryName: 'ai-workspace',
       todosDirectoryName: 'todos',
@@ -43,7 +44,7 @@ describe('Cordis platform services', () => {
     expect(production.defaultDataDir).toMatch(/AppData[\\/]Roaming[\\/]\.todo-list$/);
     expect(development.snapshot(null, null)).toMatchObject({
       userDataDir,
-      configPath: join(userDataDir, 'config.json'),
+      configPath: join(development.defaultDataDir, 'config', 'config.json'),
       logFilePath: join(userDataDir, 'todo-list.log'),
       todosDir: join(development.defaultDataDir, 'todos'),
       aiWorkspaceDir: join(development.defaultDataDir, 'ai-workspace'),
@@ -52,6 +53,7 @@ describe('Cordis platform services', () => {
     const custom = join(userDataDir, 'custom-data');
     expect(development.snapshot(custom, join(custom, 'custom-ai'))).toMatchObject({
       dataDir: custom,
+      configPath: join(custom, 'config', 'config.json'),
       todosDir: join(custom, 'todos'),
       aiWorkspaceDir: join(custom, 'custom-ai'),
     });

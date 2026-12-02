@@ -12,6 +12,7 @@ export interface DataPathsOptions {
   readonly rootDirectoryName: string;
   readonly developmentRootDirectoryName: string;
   readonly configFileName: string;
+  readonly configDirectoryName: string;
   readonly logFileName: string;
   readonly aiWorkspaceDirectoryName: string;
   readonly todosDirectoryName: string;
@@ -23,14 +24,13 @@ export class DataPathsService implements AppPathsService {
   readonly logDirectory: string;
   readonly logFilePath: string;
   readonly defaultDataDir: string;
+  private readonly configDirectoryName: string;
+  private readonly configFileName: string;
   private readonly aiWorkspaceDirectoryName: string;
   private readonly todosDirectoryName: string;
 
   constructor(options: DataPathsOptions) {
     this.userDataDir = options.userDataDir;
-    this.configPath = join(options.userDataDir, options.configFileName);
-    this.logDirectory = options.userDataDir;
-    this.logFilePath = join(options.userDataDir, options.logFileName);
     this.defaultDataDir = join(
       options.userDataDir,
       '..',
@@ -38,6 +38,11 @@ export class DataPathsService implements AppPathsService {
         ? options.rootDirectoryName
         : options.developmentRootDirectoryName,
     );
+    this.configPath = join(this.defaultDataDir, options.configDirectoryName, options.configFileName);
+    this.logDirectory = options.userDataDir;
+    this.logFilePath = join(options.userDataDir, options.logFileName);
+    this.configDirectoryName = options.configDirectoryName;
+    this.configFileName = options.configFileName;
     this.aiWorkspaceDirectoryName = options.aiWorkspaceDirectoryName;
     this.todosDirectoryName = options.todosDirectoryName;
   }
@@ -45,6 +50,10 @@ export class DataPathsService implements AppPathsService {
   resolveDataDir(configuredDataDir: string | null | undefined): string {
     const configured = configuredDataDir?.trim();
     return configured || this.defaultDataDir;
+  }
+
+  resolveConfigPath(dataDir: string): string {
+    return join(dataDir, this.configDirectoryName, this.configFileName);
   }
 
   resolveAIWorkspaceDir(
@@ -66,7 +75,7 @@ export class DataPathsService implements AppPathsService {
     const dataDir = this.resolveDataDir(configuredDataDir);
     return {
       userDataDir: this.userDataDir,
-      configPath: this.configPath,
+      configPath: this.resolveConfigPath(dataDir),
       logDirectory: this.logDirectory,
       logFilePath: this.logFilePath,
       dataDir,

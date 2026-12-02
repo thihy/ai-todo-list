@@ -26,9 +26,9 @@ export function registerBackupHandlers(opts: {
   rootDir: string;
   /** AI 工作区目录（对话列表 + 对话记录）。 */
   aiWorkspaceDir?: string;
-  /** Absolute path to the user config file (config.json). It holds user
-   *  configuration that lives outside the database (app-link definitions),
-   *  so the backup must carry it. */
+  /** Absolute path to the active user config file
+   *  (`<dataDir>/config/config.json`). It holds app-link definitions and
+   *  other user configuration, so the backup must carry it. */
   configPath?: string;
   /** 标签目录条数 —— 目录住在 config.json 里，备份清单要如实记录。 */
   tagCount?: number;

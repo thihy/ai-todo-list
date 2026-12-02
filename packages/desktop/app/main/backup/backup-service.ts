@@ -17,9 +17,10 @@ export interface CreateBackupOptions {
   /** Absolute path to the directory the user picked via the folder picker.
    *  The backup is written into a uniquely-named subfolder inside it. */
   destDir: string;
-  /** Absolute path to the user config file (config.json). It holds user
-   *  configuration that lives outside the database (app-link definitions),
-   *  so the backup must carry it or a restore loses that configuration. */
+  /** Absolute path to the active user config file
+   *  (`<dataDir>/config/config.json`). It holds app-link definitions and
+   *  other user configuration, so the backup must carry it or a restore
+   *  loses that configuration. */
   configPath?: string;
 }
 
@@ -220,7 +221,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreateBac
         )
       : 0;
 
-    // 3) 用户配置（config.json）。它不在数据目录里，但装着应用链接
+    // 3) 用户配置（实际 dataDir 下的 config/config.json）。它装着应用链接
     // 配置等用户数据 —— 不带走就等于备份没有这部分内容。
     let configBytes = 0;
     if (opts.configPath && existsSync(opts.configPath)) {

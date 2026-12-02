@@ -1,18 +1,16 @@
-// Settings persistence. The config file lives in a STABLE location (app
-// userData) so it can be read before the data directory is known. The data
-// directory (DB, markdown, drawings) is configurable via `dataDir` and is
-// resolved lazily — null means "default location" (userData/../ROOT_DIR_NAME),
-// preserving the pre-settings-picker behaviour for existing installs.
+// Settings persistence. The config is stored under `<dataDir>/config`; during
+// startup the default data root is known first, and a config found at the old
+// userData location is migrated to the data root selected by its own dataDir.
 //
 // API key lives only here; the renderer always receives a redacted form.
 
 import { app } from 'electron';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { normaliseCompactPreferences } from '../../shared/compact-preferences';
-import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
+import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, CONFIG_SUBDIR, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
 import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, LogLevel } from '../../shared/ai-types';
 import type { TagCatalogEntry } from '../../shared/todo-types';
 import { linkAppEntrySchema, type LinkAppEntry } from '../../shared/app-links';
@@ -219,39 +217,90 @@ function safeUserDataDir(): string {
   }
 }
 
+function settingsConfigPath(dataDir: string): string {
+  return join(dataDir, CONFIG_SUBDIR, CONFIG_FILENAME);
+}
+
 export interface SettingsStoreOptions {
   readonly defaultDataDir?: () => string;
+  readonly legacyConfigPath?: string;
   readonly onLogLevelChange?: (level: AppLogLevel) => void;
 }
 
 export class SettingsStore {
-  /** Stable config path — always in userData, never inside the data dir. */
-  private readonly path: string;
+  /** The authoritative config path after legacy-location migration. */
+  private path: string;
+  /** The default-root config used as the startup pointer to a custom dataDir. */
+  private bootstrapPath: string;
   private cache: PersistedSettings;
   private workspaceAssociation?: { dataDir: string; configured: string | null; path: string };
   private readonly resolveDefaultDataDir: () => string;
+  private readonly legacyConfigPath: string;
   private readonly onLogLevelChange: (level: AppLogLevel) => void;
   private readonly listeners = new Set<(change: AppSettingsChange) => void>();
 
-  constructor(dir?: string, options: SettingsStoreOptions = {}) {
-    // Config is read during bootstrap before any window or DB exists; we must
-    // not depend on a pre-created data directory. Tests pass a tmp dir; the
-    // production path falls through to electron's userData.
-    const userData = dir ?? safeUserDataDir();
-    this.path = join(userData, CONFIG_FILENAME);
-    this.resolveDefaultDataDir = options.defaultDataDir ?? defaultDataDir;
+  constructor(dataDir?: string, options: SettingsStoreOptions = {}) {
+    // Config is read during bootstrap before any window exists. The default
+    // data root is known independently of config; a custom dataDir is then
+    // discovered from that bootstrap file and the config moves with it.
+    const defaultDataDir = dataDir ?? options.defaultDataDir?.() ?? defaultDataDir();
+    this.resolveDefaultDataDir = options.defaultDataDir ?? (() => defaultDataDir);
+    this.legacyConfigPath = options.legacyConfigPath ?? join(safeUserDataDir(), CONFIG_FILENAME);
     this.onLogLevelChange = options.onLogLevelChange ?? ((level) => {
       void import('../logger').then(({ logger }) => logger.setThreshold(level));
     });
+    this.path = settingsConfigPath(defaultDataDir);
+    this.bootstrapPath = this.path;
     this.cache = this.load();
   }
 
   private load(): PersistedSettings {
-    if (!existsSync(this.path)) {
-      return { ...DEFAULTS };
+    const bootstrapPath = settingsConfigPath(this.resolveDefaultDataDir());
+    const fromBootstrap = this.readSettings(bootstrapPath);
+    const fromLegacy = this.readSettings(this.legacyConfigPath);
+    const configuredDataDir = fromBootstrap?.dataDir?.trim() || fromLegacy?.dataDir?.trim();
+    const targetPath = configuredDataDir
+      ? settingsConfigPath(configuredDataDir)
+      : bootstrapPath;
+
+    let loaded = this.readSettings(targetPath);
+    if (!loaded) loaded = fromBootstrap ?? fromLegacy ?? { ...DEFAULTS };
+    this.cache = loaded;
+
+    // `this.path` must point at the destination before persist so observers
+    // and later writes immediately use the migrated location.
+    this.path = targetPath;
+    this.bootstrapPath = bootstrapPath;
+    if (!existsSync(targetPath) && (fromBootstrap || fromLegacy)) {
+      this.persist();
+    }
+
+    if (targetPath !== bootstrapPath && configuredDataDir) {
+      this.persistBootstrapPointer(configuredDataDir);
+    }
+
+    // Remove the legacy userData source only after the destination is on
+    // disk. Keep the default-root pointer: it is how a later launch finds a
+    // custom data root. A failed move leaves the old file intact instead.
+    if (existsSync(targetPath)) {
+      const oldPath = this.legacyConfigPath;
+      if (oldPath !== targetPath && existsSync(oldPath)) {
+        try {
+          unlinkSync(oldPath);
+        } catch {
+          // Keep using the migrated destination; the stale source is inert.
+        }
+      }
+    }
+    return loaded;
+  }
+
+  private readSettings(path: string): PersistedSettings | null {
+    if (!existsSync(path)) {
+      return null;
     }
     try {
-      const raw = JSON.parse(readFileSync(this.path, 'utf8'));
+      const raw = JSON.parse(readFileSync(path, 'utf8'));
       const merged = { ...DEFAULTS, ...raw };
       merged.autoUpdate = false;
       merged.shellExecutionMode = raw.shellExecutionMode === 'direct' ? 'direct' : 'sandbox';
@@ -306,7 +355,7 @@ export class SettingsStore {
       }
       return merged;
     } catch {
-      return { ...DEFAULTS };
+      return null;
     }
   }
 
@@ -325,6 +374,11 @@ export class SettingsStore {
         // A settings observer cannot roll back a successful disk write.
       }
     }
+  }
+
+  private persistBootstrapPointer(dataDir: string): void {
+    mkdirSync(dirname(this.bootstrapPath), { recursive: true });
+    writeFileSync(this.bootstrapPath, JSON.stringify({ dataDir }, null, 2), 'utf8');
   }
 
   get(): PersistedSettings {
@@ -358,8 +412,8 @@ export class SettingsStore {
     this.persist();
   }
 
-  /** 配置文件绝对路径。备份要把这份配置一起带走 —— 应用链接配置、
-   *  标签目录等用户配置都住在里面，不在数据库里。 */
+  /** 活动数据目录下的配置文件绝对路径。备份要把这份配置一起带走 ——
+   *  应用链接配置、标签目录等用户配置都住在里面，不在数据库里。 */
   getConfigPath(): string {
     return this.path;
   }
@@ -534,8 +588,26 @@ export class SettingsStore {
     // logLevel：渲染端可能发来非法字面量（IPC 边界外），归一化后再写。
     next.logLevel = normaliseLogLevel(next.logLevel);
     const previousLogLevel = this.cache.logLevel;
+    const previousDataDir = this.getDataDir();
+    const previousPath = this.path;
     this.cache = next;
+    const nextDataDir = this.getDataDir();
+    if (nextDataDir !== previousDataDir) {
+      // A restart could not discover the old data root after this change, so
+      // the config must move while the current process still knows both paths.
+      this.path = settingsConfigPath(nextDataDir);
+    }
     this.persist();
+    if (this.path !== this.bootstrapPath) {
+      this.persistBootstrapPointer(this.getDataDir());
+    }
+    if (this.path !== previousPath && previousPath !== this.bootstrapPath && existsSync(previousPath)) {
+      try {
+        unlinkSync(previousPath);
+      } catch {
+        // The new destination is authoritative even if the old file lingers.
+      }
+    }
     if (next.logLevel !== previousLogLevel) {
       this.onLogLevelChange(next.logLevel);
     }
