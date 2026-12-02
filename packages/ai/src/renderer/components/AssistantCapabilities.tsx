@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { IconClose, IconSend } from '@ai-todo/app-ui';
 import type { SkillItem } from '@ai-todo/contracts';
 import './assistant-capabilities.css';
 
@@ -111,11 +112,11 @@ export const AssistantCapabilities: React.FC<AssistantCapabilitiesProps> = ({
       <selected.Component onCompose={compose} />
     </div>, document.body)}
     {panelId === 'skills' && createPortal(<dialog ref={dialog} className="capability-dialog" aria-label="技能管理" onCancel={() => setPanelId(null)}>
-      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind="skills" /><h2>技能</h2></div><button className="icon-btn" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}>×</button></header>
+      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind="skills" /><h2>技能</h2></div><button className="icon-btn capability-dialog__close" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}><IconClose size={16} /></button></header>
       <div className="capability-dialog__body"><SkillsPane onCompose={compose} /></div>
     </dialog>, document.body)}
     {selected?.presentation === 'dialog' && createPortal(<dialog ref={dialog} className="capability-dialog" aria-label={`${selected.label}管理`} onCancel={() => setPanelId(null)}>
-      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind={selected.icon ?? selected.id} /><h2>{selected.label}</h2></div><button className="icon-btn" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}>×</button></header>
+      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind={selected.icon ?? selected.id} /><h2>{selected.label}</h2></div><button className="icon-btn capability-dialog__close" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}><IconClose size={16} /></button></header>
       <div className="capability-dialog__body"><selected.Component onCompose={compose} /></div>
     </dialog>, document.body)}
   </>;
@@ -160,29 +161,33 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
     if (source === 'custom') return '全局 / 自定义';
     return source.startsWith('plugin:') ? `插件 · ${source.slice('plugin:'.length)}` : source;
   };
+  const sourceKind = (source: string) => {
+    if (source === 'application') return 'application';
+    if (source === 'custom') return 'custom';
+    return source === 'plugin' || source.startsWith('plugin:') ? 'plugin' : 'other';
+  };
 
-  const renderSkillCard = (item: SkillItem) => <article className="skill-card" key={item.name}>
+  const renderSkillCard = (item: SkillItem) => <article className="skill-card" key={item.name} data-source-kind={sourceKind(item.source)}>
     <div className="skill-card__top">
       <span className="skill-card__icon"><CapabilityIcon kind="skills" /></span>
       <div className="skill-card__heading">
         <strong>{item.name}</strong>
         <span>{sourceLabel(item.source)}</span>
       </div>
-    </div>
-    <p>{item.description}</p>
-    {item.path && <details><summary>来源目录</summary><code>{item.path}</code></details>}
-    <div className="skill-card__footer">
       <button
-        className="btn-secondary"
+        className="skill-card__use"
         type="button"
         disabled={!item.userInvocable}
         onClick={() => onCompose(`请使用 ${item.name} 技能，`)}
-      >在对话中使用</button>
+        aria-label={`在对话中使用 ${item.name}`}
+        title={`在对话中使用 ${item.name}`}
+      ><IconSend size={15} /></button>
     </div>
+    <p className="skill-card__description">{item.description}</p>
+    {item.path && <details className="skill-card__path"><summary>来源目录</summary><code>{item.path}</code></details>}
   </article>;
 
   return <section className="skills-pane">
-    <span className="capability-eyebrow">你的助手，也有拿手好戏</span><h3>让技能随时待命</h3><p className="muted">发现全局、自定义和已启用插件提供的技能，随时用于当前对话。</p>
     <div className="skills-pane__toolbar"><input className="input" type="search" aria-label="搜索技能" placeholder={`搜索 ${skills.length} 个技能…`} value={query} onChange={(event) => setQuery(event.target.value)} /><button className="btn-secondary" type="button" disabled={loading} onClick={() => { setNotice(''); void reload(); }}>刷新</button><button className="btn-primary" type="button" disabled={installing} onClick={() => void install()}>{installing ? '安装中…' : '安装技能'}</button></div>
     {notice && <p role="status" className="capability-notice">{notice}</p>}
     {!loading && showPluginDevelopment && <article className="skill-card skill-card--bundled">
@@ -202,7 +207,7 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
       ? <div className="capability-skeleton" role="status">正在读取技能…</div>
       : !filtered.length
         ? <div className="capability-empty"><strong>{query ? '没有匹配的技能' : '把常用方法变成技能'}</strong><p>{query ? '试试其他名称或关键词。' : '选择一个包含 SKILL.md 的文件夹，即可安装。'}</p></div>
-        : <div className="skill-grid">{filtered.map(renderSkillCard)}</div>}
+        : <div className="skill-grid">{filtered.map((item) => renderSkillCard(item))}</div>}
     <p className="capability-footnote">来自全局、自定义与已启用插件 · 权限沿用当前会话</p>
   </section>;
 }
