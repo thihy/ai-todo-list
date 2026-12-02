@@ -148,7 +148,7 @@ describe('MarkdownEditor image paste', () => {
     dispatchPaste(file);
 
     // 落盘前：占位行已经出现在正文里（attachment://pending/<key>）
-    const placeholder = /!\[pasted-(\d{8})-(\d{6})-1\]\(attachment:\/\/pending\/paste-\d+-0\)/;
+    const placeholder = /!\[pasted-(\d{8})-(\d{6})-1\]\(attachment:\/\/pending\/pasted-\d+-0\)/;
     expect(getTextarea().value).toMatch(placeholder);
 
     // 等 FileReader 异步 onload + 微任务队列跑完，让 attachBlob 真正被调一次
@@ -187,7 +187,7 @@ describe('MarkdownEditor image paste', () => {
 
     // 同一 ms 内两张：占位 key 用 index 区分
     const value = getTextarea().value;
-    expect(value).toContain('attachment://pending/paste-');
+    expect(value).toContain('attachment://pending/pasted-');
     expect(value.match(/attachment:\/\/pending\//g)?.length).toBe(2);
 
     // 等两次 attachBlob 都被调起来

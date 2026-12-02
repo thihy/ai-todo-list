@@ -21,6 +21,7 @@ import {
   blobToDataUrl,
   ImageLightbox,
   IconBold,
+  IconClose,
   IconCode,
   IconCodeBlock,
   IconDivider,
@@ -30,6 +31,7 @@ import {
   IconListOl,
   IconListUl,
   IconQuote,
+  IconSearch,
   IconSave,
   IconStrike,
   MarkdownText,
@@ -43,6 +45,42 @@ interface EditResult {
   value: string;
   selectionStart: number;
   selectionEnd: number;
+}
+
+export interface TextMatch { start: number; end: number }
+
+export function findTextMatches(
+  value: string,
+  query: string,
+  matchCase: boolean,
+): TextMatch[] {
+  if (!query) return [];
+  const haystack = matchCase ? value : value.toLowerCase();
+  const needle = matchCase ? query : query.toLowerCase();
+  const matches: TextMatch[] = [];
+  let cursor = 0;
+  while (cursor <= haystack.length - needle.length) {
+    const start = haystack.indexOf(needle, cursor);
+    if (start === -1) break;
+    matches.push({ start, end: start + needle.length });
+    cursor = start + needle.length;
+  }
+  return matches;
+}
+
+export function replaceTextMatches(
+  value: string,
+  query: string,
+  replacement: string,
+  matchCase: boolean,
+): string {
+  const matches = findTextMatches(value, query, matchCase);
+  let next = value;
+  for (let index = matches.length - 1; index >= 0; index -= 1) {
+    const match = matches[index]!;
+    next = next.slice(0, match.start) + replacement + next.slice(match.end);
+  }
+  return next;
 }
 
 /** Wrap the textarea's selection (or insert markers around a placeholder).
@@ -223,6 +261,11 @@ export const MarkdownEditor: React.FC<{
     }
   }, []);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [replacement, setReplacement] = useState('');
+  const [matchCase, setMatchCase] = useState(false);
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const dirty = md !== value;
   const previousValue = useRef(value);
   // Wrap onSave so we can stamp lastSavedAt when the round-trip resolves —
@@ -236,6 +279,9 @@ export const MarkdownEditor: React.FC<{
   );
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const scrollSyncSourceRef = useRef<'editor' | 'preview' | null>(null);
   // 跟踪当前正文 —— applyEdit 之后立即同步。异步上传完成后要做
   // 「占位 → attachment://<id>」替换时，闭包里的 md 早已过期（用户
   // 可能又改了正文，或前面那张图的 replaceRange 还没 commit），用
@@ -262,11 +308,97 @@ export const MarkdownEditor: React.FC<{
     });
   }, []);
 
+  const openFind = useCallback((initialQuery?: string): void => {
+    if (initialQuery) {
+      setSearch(initialQuery);
+      setActiveMatchIndex(0);
+    }
+    setSearchOpen(true);
+  }, []);
+
+  const closeFind = useCallback((): void => {
+    setSearchOpen(false);
+    textareaRef.current?.focus();
+  const syncScroll = useCallback((
+    source: 'editor' | 'preview',
+    from: HTMLElement | null,
+    to: HTMLElement | null,
+  ): void => {
+    if (!from || !to || from === to) return;
+    if (scrollSyncSourceRef.current && scrollSyncSourceRef.current !== source) return;
+    const fromRange = from.scrollHeight - from.clientHeight;
+    if (fromRange <= 0) return;
+    const ratio = Math.min(1, Math.max(0, from.scrollTop / fromRange));
+    to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
+    scrollSyncSourceRef.current = source;
+    requestAnimationFrame(() => { scrollSyncSourceRef.current = null; });
+  const onTaskToggle = useCallback((item: { checked: boolean; sourceOffset: number }): void => {
+    setMd(current => {
+      const next = toggleTaskCheckbox(current, item.sourceOffset, item.checked);
+      return next ?? current;
+    });
+  }, []);
+
   // Re-sync from the backend when not dirty.
   useEffect(() => {
     if (mdRef.current === previousValue.current) setMd(value);
     previousValue.current = value;
   }, [value, version]);
+
+  const matches = useMemo(
+    () => findTextMatches(md, search, matchCase),
+    [md, search, matchCase],
+  );
+  const safeMatchIndex = matches.length === 0
+    ? 0
+    : Math.min(activeMatchIndex, matches.length - 1);
+  const selectMatch = useCallback((index: number): void => {
+    const match = matches[index];
+    if (!match) return;
+    setActiveMatchIndex(index);
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(match.start, match.end);
+  }, [matches]);
+
+  const findMatch = useCallback((direction: 1 | -1): void => {
+    if (matches.length === 0) return;
+    const ta = textareaRef.current;
+    const caret = ta?.selectionStart ?? 0;
+    const current = matches.findIndex(match => match.start === caret);
+    let index = current >= 0
+      ? current
+      : matches.findIndex(match => match.start >= caret);
+    if (index === -1) index = direction === 1 ? 0 : matches.length - 1;
+    if (current >= 0) {
+      selectMatch((index + direction + matches.length) % matches.length);
+    } else {
+      selectMatch(index);
+    }
+  }, [matches, selectMatch]);
+
+  const replaceCurrent = useCallback((): void => {
+    const match = matches[safeMatchIndex];
+    if (!match) return;
+    const next = md.slice(0, match.start) + replacement + md.slice(match.end);
+    applyEdit({
+      value: next,
+      selectionStart: match.start,
+      selectionEnd: match.start + replacement.length,
+    });
+    setActiveMatchIndex(safeMatchIndex);
+  }, [applyEdit, matchCase, matches, md, replacement, safeMatchIndex]);
+
+  const replaceAll = useCallback((): void => {
+    if (matches.length === 0) return;
+    applyEdit({
+      value: replaceTextMatches(md, search, replacement, matchCase),
+      selectionStart: 0,
+      selectionEnd: 0,
+    });
+    setActiveMatchIndex(0);
+  }, [applyEdit, matchCase, matches.length, md, replacement, search]);
 
   // Cmd/Ctrl-S saves immediately.
   useEffect(() => {
@@ -323,6 +455,11 @@ export const MarkdownEditor: React.FC<{
       const k = e.key.toLowerCase();
       if (k === 'b') { e.preventDefault(); doWrap('**', '**', '粗体'); return; }
       if (k === 'i') { e.preventDefault(); doWrap('*', '*', '斜体'); return; }
+      if (k === 'f') {
+        e.preventDefault();
+        openFind(md.slice(ta.selectionStart, ta.selectionEnd));
+        return;
+      }
       if (k === 'k') {
         e.preventDefault();
         // Wrap selection as link text; if nothing selected, insert placeholder.
@@ -399,12 +536,28 @@ export const MarkdownEditor: React.FC<{
     }
   };
 
+  // 粘贴/拖拽图片 → 走 inbox.attachBlob 落到任务的 attachments/，并把图片引用
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'f') return;
+      if (view === 'preview') return;
+      if (!(event.target instanceof Node) || !editorRef.current?.contains(event.target)) return;
+      const ta = textareaRef.current;
+      event.preventDefault();
+      openFind(ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : undefined);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openFind, view]);
+
   // 粘贴图片 → 走 inbox.attachBlob 落到任务的 attachments/，并把图片引用
   // 插入到当前光标位置。插入格式 `![pasted-YYYYMMDD-HHMMSS](attachment://<id>)`，
   // 协议 attachment:// 已在 main 注册，<img> 预览能直接渲染字节流。
   //
   // 行为细节：
-  //   - 只处理 ClipboardItem.kind === 'file' && type.startsWith('image/') 的项；
+  //   - 粘贴只处理 ClipboardItem.kind === 'file' && type.startsWith('image/') 的项；
+  //   - 拖拽只处理 dataTransfer.files 中的 image/* 文件；
   //     文本粘贴走 textarea 默认行为不变。
   //   - 多个图片同时粘贴，按当前顺序依次在光标处插入，每张一行。
   //   - 上传在 fire-and-forget 异步任务里跑：先插入占位 `![...](attachment://pending/<key>)`，
@@ -446,19 +599,11 @@ export const MarkdownEditor: React.FC<{
     applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
   }, [applyEdit]);
 
-  const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
-    const items = e.clipboardData?.items;
-    if (!items || !todoId) return;
-    const images: File[] = [];
-    for (const it of items) {
-      if (it.kind === 'file' && it.type.startsWith('image/')) {
-        const file = it.getAsFile();
-        if (file) images.push(file);
-      }
-    }
-    if (images.length === 0) return;
-    e.preventDefault();
-
+  const attachImages = useCallback((
+    images: File[],
+    prefix: 'pasted' | 'dropped',
+    taskTodoId: string,
+  ): void => {
     // 给每张图一个 stable placeholder key（"paste-<timestamp>-<index>"），
     // 上传完成后用这个 key 精准替换。同一秒内多张也安全 —— index 不同。
     //
@@ -469,8 +614,8 @@ export const MarkdownEditor: React.FC<{
     const indices: number[] = images.map(() => pasteCounterRef.current++);
     const placeholders: string[] = [];
     for (const i of indices) {
-      const key = `paste-${ts}-${i}`;
-      const alt = `pasted-${formatStamp(ts)}-${i + 1}`;
+      const key = `${prefix}-${ts}-${i}`;
+      const alt = `${prefix}-${formatStamp(ts)}-${i + 1}`;
       placeholders.push(`![${alt}](attachment://pending/${key})`);
     }
     // 块间留空行，避免和正文挤在一起
@@ -485,20 +630,20 @@ export const MarkdownEditor: React.FC<{
     // replaceRange 已经替换完）。读 mdRef 才是用户当前看到的正文。
     images.forEach((file, idx) => {
       const i = indices[idx]!;
-      const key = `paste-${ts}-${i}`;
+      const key = `${prefix}-${ts}-${i}`;
       const stamp = formatStamp(ts);
       // 文件名走「pasted-YYYYMMDD-HHMMSS-i」格式 —— 不用剪贴板里读不到
       // 的真实图像标题，确定性、可读。InboxStore.attachBlob 会把它拼到
       // `{ulid}-{filename}.{ext}` 里；ulid 前缀是 InboxStore.read 时剥掉的
       // 部分，所以渲染端 / MD alt 看到的名字就是 `pasted-...-<i>.<ext>`。
       // 后缀 `-<i>` 用来在同秒多图时避免重名（同一秒两张都 paste 会撞）。
-      const baseName = `pasted-${stamp}-${i + 1}`;
+      const baseName = `${prefix}-${stamp}-${i + 1}`;
       const placeholder = `![${baseName}](attachment://pending/${key})`;
       void (async () => {
         try {
           const dataUrl = await blobToDataUrl(file);
           const res = await window.todoList.inbox.attachBlob({
-            todoId,
+            todoId: taskTodoId,
             dataUrl,
             filename: baseName,
             mime: file.type,
@@ -514,15 +659,46 @@ export const MarkdownEditor: React.FC<{
         } catch (err) {
           // 落盘失败：把占位行换成一行可见错误提示，方便用户定位是哪张坏了。
           const msg = err instanceof Error ? err.message : String(err);
-          setPasteError(`粘贴图片失败：${msg}`);
+          setPasteError(`${prefix === 'pasted' ? '粘贴' : '拖拽'}图片失败：${msg}`);
           replaceRange(placeholder, `> ⚠️ 图片上传失败：${msg}`);
         }
       })();
     });
-  }, [todoId, insertTextAtCursor, replaceRange]);
+  }, [insertTextAtCursor, replaceRange]);
+
+  const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
+    const items = e.clipboardData?.items;
+    if (!items || !todoId) return;
+    const images: File[] = [];
+    for (const it of items) {
+      if (it.kind === 'file' && it.type.startsWith('image/')) {
+        const file = it.getAsFile();
+        if (file) images.push(file);
+      }
+    }
+    if (images.length === 0) return;
+    e.preventDefault();
+    attachImages(images, 'pasted', todoId);
+  }, [attachImages, todoId]);
+
+  const hasImageFiles = (files: FileList | undefined): boolean =>
+    Boolean(files && Array.from(files).some(file => file.type.startsWith('image/')));
+
+  const onDragOver = useCallback((e: React.DragEvent<HTMLTextAreaElement>): void => {
+    if (todoId && hasImageFiles(e.dataTransfer?.files)) e.preventDefault();
+  }, [todoId]);
+
+  const onDrop = useCallback((e: React.DragEvent<HTMLTextAreaElement>): void => {
+    if (!todoId) return;
+    const images = Array.from(e.dataTransfer?.files ?? [])
+      .filter(file => file.type.startsWith('image/'));
+    if (images.length === 0) return;
+    e.preventDefault();
+    attachImages(images, 'dropped', todoId);
+  }, [attachImages, todoId]);
 
   return (
-    <div className="md-editor">
+    <div ref={editorRef} className="md-editor">
       {/* Format toolbar only — the 编辑/预览/分屏 mode switch was moved
           into the bottom status bar (EditorStatusBar) so the topbar stays
           a single, focused row of format affordances. Status + save still
@@ -597,6 +773,13 @@ export const MarkdownEditor: React.FC<{
               <ToolbarBtn label="分割线" title="分割线" onClick={() => insertAtCursor('\n---\n')}>
                 <IconDivider size={14} />
               </ToolbarBtn>
+              <ToolbarBtn
+                label="查找和替换"
+                title="查找和替换 (Ctrl/Cmd+F)"
+                onClick={() => openFind(md.slice(textareaRef.current?.selectionStart ?? 0, textareaRef.current?.selectionEnd ?? 0))}
+              >
+                <IconSearch size={14} />
+              </ToolbarBtn>
           </div>
         )}
         <span className="md-editor__spacer" />
@@ -604,6 +787,58 @@ export const MarkdownEditor: React.FC<{
         {pasteError && <span className="md-editor__status md-editor__status--error">{pasteError}</span>}
         {error && <span className="md-editor__status md-editor__status--error">{error}</span>}
       </div>
+
+      {searchOpen && view !== 'preview' && (
+        <div className="md-editor__find" role="search" aria-label="查找和替换">
+          <input
+            className="md-editor__find-input"
+            aria-label="查找"
+            placeholder="查找"
+            value={search}
+            onChange={event => { setSearch(event.target.value); setActiveMatchIndex(0); }}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                findMatch(event.shiftKey ? -1 : 1);
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <input
+            className="md-editor__find-input"
+            aria-label="替换为"
+            placeholder="替换为"
+            value={replacement}
+            onChange={event => setReplacement(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <label className="md-editor__find-option">
+            <input
+              type="checkbox"
+              checked={matchCase}
+              onChange={event => { setMatchCase(event.target.checked); setActiveMatchIndex(0); }}
+            />
+            区分大小写
+          </label>
+          <span className="md-editor__find-count" aria-live="polite">
+            {matches.length === 0 ? '无匹配' : `${safeMatchIndex + 1}/${matches.length}`}
+          </span>
+          <button type="button" className="md-editor__find-btn" onClick={() => findMatch(-1)} aria-label="上一个匹配">上一</button>
+          <button type="button" className="md-editor__find-btn" onClick={() => findMatch(1)} aria-label="下一个匹配">下一</button>
+          <button type="button" className="md-editor__find-btn" onClick={replaceCurrent} disabled={matches.length === 0} aria-label="替换当前匹配">替换</button>
+          <button type="button" className="md-editor__find-btn" onClick={replaceAll} disabled={matches.length === 0} aria-label="替换全部匹配">全部</button>
+          <button type="button" className="md-editor__find-btn md-editor__find-btn--icon" onClick={closeFind} aria-label="关闭查找和替换">
+            <IconClose size={13} />
+          </button>
+        </div>
+      )}
 
       <div className={`md-editor__body md-editor__body--${view}`}>
         {view !== 'preview' && (
@@ -615,11 +850,19 @@ export const MarkdownEditor: React.FC<{
             onChange={(e) => setMd(e.target.value)}
             onKeyDown={onTextareaKeyDown}
             onPaste={onPaste}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            onScroll={event => syncScroll('editor', event.currentTarget, previewRef.current)}
             spellCheck={false}
           />
         )}
         {view !== 'write' && (
-          <Preview markdown={md} />
+          <Preview
+            markdown={md}
+            scrollRef={previewRef}
+            onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
+          />
+          <Preview markdown={md} onTaskToggle={onTaskToggle} />
         )}
       </div>
 
@@ -757,7 +1000,32 @@ const PREVIEW_LABELS: MarkdownLabels = {
   footnotes: '脚注',
 };
 
-const Preview: React.FC<{ markdown: string }> = ({ markdown }) => {
+const Preview: React.FC<{
+  markdown: string;
+  scrollRef?: React.RefObject<HTMLDivElement>;
+  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
+}> = ({ markdown, scrollRef, onScroll }) => {
+function toggleTaskCheckbox(
+  markdown: string,
+  sourceOffset: number,
+  checked: boolean,
+): string | null {
+  const { start, end } = lineRange(markdown, Math.min(sourceOffset, markdown.length));
+  const line = markdown.slice(start, end);
+  const match = /\[[ xX]\]/.exec(line);
+  if (!match) return null;
+  const nextMarker = checked ? '[x]' : '[ ]';
+  return markdown.slice(0, start)
+    + line.slice(0, match.index)
+    + nextMarker
+    + line.slice((match.index ?? 0) + match[0].length)
+    + markdown.slice(end);
+}
+
+const Preview: React.FC<{
+  markdown: string;
+  onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
+}> = ({ markdown, onTaskToggle }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
@@ -822,13 +1090,25 @@ const Preview: React.FC<{ markdown: string }> = ({ markdown }) => {
     return <div className="md-preview md-preview--empty">（无内容可预览）</div>;
   }
   return (
-    <div className="md-preview" tabIndex={0} role="region" aria-label="Markdown 预览" onDoubleClick={event => {
+    <div
+      ref={scrollRef}
+      className="md-preview"
+      tabIndex={0}
+      role="region"
+      aria-label="Markdown 预览"
+      onScroll={onScroll}
+      onDoubleClick={event => {
       const target = event.target;
       if (!(target instanceof HTMLImageElement) || !event.currentTarget.contains(target) || !target.naturalWidth) return;
       event.preventDefault();
       setImage({ src: target.currentSrc || target.src, alt: target.alt });
     }}>
-      <MarkdownText text={markdown} labels={PREVIEW_LABELS} pathImages={pathImages} />
+      <MarkdownText
+        text={markdown}
+        labels={PREVIEW_LABELS}
+        pathImages={pathImages}
+        onTaskToggle={onTaskToggle}
+      />
       {image && <ImageLightbox {...image} onClose={() => setImage(undefined)} />}
     </div>
   );
