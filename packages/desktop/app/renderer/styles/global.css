@@ -7177,6 +7177,7 @@ a:hover {
 .md-preview ol { list-style: decimal; }
 .md-preview li { margin: 0.15em 0; }
 .md-preview li input[type="checkbox"] { margin-right: 0.4em; }
+.md-preview li input[type="checkbox"]:not(:disabled) { cursor: pointer; }
 .md-preview blockquote {
   margin: 0.5em 0;
   padding: 0.2em 0 var(--space-sm);
@@ -7229,6 +7230,28 @@ a:hover {
   justify-content: center;
   margin: var(--space-md) 0;
   text-align: center;
+}
+.ai-mermaid {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  margin: 0.5em 0;
+  text-align: center;
+}
+.ai-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+.ai-mermaid--error {
+  display: block;
+  text-align: left;
+}
+.ai-mermaid--error small {
+  display: block;
+  margin-top: 0.4em;
+  color: var(--accent-danger);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
 }
 .md-preview .mermaid--error {
   font-family: var(--font-mono);

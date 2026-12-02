@@ -280,6 +280,8 @@ export const MarkdownEditor: React.FC<{
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const scrollSyncSourceRef = useRef<'editor' | 'preview' | null>(null);
   // 跟踪当前正文 —— applyEdit 之后立即同步。异步上传完成后要做
   // 「占位 → attachment://<id>」替换时，闭包里的 md 早已过期（用户
   // 可能又改了正文，或前面那张图的 replaceRange 还没 commit），用
@@ -317,6 +319,24 @@ export const MarkdownEditor: React.FC<{
   const closeFind = useCallback((): void => {
     setSearchOpen(false);
     textareaRef.current?.focus();
+  const syncScroll = useCallback((
+    source: 'editor' | 'preview',
+    from: HTMLElement | null,
+    to: HTMLElement | null,
+  ): void => {
+    if (!from || !to || from === to) return;
+    if (scrollSyncSourceRef.current && scrollSyncSourceRef.current !== source) return;
+    const fromRange = from.scrollHeight - from.clientHeight;
+    if (fromRange <= 0) return;
+    const ratio = Math.min(1, Math.max(0, from.scrollTop / fromRange));
+    to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
+    scrollSyncSourceRef.current = source;
+    requestAnimationFrame(() => { scrollSyncSourceRef.current = null; });
+  const onTaskToggle = useCallback((item: { checked: boolean; sourceOffset: number }): void => {
+    setMd(current => {
+      const next = toggleTaskCheckbox(current, item.sourceOffset, item.checked);
+      return next ?? current;
+    });
   }, []);
 
   // Re-sync from the backend when not dirty.
@@ -805,11 +825,17 @@ export const MarkdownEditor: React.FC<{
             onChange={(e) => setMd(e.target.value)}
             onKeyDown={onTextareaKeyDown}
             onPaste={onPaste}
+            onScroll={event => syncScroll('editor', event.currentTarget, previewRef.current)}
             spellCheck={false}
           />
         )}
         {view !== 'write' && (
-          <Preview markdown={md} />
+          <Preview
+            markdown={md}
+            scrollRef={previewRef}
+            onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
+          />
+          <Preview markdown={md} onTaskToggle={onTaskToggle} />
         )}
       </div>
 
@@ -947,7 +973,32 @@ const PREVIEW_LABELS: MarkdownLabels = {
   footnotes: '脚注',
 };
 
-const Preview: React.FC<{ markdown: string }> = ({ markdown }) => {
+const Preview: React.FC<{
+  markdown: string;
+  scrollRef?: React.RefObject<HTMLDivElement>;
+  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
+}> = ({ markdown, scrollRef, onScroll }) => {
+function toggleTaskCheckbox(
+  markdown: string,
+  sourceOffset: number,
+  checked: boolean,
+): string | null {
+  const { start, end } = lineRange(markdown, Math.min(sourceOffset, markdown.length));
+  const line = markdown.slice(start, end);
+  const match = /\[[ xX]\]/.exec(line);
+  if (!match) return null;
+  const nextMarker = checked ? '[x]' : '[ ]';
+  return markdown.slice(0, start)
+    + line.slice(0, match.index)
+    + nextMarker
+    + line.slice((match.index ?? 0) + match[0].length)
+    + markdown.slice(end);
+}
+
+const Preview: React.FC<{
+  markdown: string;
+  onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
+}> = ({ markdown, onTaskToggle }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
@@ -1012,13 +1063,25 @@ const Preview: React.FC<{ markdown: string }> = ({ markdown }) => {
     return <div className="md-preview md-preview--empty">（无内容可预览）</div>;
   }
   return (
-    <div className="md-preview" tabIndex={0} role="region" aria-label="Markdown 预览" onDoubleClick={event => {
+    <div
+      ref={scrollRef}
+      className="md-preview"
+      tabIndex={0}
+      role="region"
+      aria-label="Markdown 预览"
+      onScroll={onScroll}
+      onDoubleClick={event => {
       const target = event.target;
       if (!(target instanceof HTMLImageElement) || !event.currentTarget.contains(target) || !target.naturalWidth) return;
       event.preventDefault();
       setImage({ src: target.currentSrc || target.src, alt: target.alt });
     }}>
-      <MarkdownText text={markdown} labels={PREVIEW_LABELS} pathImages={pathImages} />
+      <MarkdownText
+        text={markdown}
+        labels={PREVIEW_LABELS}
+        pathImages={pathImages}
+        onTaskToggle={onTaskToggle}
+      />
       {image && <ImageLightbox {...image} onClose={() => setImage(undefined)} />}
     </div>
   );
