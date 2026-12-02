@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createRoot } from 'react-dom/client';
 import { MarkdownText } from '@ai-todo/app-ui';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('application Markdown renderer', () => {
   it('renders GFM, math and footnotes while treating raw HTML as text', () => {
@@ -25,5 +29,29 @@ describe('application Markdown renderer', () => {
     expect(html).toContain('type="checkbox"');
     const normal = renderToStaticMarkup(<MarkdownText text={'- normal'} />);
     expect(normal).not.toContain('ai-task-list');
+  });
+  it('enables task checkboxes only when callers provide a toggle callback', async () => {
+    const onTaskToggle = vi.fn();
+    const html = renderToStaticMarkup(
+      <MarkdownText text={'- [ ] aaaa'} onTaskToggle={onTaskToggle} />,
+    );
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('disabled=""');
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<MarkdownText text={'- [ ] aaaa'} onTaskToggle={onTaskToggle} />);
+    });
+    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    await act(async () => { await Promise.resolve(); });
+    expect(onTaskToggle).toHaveBeenCalledOnce();
+    expect(onTaskToggle.mock.calls[0]![0]).toEqual(
+      expect.objectContaining({ checked: true, sourceOffset: expect.any(Number) }),
+    );
+    expect(onTaskToggle.mock.calls[0]![0].sourceOffset).toBeGreaterThanOrEqual(0);
+    await act(async () => { root.unmount(); });
+    host.remove();
   });
 });

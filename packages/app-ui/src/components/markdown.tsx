@@ -111,6 +111,9 @@ interface MarkdownNode {
   start?: number;
   checked?: boolean | null;
   align?: Array<'left' | 'right' | 'center' | null>;
+  position?: {
+    start?: { offset?: number };
+  };
 }
 
 function MathText({ value, display }: { value: string; display: boolean }) {
@@ -138,12 +141,14 @@ export const MarkdownText = memo(function MarkdownText({
   labels = defaults,
   fileMentions,
   pathImages,
+  onTaskToggle,
 }: {
   text: string;
   streaming?: boolean;
   labels?: MarkdownLabels;
   fileMentions?: MarkdownFileMentions;
   pathImages?: MarkdownPathImages;
+  onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
 }) {
   const tree = useMemo(
     () =>
@@ -266,7 +271,17 @@ export const MarkdownText = memo(function MarkdownText({
       case 'listItem':
         return (
           <li key={key}>
-            {node.checked != null && <input type="checkbox" checked={node.checked} readOnly disabled />}
+            {node.checked != null && (
+              <input
+                type="checkbox"
+                checked={node.checked}
+                disabled={!onTaskToggle}
+                onChange={onTaskToggle ? () => onTaskToggle({
+                  checked: !node.checked,
+                  sourceOffset: node.position?.start?.offset ?? -1,
+                }) : undefined}
+              />
+            )}
             {children}
           </li>
         );
