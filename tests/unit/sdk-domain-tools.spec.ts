@@ -4,6 +4,16 @@ import { createSdkDomainTools, businessParameterSchema } from '../../packages/de
 import type { DomainToolDeps } from '../../packages/desktop/app/main/ai/domain-types';
 import { AIContributionHost } from '@ai-todo/ai';
 
+vi.mock('../../packages/desktop/app/main/git-history', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getFileLog: vi.fn(),
+    getFileAtSha: vi.fn(),
+    restoreFileAtSha: vi.fn(),
+  };
+});
+
 describe('SDK business tools', () => {
   async function fixture(allowed = true, withAutomation = true) {
     let row: unknown;
@@ -17,7 +27,20 @@ describe('SDK business tools', () => {
       remove: vi.fn(),
       startRun: vi.fn(),
     };
-    const deps = { repo: { create, search, get: () => row }, settings: {}, conversations: {}, drawings: {}, md: { writeBody: vi.fn() }, db: {}, attachmentsDir: '' } as unknown as DomainToolDeps;
+    const deps = {
+      repo: { create, search, get: () => row },
+      settings: {},
+      conversations: {},
+      drawings: {},
+      md: { writeBody: vi.fn(), todosDirPath: 'C:/todos' },
+      documents: {
+        taskDirFor: vi.fn(() => 'C:/todos/task'),
+        listTaskFiles: vi.fn(() => []),
+        kindForFileName: vi.fn((fileName: string) => fileName === 'progress.md' ? 'progress' : 'note_md'),
+      },
+      db: {},
+      attachmentsDir: '',
+    } as unknown as DomainToolDeps;
     const services = {
       get: (key: string) => key === 'automation' && withAutomation
         ? automation
@@ -88,5 +111,25 @@ describe('SDK business tools', () => {
     const { tools, search } = await fixture();
     await tools.find(tool => tool.name === 'todo_search')!.execute('call', { query: 'ACME-42' }, new AbortController().signal, undefined, {} as never);
     expect(search).toHaveBeenCalledWith('ACME-42', 20, { includeMetadata: true });
+  });
+
+  it('uses the task-directory relative path for Markdown document history', async () => {
+    const { tools } = await fixture();
+    const history = tools.find(tool => tool.name === 'md_doc_history')!;
+    await history.execute('call', { todoId: 'task-id', fileName: 'notes.md' }, new AbortController().signal, undefined, {} as never);
+    const { getFileLog } = await import('../../packages/desktop/app/main/git-history');
+    expect(getFileLog).toHaveBeenCalledWith('C:/todos', 'task/notes.md');
+  });
+
+  it('reads a historical Markdown version and strips its version ledger', async () => {
+    const { tools } = await fixture();
+    const { getFileAtSha } = await import('../../packages/desktop/app/main/git-history');
+    vi.mocked(getFileAtSha).mockResolvedValue(
+      'old body\n<!-- todo-list-versions\n1 | 2026-12-02T00:00:00.000Z | old |\n-->\n',
+    );
+    const result = await tools.find(tool => tool.name === 'md_doc_readVersion')!
+      .execute('call', { todoId: 'task-id', fileName: 'notes.md', sha: 'abc' }, new AbortController().signal, undefined, {} as never);
+    expect(result.details).toEqual({ markdown: 'old body', sha: 'abc' });
+    expect(getFileAtSha).toHaveBeenCalledWith('C:/todos', 'task/notes.md', 'abc');
   });
 });

@@ -1,5 +1,6 @@
 import type { TodoRepo } from '../files/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
+import type { DocumentStore } from '../files/documents';
 import type { ConversationStore } from '../files/conversation-store';
 import type { SettingsStore } from '../settings/store';
 import type { ResolvedEndpoint } from './endpoints';
@@ -11,6 +12,8 @@ export interface DomainToolDeps {
   getEndpoint(): ResolvedEndpoint | null;
   repo: TodoRepo;
   md: MarkdownStore;
+  /** Task-directory documents listed and written by document_* AI tools. */
+  documents: DocumentStore;
   conversations: ConversationStore;
   settings: SettingsStore;
   /** 附件存储 —— 附件落在任务目录里，记录写进 todo.json。 */

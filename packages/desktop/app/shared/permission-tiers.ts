@@ -29,6 +29,13 @@ export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'todo_restore',
   'content_readBody',
   'content_history',
+  'progress_doc_read',
+  'progress_doc_history',
+  'progress_doc_readVersion',
+  'md_doc_list',
+  'md_doc_read',
+  'md_doc_history',
+  'md_doc_readVersion',
   'read',
   'read_image',
   'grep',
@@ -46,6 +53,11 @@ export const NOTIFY_UNDO_TOOLS: ReadonlySet<string> = new Set([
   'subtasks_add',
   'subtasks_complete',
   'content_writeBody',
+  'progress_doc_write',
+  'progress_doc_restoreVersion',
+  'md_doc_write',
+  'md_doc_create',
+  'md_doc_restoreVersion',
 ]);
 
 export const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
