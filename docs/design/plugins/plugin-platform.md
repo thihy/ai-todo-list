@@ -1,6 +1,44 @@
 # Plugin Platform Design
 
-状态：Cordis-first 方向已确定。本文档记录**当前实现基线**和**收窄后的目标**。
+状态：Cordis-first 方向已确定，本文档是插件机制的权威设计。实现以 Cordis
+现有能力为基线，不再建设平行插件运行时。
+
+## 0. 结论先行
+
+这套机制只保留五个概念，避免“Plugin”一词同时表示安装包、运行实例、AI 能力集
+和扩展点：
+
+| 概念 | 角色 | 是否由本应用重新实现 |
+| --- | --- | --- |
+| Plugin package | 可安装、校验、升级和卸载的分发物 | 是，属于桌面宿主边界 |
+| Cordis `Plugin` | 唯一运行时插件入口 | 否，直接使用 DSH Cordis |
+| Cordis `Fiber` | 唯一插件运行实例 | 否，由 `ctx.plugin()` 创建、`fiber.dispose()` 释放 |
+| Skill | 告诉模型何时、按什么顺序使用能力 | 是，复用现有 Pi Skill catalog |
+| MCP / CLI capability | 经由宿主授权后执行外部操作 | 是，复用现有 AI contribution registry |
+
+因此：
+
+- 进程内插件直接实现 Cordis `Plugin`，不定义 `AIPlugin`、`PluginInstance`、
+  `PluginContext`、activation coordinator 或候选贡献快照。
+- 安装包状态和 Cordis 运行时状态是两个事实来源：前者回答“文件和信任状态是什么”，
+  后者回答“Cordis fiber 是否已 apply”。它们不是重复的插件实例。
+- MCP/CLI bridge 本身也是普通 Cordis plugin：在 `apply(ctx)` 中注册贡献，在
+  dispose 时撤销。
+- Skill 是工作流说明，MCP/CLI 是执行面。`ai.cli` 不是 Skill 的同义词，也不是
+  让模型执行任意 shell 的入口。
+- OAuth、bearer token、CLI 登录态和特殊 MCP 签名都归宿主凭据边界管理。普通插件
+  只能声明认证方式，不能读取 secret。
+- 本应用借鉴 Claude Mod 的“激活上下文”思想，但不与 Claude Mode 集成，也不把
+  Claude Mode 作为运行时依赖。
+
+明确不做：
+
+1. 不在 Cordis 上再设计一套插件生命周期。
+2. 不要求插件为了“统一抽象”再实现一层 manifest runtime。
+3. 不提供通用 extension-point descriptor、adapter 基类或 contribution
+   transaction。
+4. 不允许插件通过自定义认证代码直接接触宿主 token。
+5. 不把安装包目录、renderer payload 或 capability-only 包当成另一种运行时插件。
 
 ## 1. 背景与问题
 
@@ -112,6 +150,29 @@ Plugin Package (manifest + inventory + digest)
 
 Cordis 是运行时插件 API，不是只读“底座”。只有安装、信任、UI 和凭据策略继续由应用
 实现；不要在 Cordis 之上再发明生命周期或扩展点注册机制。
+
+插件作者看到的最小契约就是一个 Cordis plugin：
+
+```ts
+import type { Context, Plugin } from '@ai-todo/kernel';
+
+export const plugin: Plugin<unknown> = {
+  name: 'github-capabilities',
+  inject: ['ai.tools'],
+  apply(ctx: Context) {
+    const tools = ctx.get('ai.tools');
+    if (!tools) throw new Error('ai.tools is unavailable');
+
+    return ctx.effect(
+      () => tools.registerPack(createGitHubCapabilityPack()),
+      'github AI capabilities',
+    );
+  },
+};
+```
+
+这里没有第二个 `Plugin` 接口。安装包提供的是这个 Cordis plugin 的入口；能力注册
+通过现有宿主 service 完成，卸载由 Cordis effect 和 fiber dispose 完成。
 
 ### IntelliJ Platform Plugin
 
@@ -306,9 +367,37 @@ stateDiagram-v2
     Active --> Active: Cordis effect 内重新注册贡献
 ```
 
+完整流程如下。`PluginManifestRuntime` 只负责把已校验的 Cordis plugin 交给
+`ctx.plugin()` 并投影 startup/diagnostics；它不是新的 plugin 类型，也不是第二套
+生命周期：
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Packages as PluginPackageManager
+    participant Gate as availability gate
+    participant Cordis
+    participant Plugin as Cordis Plugin
+
+    User->>Packages: install / enable
+    Packages->>Packages: verify manifest, path, digest
+    Packages-->>Gate: availability changed
+    Gate->>Cordis: ctx.plugin(plugin)
+    Cordis->>Plugin: apply(ctx)
+    Plugin->>Cordis: ctx.effect(register contributions)
+    Cordis-->>Gate: Fiber active
+    User->>Packages: disable / uninstall
+    Packages-->>Gate: availability changed
+    Gate->>Cordis: fiber.dispose()
+    Cordis->>Plugin: run disposers in reverse order
+    Cordis-->>Gate: Fiber disposed
+```
+
 `createAvailabilityGatePlugin` 继续负责安装状态 gate。`PluginManifestRuntime`
-可以保留为很薄的适配器，用于 manifest 校验、required/optional service 检查、
-retry 和 diagnostics；它不是第二套 plugin loader。
+可以保留为很薄的启动编排和诊断投影，用于 manifest 校验、required/optional
+service 检查、retry 和 diagnostics；它不是第二套 plugin loader。任何新增功能都先
+问“能否用 `ctx.plugin()`、`ctx.inject()`、`ctx.effect()` 或 `ctx.provide()`
+表达”；不能回答时再扩展宿主服务，而不是扩展一套插件抽象。
 
 明确不实现：
 
@@ -511,6 +600,7 @@ plugin.capability.skill
 plugin.capability.mcp
 plugin.capability.cli
 plugin.credential.oauth
+plugin.credential.auth-provider
 plugin.credential.external-command
 plugin.credential.host
 plugin.network.https
@@ -537,6 +627,7 @@ plugin.renderer.pane:github.status
 | 写入型 CLI | `block`，每次用户确认 |
 | MCP tool call | `block`，除非 host 明确标记只读 |
 | OAuth authorize/logout | 用户显式操作 |
+| 自定义 auth provider | 默认不可用；必须由用户信任且显式授予 `plugin.credential.auth-provider` |
 | renderer pane | 安装启用后可见；执行敏感动作仍需要权限检查 |
 | main service | 必须声明 `plugin.service.provide` |
 
@@ -706,6 +797,76 @@ OAuth 是 host-owned credential provider，不是插件代码库：
 CLI 的外部登录凭据不由 AI待办存储；宿主托管的 PAT/API key 与 OAuth token
 使用独立 credential ref，不能因为同一个插件而互相复用。
 
+### 6.6 特殊 MCP 的定制认证
+
+某些 MCP 不使用标准 Bearer token，例如请求签名、mTLS、token exchange、设备码或
+厂商专用 header。这里不能允许能力包在 manifest 中指定任意 JavaScript 函数，否则
+插件就能在宿主网络层读取或外传其他插件的 secret。
+
+目标模型是 **host-owned auth provider**：
+
+```json
+{
+  "auth": {
+    "type": "host-provider",
+    "provider": "acme-signing-v1",
+    "credentialRef": "plugin:acme:remote",
+    "config": {
+      "region": "cn-north-1"
+    }
+  }
+}
+```
+
+宿主只接受已注册且受信任的 provider id。provider 本身仍然是一个普通 Cordis
+plugin，例如从 `app.pluginAuth` service 注册，而不是另一种插件类型：
+
+```ts
+export const provider: Plugin<unknown> = {
+  name: 'acme-mcp-auth',
+  inject: ['app.pluginAuth', 'app.credentials'],
+  apply(ctx) {
+    return ctx.effect(
+      () => ctx.get('app.pluginAuth')!.register({
+        id: 'acme-signing-v1',
+        status: readAcmeAuthStatus,
+        begin: beginAcmeAuthorization,
+        prepare: signMcpRequest,
+        logout: logoutAcme,
+      }),
+      'acme MCP auth provider',
+    );
+  },
+};
+```
+
+概念上的 provider 契约只包含四件事：
+
+| 方法 | 职责 |
+| --- | --- |
+| `status` | 返回 `authorized`、`needs-auth`、`expired` 或 `error` |
+| `begin` | 由用户从 Plugin Manager 主动触发；可使用 host browser/callback API |
+| `prepare` | 在 host 发起 MCP 请求前返回受限的 URL/header/TLS 变更 |
+| `logout` | 清除或撤销该 credential ref，不暴露 secret |
+
+边界规则：
+
+1. `prepare` 只能由宿主 MCP transport 调用，不能由 renderer、普通能力包或模型调用。
+2. secret 只能存在于 host credential store 和 provider 的宿主内存中；provider
+   返回给 transport 的是已经准备好的请求参数，不能把明文 token 回传给能力包。
+3. custom provider 必须声明版本和所需权限。provider 缺失、版本不兼容或未获用户
+   信任时，MCP capability 进入 `blocked`，不会退化为匿名请求。
+4. 第三方 auth provider 属于高权限代码，必须与应用/信任链一起审核；能力包不能
+   在 manifest 内内联 provider 代码，也不能自行生成 `Authorization` header 绕过
+   `prepare`。
+5. 需要 mTLS 或签名时，transport 允许 provider 返回受限的 TLS 配置或请求签名结果，
+   但私钥、签名秘密和原始请求仍由宿主持有。
+6. 如果某个厂商只能通过自己的云端 broker 完成认证，host 可把 MCP 请求代理到该
+   broker；能力包只声明 broker-backed auth provider，不持有 broker secret。
+
+当前实现只有内置 OAuth 2.0 + PKCE，`host-provider` 和 bearer 仍是明确的目标设计，
+不能在 UI 中宣称为已完成能力。
+
 ## 7. UI 与 Plugin Manager
 
 设置页不应再叫“文档插件”，而是统一的 Plugin Manager：
@@ -735,7 +896,8 @@ Renderer 的加载路径保持 lazy：
 
 ## 8. Mod 组合层
 
-Mod 是本系统内插件贡献之上的组合层，不是新的插件类型，也不是外部 Claude Mode 集成点：
+Mod 只是未来的可选组合层，不是插件运行时的一部分，也不是外部 Claude Mode 集成点。
+首版插件机制不依赖 Mod，也不会因为缺少 Mod 而无法安装、启动或卸载插件：
 
 ```ts
 interface ModDefinition {
@@ -856,6 +1018,9 @@ Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，
   `clientSecret`。
 - **待完成**：增加 CLI `auth` descriptor、`gh auth status` checker、
   user-terminal login 和 host credential env injection。
+- **待完成**：增加 host-owned auth provider registry；provider 以 Cordis plugin
+  注册，只向 host MCP transport 暴露 `status/begin/prepare/logout`，不向能力包暴露
+  secret。
 - **修改方向**：MCP/CLI 注册直接放在同一个 Cordis plugin 的 `apply()` / cleanup
   中，不生成 candidate contribution set，也不增加原子回滚层。
 
@@ -872,6 +1037,7 @@ Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，
 
 ### Phase 6：Mod / Profile
 
+- 仅作为后续产品能力，不是 Cordis 插件机制的前置条件。
 - 引入 mod registry。
 - AI runtime 根据 mod 过滤 tool / MCP contributions。
 - Plugin Manager 能显示某个 mod 启用了哪些插件贡献。
@@ -891,6 +1057,8 @@ Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，
 9. 插件包无法通过 Skill 路径逃逸、任意 env 注入或 shell 字符串绕过宿主权限。
 10. 不存在第二套 `PluginInstance`、activation transaction 或通用 extension-point
     adapter 框架；运行时生命周期由 Cordis fiber 唯一提供。
+11. 特殊 MCP 认证只能通过宿主信任的 auth provider 完成；能力包和 renderer 均无法
+    读取 token、私钥或其他 credential secret。
 
 ## 12. 开放问题
 

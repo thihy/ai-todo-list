@@ -20,6 +20,16 @@ Skill 是另一类贡献，不属于 `aiCapabilities` 执行面。插件可以�
 `skills/<skill-id>/SKILL.md`，并在自己的 Cordis runtime plugin 中通过
 `AICapabilityPack.skills` 注册。Skill 负责工作流说明，MCP/CLI 负责实际执行。
 
+责任边界：
+
+| 层 | 负责 | 不负责 |
+| --- | --- | --- |
+| Plugin package | 发布文件、manifest、digest、权限声明 | Cordis fiber 生命周期 |
+| Cordis plugin | apply、service 注入、effect 注册与 dispose | 包安装与凭据存储 |
+| Skill | 工作流和失败恢复说明 | 执行命令或注入凭据 |
+| MCP / CLI bridge | 受控执行面 | 自定义插件生命周期 |
+| Host credential provider | 登录、刷新、签名、secret 注入 | AI 工具语义 |
+
 ## GitHub 示例
 
 `packages/plugin-github` 是能力包样例：
@@ -32,6 +42,11 @@ Skill 是另一类贡献，不属于 `aiCapabilities` 执行面。插件可以�
 `auth` 字段，因此 Plugin Manager 不能主动运行登录检查；可校验的
 `external-command` / `host-credential` descriptor 定义见
 [`plugin-platform.md`](./plugin-platform.md#64-cli-认证声明)。
+
+特殊 MCP（请求签名、mTLS、token exchange、厂商专用 header）不允许能力包内联
+自定义认证 JavaScript。它只能引用宿主信任的 `host-provider`，由 provider 在 MCP
+transport 前完成认证，能力包和 renderer 都拿不到 secret。详细契约见
+[`plugin-platform.md`](./plugin-platform.md#66-特殊-mcp-的定制认证)。
 
 MCP 的 `clientId` 是发布包审阅字段。实际发布 GitHub 能力包前需要换成
 已注册 GitHub App 的 client id；仓内样例使用 `REPLACE_WITH_GITHUB_APP_CLIENT_ID`
@@ -48,6 +63,8 @@ MCP 的 `clientId` 是发布包审阅字段。实际发布 GitHub 能力包前�
 - MCP OAuth 当前使用扁平 `oauth2` 字段；统一 `auth.type`、
   `external-command` 和 `host-credential` 仍是目标设计，不应在文档或 UI 中宣称
   已经可用。
+- 特殊 MCP auth 必须通过 host-owned provider；当前尚未实现 `host-provider`，
+  不能让插件在 manifest 中携带任意认证代码。
 - 所有插件 MCP 默认 `block` 权限；CLI 工具未显式声明 `auto` 时也是 `block`。
 - 破坏性 GitHub 操作（写 issue/PR、删除资源等）应声明 `block`，由用户逐次确认。
 
