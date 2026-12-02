@@ -72,6 +72,8 @@ describe('application Markdown renderer', () => {
     });
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(host.querySelector('.ai-mermaid svg')?.getAttribute('data-mermaid')).toBe('sequence');
     await act(async () => { root.unmount(); });
