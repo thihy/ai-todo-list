@@ -41,6 +41,7 @@ import {
   type MarkdownPathImages,
 } from '@ai-todo/app-ui';
 import { DocumentVersions } from '@ai-todo/app-ui';
+import { htmlTableToMarkdown } from '../html-table-to-markdown.js';
 import { tsvTableToMarkdown } from '../tsv-table-to-markdown.js';
 
 /** A textarea + value transform, returning the new value and selection. */
@@ -749,6 +750,13 @@ export const MarkdownEditor: React.FC<{
 
   const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
     const items = e.clipboardData?.items;
+    const html = e.clipboardData?.getData('text/html');
+    const tableMarkdown = html ? htmlTableToMarkdown(html) : null;
+    if (tableMarkdown) {
+      e.preventDefault();
+      insertBlockAtCursor(tableMarkdown);
+      return;
+    }
     if (!items || !todoId) return;
     const text = e.clipboardData?.getData('text/plain');
     const tableMarkdown = text ? tsvTableToMarkdown(text) : null;
