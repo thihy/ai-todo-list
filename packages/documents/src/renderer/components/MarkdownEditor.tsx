@@ -33,6 +33,7 @@ import {
   IconQuote,
   IconSearch,
   IconSave,
+  IconSpreadsheet,
   IconStrike,
   MarkdownText,
   type MarkdownLabels,
@@ -81,6 +82,31 @@ export function replaceTextMatches(
     next = next.slice(0, match.start) + replacement + next.slice(match.end);
   }
   return next;
+}
+
+function insertMarkdownTable(value: string, start: number, end: number): EditResult {
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const prefix = before.length === 0
+    ? ''
+    : before.endsWith('\n\n')
+      ? ''
+      : before.endsWith('\n')
+        ? '\n'
+        : '\n\n';
+  const suffix = after.length === 0
+    ? ''
+    : after.startsWith('\n\n')
+      ? ''
+      : after.startsWith('\n')
+        ? '\n'
+        : '\n\n';
+  const block = `${prefix}| 列 1 | 列 2 |\n| --- | --- |\n| 内容 1 | 内容 2 |${suffix}`;
+  return {
+    value: before + block + after,
+    selectionStart: start + block.length,
+    selectionEnd: start + block.length,
+  };
 }
 
 /** Wrap the textarea's selection (or insert markers around a placeholder).
@@ -319,6 +345,8 @@ export const MarkdownEditor: React.FC<{
   const closeFind = useCallback((): void => {
     setSearchOpen(false);
     textareaRef.current?.focus();
+  }, []);
+
   const syncScroll = useCallback((
     source: 'editor' | 'preview',
     from: HTMLElement | null,
@@ -332,6 +360,8 @@ export const MarkdownEditor: React.FC<{
     to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
     scrollSyncSourceRef.current = source;
     requestAnimationFrame(() => { scrollSyncSourceRef.current = null; });
+  }, []);
+
   const onTaskToggle = useCallback((item: { checked: boolean; sourceOffset: number }): void => {
     setMd(current => {
       const next = toggleTaskCheckbox(current, item.sourceOffset, item.checked);
@@ -444,6 +474,12 @@ export const MarkdownEditor: React.FC<{
     const selEnd = start + text.length - selEndOffset;
     applyEdit({ value: next, selectionStart: selStart, selectionEnd: selEnd });
     void caret;
+  };
+
+  const insertTable = (): void => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    applyEdit(insertMarkdownTable(md, ta.selectionStart, ta.selectionEnd));
   };
 
   const onTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -754,6 +790,9 @@ export const MarkdownEditor: React.FC<{
               <ToolbarBtn label="代码块" title="代码块" onClick={() => insertAtCursor('```\n\n```', 4, 4)}>
                 <IconCodeBlock size={14} />
               </ToolbarBtn>
+              <ToolbarBtn label="表格" title="表格" onClick={insertTable}>
+                <IconSpreadsheet size={14} />
+              </ToolbarBtn>
               <span className="md-editor__tb-sep" aria-hidden="true" />
               <ToolbarBtn label="链接" title="链接 (Ctrl/Cmd+K)" onClick={() => doWrap('[', '](https://)', '链接文字')}>
                 <IconLink size={14} />
@@ -860,9 +899,9 @@ export const MarkdownEditor: React.FC<{
           <Preview
             markdown={md}
             scrollRef={previewRef}
+            onTaskToggle={onTaskToggle}
             onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
           />
-          <Preview markdown={md} onTaskToggle={onTaskToggle} />
         )}
       </div>
 
@@ -1000,11 +1039,6 @@ const PREVIEW_LABELS: MarkdownLabels = {
   footnotes: '脚注',
 };
 
-const Preview: React.FC<{
-  markdown: string;
-  scrollRef?: React.RefObject<HTMLDivElement>;
-  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
-}> = ({ markdown, scrollRef, onScroll }) => {
 function toggleTaskCheckbox(
   markdown: string,
   sourceOffset: number,
@@ -1024,8 +1058,10 @@ function toggleTaskCheckbox(
 
 const Preview: React.FC<{
   markdown: string;
+  scrollRef?: React.RefObject<HTMLDivElement>;
+  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
-}> = ({ markdown, onTaskToggle }) => {
+}> = ({ markdown, scrollRef, onScroll, onTaskToggle }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
