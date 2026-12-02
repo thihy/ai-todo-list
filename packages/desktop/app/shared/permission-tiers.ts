@@ -23,6 +23,8 @@ export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'todo_restore',
   'content_readBody',
   'content_history',
+  'document_list',
+  'document_read',
   'read',
   'read_image',
   'grep',
@@ -40,6 +42,8 @@ export const NOTIFY_UNDO_TOOLS: ReadonlySet<string> = new Set([
   'subtasks_add',
   'subtasks_complete',
   'content_writeBody',
+  'document_write',
+  'document_create',
 ]);
 
 export const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([

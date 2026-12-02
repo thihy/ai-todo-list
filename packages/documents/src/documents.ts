@@ -235,6 +235,22 @@ export class DocumentStore {
       this.files.invalidate(dir);
     }
   }
+  listTaskFiles(id: ULID): TaskFileEntry[] {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    this.ensureDefaultDocs(id, directory);
+    return this.listFiles(directory);
+  }
+  createNoteForTask(id: ULID, title?: string | null): TaskFileEntry {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    return this.createNoteFile(directory, title);
+  }
+  removeTaskFile(id: ULID, name: string): void {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    this.removeFile(directory, name);
+  }
   read(id: ULID, name: string, dir?: string): { content: string; version: number } {
     this.assertName(name);
     const codec = this.codecFor(name);
@@ -260,6 +276,11 @@ export class DocumentStore {
     this.writeToFile(dir, name, joinVersions(body, versions, codec));
     const updatedAt = Date.now();
     return { version: fileVersion(body), updatedAt };
+  }
+  saveTaskContent(id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    return this.saveContent(directory, id, name, content, expected);
   }
 }
 

@@ -19,7 +19,7 @@ export function registerDomainTools(
   ctx: ToolServices,
 ): () => void {
   const disposers: Array<() => void> = [];
-  const { repo, md, conversations, inbox, settings } = deps;
+  const { repo, md, documents, conversations, inbox, settings } = deps;
   const reg = (def: unknown) => disposers.push(tools.register(def));
 
   const renderJson = (_args: unknown, value: unknown): { type: 'text'; text: string }[] => [
@@ -367,6 +367,102 @@ export function registerDomainTools(
   }));
 
   // ---------------------------------------------------------------------------
+  // document.* — task-directory Markdown documents. Drawings and binary
+  // formats have plugin-owned tools and stay outside the generic document pack.
+  // ---------------------------------------------------------------------------
+
+  reg(defineTool({
+    name: 'document_list',
+    ...wire('document_list'),
+    description: 'List Markdown documents (progress and note_md) for a real task. Use document_read/document_write for the selected fileName; drawings and binary editor files are not in this list.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      id: { type: 'string', required: true, description: 'Task id from todo_list / todo_search / app_currentContext' },
+    },
+    output: jsonOutput,
+    async execute(args: { id: string }) {
+      const files = documents.listTaskFiles(args.id as never)
+        .filter(file => file.kind === 'progress' || file.kind === 'note_md');
+      for (const file of files) {
+        if (file.kind !== 'progress') {
+          deps.taskMeta.ensureDocumentId(args.id as never, file.fileName, file.kind);
+        }
+      }
+      return files;
+    },
+  }));
+
+  reg(defineTool({
+    name: 'document_read',
+    ...wire('document_read'),
+    description: 'Read the current Markdown body of a task document. Pass the exact fileName from document_list or app_currentContext.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from document_list' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'progress' && kind !== 'note_md') throw new Error('document_* 只支持 Markdown 文档');
+      return documents.read(args.todoId as never, args.fileName);
+    },
+  }));
+
+  reg(defineTool({
+    name: 'document_write',
+    ...wire('document_write'),
+    description: 'Replace the Markdown body of a task document with full content. Read the document first and include the returned version as expectedVersion to avoid clobbering concurrent edits; omit it only when the caller explicitly accepts overwrite. Mermaid content should be fenced with ```mermaid.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from document_list' },
+      markdown: { type: 'string', required: true, description: 'New Markdown content' },
+      expectedVersion: { type: 'number', description: 'Version returned by document_read' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string; markdown: string; expectedVersion?: number }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'progress' && kind !== 'note_md') throw new Error('document_* 只支持 Markdown 文档');
+      let oldText = '';
+      try {
+        oldText = documents.read(args.todoId as never, args.fileName).content ?? '';
+      } catch {
+        /* first write, or unreadable file — diff against empty */
+      }
+      const result = documents.saveTaskContent(
+        args.todoId as never,
+        args.fileName,
+        args.markdown,
+        args.expectedVersion,
+      );
+      return { ...result, __oldText: oldText };
+    },
+  }));
+
+  reg(defineTool({
+    name: 'document_create',
+    ...wire('document_create'),
+    description: 'Create an empty Markdown note in a task directory. The task must come from todo_list / todo_search / app_currentContext. Use document_write immediately afterwards when the user supplied meaningful body content.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      title: { type: 'string', description: 'Note title; collision-free fileName is returned' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; title?: string }) {
+      const entry = documents.createNoteForTask(args.todoId as never, args.title ?? null);
+      try {
+        deps.taskMeta.ensureDocumentId(args.todoId as never, entry.fileName, entry.kind);
+      } catch (error) {
+        documents.removeTaskFile(args.todoId as never, entry.fileName);
+        throw error;
+      }
+      return { ...entry, content: '' };
+    },
+  }));
+
+  // ---------------------------------------------------------------------------
   // inbox.* — 把磁盘文件（filePath）或粘贴图片（data: URL）挂到 TODO。
   // 对应 main/index.ts 的 inbox_attach / inbox_attachBlob IPC。常用于
   // "把这个文件挂到这个 todo"、"把这张截图加到 bug"。文件通常已经在磁盘上
@@ -602,7 +698,7 @@ export function registerDomainTools(
       if (f.kind === 'document') {
         const t = repo.get(f.todoId as never);
         // 文档就是文件（schema v21）—— 没有 DB 行可查，焦点指针里带的
-        // 文件名 / 标签就是全部信息，AI 拿它去 content_* / document_write
+        // 文件名 / 标签就是全部信息，AI 拿它去 document_read / document_write
         // 操作即可。
         return {
           kind: 'document',

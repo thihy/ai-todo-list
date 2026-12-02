@@ -886,6 +886,8 @@ export function mutatingScopes(name: string): DataScope[] {
       return ['todos'];
     case 'content_writeBody':
     case 'content_restoreVersion':
+    case 'document_write':
+    case 'document_create':
       return ['content'];
     case 'conversation_create':
     case 'conversation_rename':
