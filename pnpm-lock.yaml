@@ -264,6 +264,9 @@ importers:
       mdast-util-math:
         specifier: ^3.0.0
         version: 3.0.0
+      mermaid:
+        specifier: ^11.17.2
+        version: 11.17.2
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
@@ -310,12 +313,6 @@ importers:
       '@ai-todo/documents':
         specifier: workspace:*
         version: link:../documents
-      '@ai-todo/plugin-editor-drawing':
-        specifier: workspace:*
-        version: link:../plugin-editor-drawing
-      '@ai-todo/plugin-editor-mindmap':
-        specifier: workspace:*
-        version: link:../plugin-editor-mindmap
       '@ai-todo/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -325,6 +322,12 @@ importers:
       '@ai-todo/plugin-automation':
         specifier: workspace:*
         version: link:../plugin-automation
+      '@ai-todo/plugin-editor-drawing':
+        specifier: workspace:*
+        version: link:../plugin-editor-drawing
+      '@ai-todo/plugin-editor-mindmap':
+        specifier: workspace:*
+        version: link:../plugin-editor-mindmap
       '@ai-todo/plugin-pet':
         specifier: workspace:*
         version: link:../plugin-pet
@@ -352,6 +355,60 @@ importers:
       ulid:
         specifier: ^2.3.0
         version: 2.4.0
+
+  packages/kernel:
+    dependencies:
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
+
+  packages/pet-agent:
+    devDependencies:
+      '@earendil-works/pi-coding-agent':
+        specifier: 0.85.1
+        version: 0.85.1(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(ws@8.21.3)(zod@3.25.76)
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.6
+        version: 2.1.9(@types/node@22.20.1)(happy-dom@15.11.7)(sass@1.51.0)
+
+  packages/platform:
+    dependencies:
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ai-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+
+  packages/plugin-automation:
+    dependencies:
+      '@ai-todo/app-ui':
+        specifier: workspace:*
+        version: link:../app-ui
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ai-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@ai-todo/platform':
+        specifier: workspace:*
+        version: link:../platform
+      cron-parser:
+        specifier: 5.4.0
+        version: 5.4.0
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
 
   packages/plugin-editor-drawing:
     dependencies:
@@ -427,60 +484,6 @@ importers:
       zod:
         specifier: ^3.23.8
         version: 3.25.76
-
-  packages/kernel:
-    dependencies:
-      '@ai-todo/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@deepseek-ai/cordis':
-        specifier: 4.1.0
-        version: 4.1.0
-
-  packages/pet-agent:
-    devDependencies:
-      '@earendil-works/pi-coding-agent':
-        specifier: 0.85.1
-        version: 0.85.1(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(ws@8.21.3)(zod@3.25.76)
-      '@types/node':
-        specifier: ^22.10.0
-        version: 22.20.1
-      typescript:
-        specifier: ^5.6.3
-        version: 5.9.3
-      vitest:
-        specifier: ^2.1.6
-        version: 2.1.9(@types/node@22.20.1)(happy-dom@15.11.7)(sass@1.51.0)
-
-  packages/platform:
-    dependencies:
-      '@ai-todo/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@ai-todo/kernel':
-        specifier: workspace:*
-        version: link:../kernel
-
-  packages/plugin-automation:
-    dependencies:
-      '@ai-todo/app-ui':
-        specifier: workspace:*
-        version: link:../app-ui
-      '@ai-todo/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@ai-todo/kernel':
-        specifier: workspace:*
-        version: link:../kernel
-      '@ai-todo/platform':
-        specifier: workspace:*
-        version: link:../platform
-      cron-parser:
-        specifier: 5.4.0
-        version: 5.4.0
-      react:
-        specifier: ^18.3.1
-        version: 18.3.1
 
   packages/plugin-pet:
     dependencies:
