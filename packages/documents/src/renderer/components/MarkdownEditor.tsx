@@ -16,7 +16,7 @@
 //   - Enter continues the current list / quote block; an empty marker exits.
 //   - Backspace at column 0 of an empty list item removes the marker.
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   blobToDataUrl,
   ImageLightbox,
@@ -36,10 +36,14 @@ import {
   IconSpreadsheet,
   IconStrike,
   MarkdownText,
+  extractMarkdownOutline,
   type MarkdownLabels,
+  type MarkdownOutlineItem,
   type MarkdownPathImages,
 } from '@ai-todo/app-ui';
 import { DocumentVersions } from '@ai-todo/app-ui';
+import { htmlTableToMarkdown } from '../html-table-to-markdown.js';
+import { tsvTableToMarkdown } from '../tsv-table-to-markdown.js';
 
 /** A textarea + value transform, returning the new value and selection. */
 interface EditResult {
@@ -278,6 +282,12 @@ export const MarkdownEditor: React.FC<{
 }> = ({ docId, todoId, value, version, onSave, saving, error }) => {
   const [md, setMd] = useState(value);
   const [view, setView] = useState<MdView>(loadMdView);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const generatedOutlineId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const outlinePrefix = useMemo(
+    () => `md-outline-${generatedOutlineId}`,
+    [generatedOutlineId],
+  );
   const setViewPersisted = useCallback((next: MdView): void => {
     setView(next);
     try {
@@ -293,6 +303,10 @@ export const MarkdownEditor: React.FC<{
   const [matchCase, setMatchCase] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const dirty = md !== value;
+  const outlineItems = useMemo(
+    () => extractMarkdownOutline(md, outlinePrefix),
+    [md, outlinePrefix],
+  );
   const previousValue = useRef(value);
   // Wrap onSave so we can stamp lastSavedAt when the round-trip resolves —
   // the status bar reads it to show "已保存 HH:MM:SS" after a save.
@@ -368,6 +382,44 @@ export const MarkdownEditor: React.FC<{
       return next ?? current;
     });
   }, []);
+
+  useEffect(() => {
+    if (!outlineOpen) return;
+    const onDown = (event: MouseEvent): void => {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target?.closest('.md-editor__outline') && !target?.closest('[aria-label="文档大纲"]')) {
+        setOutlineOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOutlineOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [outlineOpen]);
+
+  const focusOutlineItem = useCallback((item: MarkdownOutlineItem): void => {
+    const target = document.getElementById(item.id);
+    if (view !== 'write' && target) target.scrollIntoView({ block: 'start' });
+    if (view !== 'preview') {
+      const ta = textareaRef.current;
+      if (ta) {
+        const lines = md.split('\n');
+        const caret = lines
+          .slice(0, item.line - 1)
+          .reduce((sum, line) => sum + line.length + 1, 0);
+        ta.focus();
+        ta.setSelectionRange(caret, caret);
+        const ratio = lines.length <= 1 ? 0 : (item.line - 1) / (lines.length - 1);
+        ta.scrollTop = ratio * Math.max(0, ta.scrollHeight - ta.clientHeight);
+      }
+    }
+    setOutlineOpen(false);
+  }, [md, view]);
 
   // Re-sync from the backend when not dirty.
   useEffect(() => {
@@ -619,6 +671,32 @@ export const MarkdownEditor: React.FC<{
     applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
   }, [md, applyEdit]);
 
+  const insertBlockAtCursor = useCallback((block: string): void => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const before = md.slice(0, start);
+    const after = md.slice(end);
+    const prefix = before.length === 0
+      ? ''
+      : before.endsWith('\n\n')
+        ? ''
+        : before.endsWith('\n')
+          ? '\n'
+          : '\n\n';
+    const suffix = after.length === 0
+      ? ''
+      : after.startsWith('\n\n')
+        ? ''
+        : after.startsWith('\n')
+          ? '\n'
+          : '\n\n';
+    const next = before + prefix + block + suffix + after;
+    const caret = start + prefix.length + block.length;
+    applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
+  }, [md, applyEdit]);
+
   const replaceRange = useCallback((find: string, replacement: string): void => {
     // 替换首次出现的 `find` 字符串（占位行），并把光标落在替换末尾。
     //
@@ -704,7 +782,21 @@ export const MarkdownEditor: React.FC<{
 
   const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
     const items = e.clipboardData?.items;
+    const html = e.clipboardData?.getData('text/html');
+    const tableMarkdown = html ? htmlTableToMarkdown(html) : null;
+    if (tableMarkdown) {
+      e.preventDefault();
+      insertBlockAtCursor(tableMarkdown);
+      return;
+    }
     if (!items || !todoId) return;
+    const text = e.clipboardData?.getData('text/plain');
+    const tableMarkdown = text ? tsvTableToMarkdown(text) : null;
+    if (tableMarkdown) {
+      e.preventDefault();
+      insertBlockAtCursor(tableMarkdown);
+      return;
+    }
     const images: File[] = [];
     for (const it of items) {
       if (it.kind === 'file' && it.type.startsWith('image/')) {
@@ -819,6 +911,13 @@ export const MarkdownEditor: React.FC<{
               >
                 <IconSearch size={14} />
               </ToolbarBtn>
+              <ToolbarBtn
+                label="文档大纲"
+                title="文档大纲"
+                onClick={() => setOutlineOpen(open => !open)}
+              >
+                <IconListUl size={14} />
+              </ToolbarBtn>
           </div>
         )}
         <span className="md-editor__spacer" />
@@ -879,6 +978,39 @@ export const MarkdownEditor: React.FC<{
         </div>
       )}
 
+      {outlineOpen && (
+        <div className="md-editor__outline" role="dialog" aria-label="文档大纲">
+          <div className="md-editor__outline-head">
+            <span>大纲</span>
+            <button
+              type="button"
+              className="md-editor__outline-close"
+              aria-label="关闭大纲"
+              onClick={() => setOutlineOpen(false)}
+            >
+              <IconClose size={13} />
+            </button>
+          </div>
+          {outlineItems.length === 0 ? (
+            <p className="md-editor__outline-empty">暂无标题</p>
+          ) : (
+            <ol className="md-editor__outline-list">
+              {outlineItems.map(item => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={`md-editor__outline-item md-editor__outline-item--h${item.depth}`}
+                    onClick={() => focusOutlineItem(item)}
+                  >
+                    {item.text}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+
       <div className={`md-editor__body md-editor__body--${view}`}>
         {view !== 'preview' && (
           <textarea
@@ -899,6 +1031,7 @@ export const MarkdownEditor: React.FC<{
           <Preview
             markdown={md}
             scrollRef={previewRef}
+            headingAnchorPrefix={outlinePrefix}
             onTaskToggle={onTaskToggle}
             onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
           />
@@ -1062,6 +1195,8 @@ const Preview: React.FC<{
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
 }> = ({ markdown, scrollRef, onScroll, onTaskToggle }) => {
+  headingAnchorPrefix?: string;
+}> = ({ markdown, scrollRef, onScroll, onTaskToggle, headingAnchorPrefix }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
@@ -1143,6 +1278,7 @@ const Preview: React.FC<{
         text={markdown}
         labels={PREVIEW_LABELS}
         pathImages={pathImages}
+        headingAnchorPrefix={headingAnchorPrefix}
         onTaskToggle={onTaskToggle}
       />
       {image && <ImageLightbox {...image} onClose={() => setImage(undefined)} />}
