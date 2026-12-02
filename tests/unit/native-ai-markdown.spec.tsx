@@ -46,7 +46,6 @@ describe('application Markdown renderer', () => {
     expect(html).toContain('type="checkbox"');
     expect(html).not.toContain('disabled=""');
 
-  it('renders fenced Mermaid sequence diagrams as SVG', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const root = createRoot(host);
@@ -60,8 +59,18 @@ describe('application Markdown renderer', () => {
       expect.objectContaining({ checked: true, sourceOffset: expect.any(Number) }),
     );
     expect(onTaskToggle.mock.calls[0]![0].sourceOffset).toBeGreaterThanOrEqual(0);
+    await act(async () => { root.unmount(); });
+    host.remove();
+  });
+
+  it('renders fenced Mermaid sequence diagrams as SVG', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => {
       root.render(<MarkdownText text={'```mermaid\nsequenceDiagram\nA->>B: hello\n```'} />);
     });
+    await act(async () => { await Promise.resolve(); });
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
