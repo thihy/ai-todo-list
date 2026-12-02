@@ -39,6 +39,7 @@ import {
   type MarkdownPathImages,
 } from '@ai-todo/app-ui';
 import { DocumentVersions } from '@ai-todo/app-ui';
+import { htmlTableToMarkdown } from '../html-table-to-markdown.js';
 
 /** A textarea + value transform, returning the new value and selection. */
 interface EditResult {
@@ -319,6 +320,8 @@ export const MarkdownEditor: React.FC<{
   const closeFind = useCallback((): void => {
     setSearchOpen(false);
     textareaRef.current?.focus();
+  }, []);
+
   const syncScroll = useCallback((
     source: 'editor' | 'preview',
     from: HTMLElement | null,
@@ -332,6 +335,8 @@ export const MarkdownEditor: React.FC<{
     to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
     scrollSyncSourceRef.current = source;
     requestAnimationFrame(() => { scrollSyncSourceRef.current = null; });
+  }, []);
+
   const onTaskToggle = useCallback((item: { checked: boolean; sourceOffset: number }): void => {
     setMd(current => {
       const next = toggleTaskCheckbox(current, item.sourceOffset, item.checked);
@@ -583,6 +588,32 @@ export const MarkdownEditor: React.FC<{
     applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
   }, [md, applyEdit]);
 
+  const insertBlockAtCursor = useCallback((block: string): void => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const before = md.slice(0, start);
+    const after = md.slice(end);
+    const prefix = before.length === 0
+      ? ''
+      : before.endsWith('\n\n')
+        ? ''
+        : before.endsWith('\n')
+          ? '\n'
+          : '\n\n';
+    const suffix = after.length === 0
+      ? ''
+      : after.startsWith('\n\n')
+        ? ''
+        : after.startsWith('\n')
+          ? '\n'
+          : '\n\n';
+    const next = before + prefix + block + suffix + after;
+    const caret = start + prefix.length + block.length;
+    applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
+  }, [md, applyEdit]);
+
   const replaceRange = useCallback((find: string, replacement: string): void => {
     // 替换首次出现的 `find` 字符串（占位行），并把光标落在替换末尾。
     //
@@ -668,6 +699,13 @@ export const MarkdownEditor: React.FC<{
 
   const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
     const items = e.clipboardData?.items;
+    const html = e.clipboardData?.getData('text/html');
+    const tableMarkdown = html ? htmlTableToMarkdown(html) : null;
+    if (tableMarkdown) {
+      e.preventDefault();
+      insertBlockAtCursor(tableMarkdown);
+      return;
+    }
     if (!items || !todoId) return;
     const images: File[] = [];
     for (const it of items) {
@@ -860,9 +898,9 @@ export const MarkdownEditor: React.FC<{
           <Preview
             markdown={md}
             scrollRef={previewRef}
+            onTaskToggle={onTaskToggle}
             onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
           />
-          <Preview markdown={md} onTaskToggle={onTaskToggle} />
         )}
       </div>
 
@@ -1000,11 +1038,6 @@ const PREVIEW_LABELS: MarkdownLabels = {
   footnotes: '脚注',
 };
 
-const Preview: React.FC<{
-  markdown: string;
-  scrollRef?: React.RefObject<HTMLDivElement>;
-  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
-}> = ({ markdown, scrollRef, onScroll }) => {
 function toggleTaskCheckbox(
   markdown: string,
   sourceOffset: number,
@@ -1024,8 +1057,10 @@ function toggleTaskCheckbox(
 
 const Preview: React.FC<{
   markdown: string;
+  scrollRef?: React.RefObject<HTMLDivElement>;
+  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
-}> = ({ markdown, onTaskToggle }) => {
+}> = ({ markdown, scrollRef, onScroll, onTaskToggle }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
