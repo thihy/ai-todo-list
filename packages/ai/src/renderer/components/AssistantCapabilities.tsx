@@ -190,7 +190,6 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
   </article>;
 
   return <section className="skills-pane">
-    <span className="capability-eyebrow">你的助手，也有拿手好戏</span><h3>让技能随时待命</h3><p className="muted">发现全局、自定义和已启用插件提供的技能，随时用于当前对话。</p>
     <div className="skills-pane__toolbar"><input className="input" type="search" aria-label="搜索技能" placeholder={`搜索 ${skills.length} 个技能…`} value={query} onChange={(event) => setQuery(event.target.value)} /><button className="btn-secondary" type="button" disabled={loading} onClick={() => { setNotice(''); void reload(); }}>刷新</button><button className="btn-primary" type="button" disabled={installing} onClick={() => void install()}>{installing ? '安装中…' : '安装技能'}</button></div>
     {notice && <p role="status" className="capability-notice">{notice}</p>}
     {!loading && showPluginDevelopment && <article className="skill-card skill-card--bundled">

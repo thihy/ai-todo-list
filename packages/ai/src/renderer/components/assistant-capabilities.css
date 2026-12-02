@@ -35,7 +35,7 @@
 .automations-pane form .input { min-height: 34px; padding: 8px 10px; font-size: 13px; border-radius: 8px; }
 .automations-pane form fieldset { grid-template-columns: 1fr 1fr; }
 .automations-pane form label:has(textarea), .automations-pane form label:first-of-type, .automations-pane__actions { grid-column: 1 / -1; }
-.skills-pane__toolbar { display: flex; gap: 8px; margin: 22px 0 16px; }
+.skills-pane__toolbar { display: flex; gap: 8px; margin: 0 0 16px; }
 .skills-pane__toolbar input { flex: 1; min-width: 0; }
 .skill-card__path { margin-top: 10px; font-size: 11px; color: var(--fg-secondary); }
 .skill-card__path summary { display: inline-flex; align-items: center; gap: 4px; border-radius: 5px; color: #0b7c68; cursor: pointer; padding: 2px 0; }
