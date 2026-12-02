@@ -277,6 +277,11 @@ export const MarkdownEditor: React.FC<{
     to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
     scrollSyncSourceRef.current = source;
     requestAnimationFrame(() => { scrollSyncSourceRef.current = null; });
+  const onTaskToggle = useCallback((item: { checked: boolean; sourceOffset: number }): void => {
+    setMd(current => {
+      const next = toggleTaskCheckbox(current, item.sourceOffset, item.checked);
+      return next ?? current;
+    });
   }, []);
 
   // Re-sync from the backend when not dirty.
@@ -642,6 +647,7 @@ export const MarkdownEditor: React.FC<{
             scrollRef={previewRef}
             onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
           />
+          <Preview markdown={md} onTaskToggle={onTaskToggle} />
         )}
       </div>
 
@@ -784,6 +790,27 @@ const Preview: React.FC<{
   scrollRef?: React.RefObject<HTMLDivElement>;
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
 }> = ({ markdown, scrollRef, onScroll }) => {
+function toggleTaskCheckbox(
+  markdown: string,
+  sourceOffset: number,
+  checked: boolean,
+): string | null {
+  const { start, end } = lineRange(markdown, Math.min(sourceOffset, markdown.length));
+  const line = markdown.slice(start, end);
+  const match = /\[[ xX]\]/.exec(line);
+  if (!match) return null;
+  const nextMarker = checked ? '[x]' : '[ ]';
+  return markdown.slice(0, start)
+    + line.slice(0, match.index)
+    + nextMarker
+    + line.slice((match.index ?? 0) + match[0].length)
+    + markdown.slice(end);
+}
+
+const Preview: React.FC<{
+  markdown: string;
+  onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
+}> = ({ markdown, onTaskToggle }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
@@ -861,7 +888,12 @@ const Preview: React.FC<{
       event.preventDefault();
       setImage({ src: target.currentSrc || target.src, alt: target.alt });
     }}>
-      <MarkdownText text={markdown} labels={PREVIEW_LABELS} pathImages={pathImages} />
+      <MarkdownText
+        text={markdown}
+        labels={PREVIEW_LABELS}
+        pathImages={pathImages}
+        onTaskToggle={onTaskToggle}
+      />
       {image && <ImageLightbox {...image} onClose={() => setImage(undefined)} />}
     </div>
   );
