@@ -1002,6 +1002,7 @@ a:hover {
 .aipane .ai-markdown > :first-child { margin-top: 0; }
 .aipane .ai-markdown > :last-child { margin-bottom: 0; }
 .aipane .ai-markdown :is(ul, ol) { padding-left: 1.5em; margin: .6em 0; }
+.ai-markdown ul.ai-task-list { list-style: none; padding-left: 1.2em; }
 .aipane .ai-markdown li + li { margin-top: .3em; }
 
 .aipane__title-spacer {
@@ -7049,6 +7050,7 @@ a:hover {
 .md-preview p { margin: 0.4em 0; }
 .md-preview ul, .md-preview ol { margin: 0.4em 0; padding-left: 1.6em; }
 .md-preview ul { list-style: disc; }
+.md-preview ul.ai-task-list { list-style: none; padding-left: 0.9em; }
 .md-preview ol { list-style: decimal; }
 .md-preview li { margin: 0.15em 0; }
 .md-preview li input[type="checkbox"] { margin-right: 0.4em; }
