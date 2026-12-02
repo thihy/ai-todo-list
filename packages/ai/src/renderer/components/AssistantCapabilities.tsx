@@ -174,10 +174,6 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
         <strong>{item.name}</strong>
         <span>{sourceLabel(item.source)}</span>
       </div>
-    </div>
-    <p className="skill-card__description">{item.description}</p>
-    {item.path && <details className="skill-card__path"><summary>来源目录</summary><code>{item.path}</code></details>}
-    <div className="skill-card__footer">
       <button
         className="skill-card__use"
         type="button"
@@ -187,6 +183,8 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
         title={`在对话中使用 ${item.name}`}
       ><IconSend size={15} /></button>
     </div>
+    <p className="skill-card__description">{item.description}</p>
+    {item.path && <details className="skill-card__path"><summary>来源目录</summary><code>{item.path}</code></details>}
   </article>;
 
   return <section className="skills-pane">
