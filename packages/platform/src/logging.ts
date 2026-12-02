@@ -87,7 +87,11 @@ export class PrivacySafeLoggingService implements AppLoggingService {
   private write(level: AppLogLevel, message: string): void {
     if (LEVELS[level] < LEVELS[this.threshold]) return;
     const line = `${this.now().toISOString()} [${level.toUpperCase()}] ${redactSensitiveText(message)}`;
-    this.consoleSink(line);
+    try {
+      this.consoleSink(line);
+    } catch {
+      // Logging must never take down the application.
+    }
     if (!this.logFilePath) return;
     try {
       mkdirSync(dirname(this.logFilePath), { recursive: true });
