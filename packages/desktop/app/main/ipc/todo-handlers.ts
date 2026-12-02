@@ -169,6 +169,16 @@ export function registerTodoHandlers(
     }
   });
 
+  register('todo.move', (_e, req) => {
+    try {
+      const moved = repo.move(req.id, req.parentId, req.beforeId ?? null);
+      broadcastDataChanged('todos');
+      return Promise.resolve(okResult(moved));
+    } catch (err) {
+      return Promise.resolve(failResult('move_failed', (err as Error).message));
+    }
+  });
+
   register('todo.batchUpdate', (_e, req) => {
     try {
       const res = okResult(repo.batchUpdate(req.ids, req.patch));

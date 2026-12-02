@@ -100,6 +100,7 @@ export interface RendererTodoListApi {
     get(id: string): Promise<RendererIpcResult<Todo | null>>;
     create(input: TodoCreate): Promise<RendererIpcResult<{ id: string; todo: Todo }>>;
     update(id: string, patch: TodoPatch): Promise<RendererIpcResult<Todo>>;
+    move(id: string, parentId: string | null, beforeId?: string | null): Promise<RendererIpcResult<Todo>>;
     search(query: string, limit?: number): Promise<RendererIpcResult<SearchHit[]>>;
     stats(windowDays?: number): Promise<RendererIpcResult<TodoStats>>;
     delete(id: string): Promise<RendererIpcResult<unknown>>;

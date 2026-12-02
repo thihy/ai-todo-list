@@ -56,6 +56,7 @@ export interface TodoCreateReq { input: TodoCreate }
 export interface TodoUpdateReq { id: ULID; patch: TodoPatch }
 export interface TodoDeleteReq { id: ULID }
 export interface TodoRestoreReq { id: ULID }
+export interface TodoMoveReq { id: ULID; parentId: ULID | null; beforeId?: ULID | null }
 export interface TodoBatchUpdateReq { ids: ULID[]; patch: TodoPatch }
 export interface TodoSearchReq { query: string; limit?: number }
 export interface TodoStatsReq { windowDays?: number }
@@ -580,6 +581,7 @@ export interface IpcRegistry {
   'todo.work.command': IpcChannel<{ id: ULID; command: import('./index.js').TaskWorkCommand }, IpcResult<void>>;
   'todo.delete': IpcChannel<TodoDeleteReq, IpcResult<void>>;
   'todo.restore': IpcChannel<TodoRestoreReq, IpcResult<void>>;
+  'todo.move': IpcChannel<TodoMoveReq, IpcResult<Todo>>;
   'todo.batchUpdate': IpcChannel<TodoBatchUpdateReq, IpcResult<Todo[]>>;
   'todo.search': IpcChannel<TodoSearchReq, IpcResult<SearchHit[]>>;
   'todo.stats': IpcChannel<TodoStatsReq, IpcResult<TodoStats>>;

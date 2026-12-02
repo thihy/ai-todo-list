@@ -27,7 +27,7 @@ import { ToastHost } from '@ai-todo/app-ui';
 import type { ToastBus } from '@ai-todo/app-ui';
 import type { Todo, TodoKind, TodoStatus, ULID } from '@ai-todo/contracts';
 import { StatusSelect } from '../components/StatusSelect';
-import { IconCalendar, IconCheck, IconCollapseBar, IconDoc, IconFolder, IconInboxEmpty, IconTrash } from '@ai-todo/app-ui';
+import { IconCalendar, IconCheck, IconCollapseBar, IconDoc, IconFolder, IconGripVertical, IconInboxEmpty, IconTrash } from '@ai-todo/app-ui';
 import { todayDateKey } from '../components/PlanGuideModal';
 import TodayGlyph from '../components/TodayGlyph';
 import { ArchiveVisibility, archiveCutoff, TaskStatusTime, type ArchiveRange } from './ArchiveVisibility';
@@ -46,8 +46,9 @@ export const TodoListPane: React.FC<{
   onCompose: (kind?: TodoKind) => void;
   onArrangeToday?: () => void;
   onCollapse?: () => void;
+  onSortChange?: (sort: SortKey) => void;
   toastBus: ToastBus;
-}> = ({ filter, sort, selectedId, onSelect, onAiCreated, onCompose, onArrangeToday, onCollapse, toastBus }) => {
+}> = ({ filter, sort, selectedId, onSelect, onAiCreated, onCompose, onArrangeToday, onCollapse, onSortChange, toastBus }) => {
   const [archiveRange, setArchiveRange] = useState<ArchiveRange>('hidden');
   const archivedSince = useMemo(() => archiveCutoff(archiveRange), [archiveRange]);
   const repoFilter = filter.kind === 'all' && archiveRange !== 'hidden'
@@ -216,8 +217,8 @@ export const TodoListPane: React.FC<{
 
   // Subtasks nest under visible parents. When a filter excludes a parent
   // (such as a group in a status filter), its matching child remains visible.
-  // The repo orders by updated_at DESC, but the user-facing sort (字母顺序
-  // by default, or 创建日期 / 截止日期 / 优先级) is applied here in the
+  // The repo orders by updated_at DESC, but the user-facing sort (手动排序
+  // by default, or 字母顺序 / 创建日期 / 截止日期 / 优先级) is applied here in the
   // renderer because the tree is assembled client-side from the fetched set.
   const rootTasks = useMemo(
     () => {
@@ -243,6 +244,56 @@ export const TodoListPane: React.FC<{
     for (const t of data) m.set(t.id, t);
     return m;
   }, [data]);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const startTaskDrag = useCallback((id: string) => setDraggingId(id), []);
+  const endTaskDrag = useCallback(() => setDraggingId(null), []);
+  const dropTask = useCallback(async (
+    draggedId: string,
+    targetId: string,
+    position: TaskDropPosition,
+  ): Promise<void> => {
+    const dragged = byId.get(draggedId);
+    const target = byId.get(targetId);
+    if (!dragged || !target) return;
+
+    let parentId: string | null;
+    let beforeId: string | null = null;
+    if (position === 'inside') {
+      parentId = target.id;
+    } else {
+      parentId = target.parentId;
+      if (position === 'before') {
+        beforeId = target.id;
+      } else {
+        const siblings = sortTodos(
+          data.filter((todo) => todo.parentId === target.parentId && todo.id !== draggedId),
+          'manual',
+        );
+        const targetIndex = siblings.findIndex((todo) => todo.id === target.id);
+        beforeId = targetIndex >= 0 ? (siblings[targetIndex + 1]?.id ?? null) : null;
+      }
+    }
+    if (isTodoDescendant(data, parentId, draggedId)) return;
+
+    const res = await window.todoList.todo.move(draggedId, parentId, beforeId);
+    if (!res.ok) {
+      toastBus.push({ kind: 'error', message: res.message ?? '移动失败', ttl: 3000 });
+      return;
+    }
+    if (position === 'inside') {
+      setExpandMap((prev) => ({ ...prev, [targetId]: true }));
+      setPlannedExpandMap((prev) => ({ ...prev, [targetId]: true }));
+    }
+    if (sort !== 'manual') onSortChange?.('manual');
+    await refresh();
+    toastBus.push({
+      kind: 'success',
+      message: position === 'inside'
+        ? `已移入「${target.title || '(无标题)'}」`
+        : '已调整任务顺序',
+      ttl: 1500,
+    });
+  }, [byId, data, sort, onSortChange, refresh, toastBus]);
   const shownSet = useMemo(() => {
     if (plannedSet.size === 0) return new Set<string>();
     const set = new Set<string>(plannedSet);
@@ -512,6 +563,10 @@ export const TodoListPane: React.FC<{
                           onDelete={onDelete}
                           onUnplan={onUnplan}
                           onCreateSubtask={onCreateSubtask}
+                          draggingId={draggingId}
+                          onDragStart={startTaskDrag}
+                          onDragEnd={endTaskDrag}
+                          onDropAt={dropTask}
                         />
                       ))}
                     </ul>
@@ -556,6 +611,10 @@ export const TodoListPane: React.FC<{
                           onCreateSubtask={onCreateSubtask}
                           onPlanToday={onPlanToday}
                           onUnplan={onUnplan}
+                          draggingId={draggingId}
+                          onDragStart={startTaskDrag}
+                          onDragEnd={endTaskDrag}
+                          onDropAt={dropTask}
                         />
                       ))}
                     </ul>
@@ -618,6 +677,10 @@ export const TodoListPane: React.FC<{
                           onCreateSubtask={onCreateSubtask}
                           onPlanToday={onPlanToday}
                           onUnplan={onUnplan}
+                          draggingId={draggingId}
+                          onDragStart={startTaskDrag}
+                          onDragEnd={endTaskDrag}
+                          onDropAt={dropTask}
                         />
                       ))}
                     </ul>
@@ -704,18 +767,20 @@ function countDescendants(all: Todo[], rootId: ULID): number {
   return n;
 }
 
-// Sort a slice of todos by the user's chosen key. Default 字母顺序 is
-// Chinese-aware (localeCompare with numeric ordering so "task2" < "task10")
-// and case-insensitive; the other keys order by the natural direction for
-// each: 创建日期 newest-first, 截止日期 soonest-first (no-due last), 优先级
-// very-high→very-low. The comparator is stable-ish (no tiebreak beyond the key),
-// which is fine — siblings of equal key keep their fetched (updated_at DESC) order.
+// Sort a slice of todos by the user's chosen key. Manual order is persisted
+// per parent; older records without displayOrder fall back to creation time.
 const PRIORITY_WEIGHT: Record<Todo['priority'], number> = { 'very-high': 5, high: 4, medium: 3, low: 2, 'very-low': 1 };
 
 function sortTodos(todos: Todo[], sort: SortKey): Todo[] {
   // Slice first so we never mutate the hook's cached array.
   const arr = todos.slice();
   switch (sort) {
+    case 'manual':
+      arr.sort((a, b) =>
+        (a.displayOrder ?? 0) - (b.displayOrder ?? 0) ||
+        a.createdAt - b.createdAt ||
+        a.id.localeCompare(b.id));
+      break;
     case 'alpha':
       arr.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'zh-Hans-CN', { numeric: true, sensitivity: 'base' }));
       break;
@@ -737,6 +802,21 @@ function sortTodos(todos: Todo[], sort: SortKey): Todo[] {
       break;
   }
   return arr;
+}
+
+type TaskDropPosition = 'before' | 'inside' | 'after' | 'invalid';
+
+function isTodoDescendant(all: Todo[], candidateId: string | null, ancestorId: string): boolean {
+  if (!candidateId) return false;
+  const byId = new Map(all.map((todo) => [todo.id, todo] as const));
+  let current = byId.get(candidateId)?.parentId ?? null;
+  const seen = new Set<string>();
+  while (current && !seen.has(current)) {
+    if (current === ancestorId) return true;
+    seen.add(current);
+    current = byId.get(current)?.parentId ?? null;
+  }
+  return false;
 }
 
 /** Walk the allTodos list to find direct subtasks of `parent`. SubTasks are
@@ -773,7 +853,11 @@ const TaskBranch: React.FC<{
   onPlanToday?: (id: string) => Promise<void>;
   /** 下半区把已计划任务的 "+ 今日" 切成"今天不做了"用 */
   onUnplan?: (id: string) => Promise<void>;
-}> = ({ todo, depth, selectedId, onSelect, allTodos, sort, getExpanded, toggleExpanded, archivedView, todayKey, shownSet, onCycle, onDelete, onRestore, onCreateSubtask, onPlanToday, onUnplan }) => {
+  draggingId?: string | null;
+  onDragStart?: (id: string) => void;
+  onDragEnd?: () => void;
+  onDropAt?: (draggedId: string, targetId: string, position: TaskDropPosition) => void;
+}> = ({ todo, depth, selectedId, onSelect, allTodos, sort, getExpanded, toggleExpanded, archivedView, todayKey, shownSet, onCycle, onDelete, onRestore, onCreateSubtask, onPlanToday, onUnplan, draggingId, onDragStart, onDragEnd, onDropAt }) => {
   const children = subtasksOf(allTodos, todo.id, sort);
   const hasSubtasks = children.length > 0;
   const trackedChildren = children.filter(c => c.kind !== 'group');
@@ -845,6 +929,11 @@ const TaskBranch: React.FC<{
             void onPlanToday(todo.id);
           }
         }}
+        draggingId={draggingId}
+        dropDisabled={Boolean(draggingId) && isTodoDescendant(allTodos, todo.id, draggingId!)}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDropAt={onDropAt}
       />
       {((hasSubtasks && expanded) || (!archivedView && creating)) && (
         <ul className="task-branch__children">
@@ -873,6 +962,10 @@ const TaskBranch: React.FC<{
               onRestore={onRestore}
               onCreateSubtask={onCreateSubtask}
               onPlanToday={onPlanToday}
+              draggingId={draggingId}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              onDropAt={onDropAt}
             />
           ))}
         </ul>
@@ -908,7 +1001,11 @@ const PlannedBranch: React.FC<{
   onDelete: (id: string) => void;
   onUnplan: (id: string) => Promise<void>;
   onCreateSubtask: (parentId: string, title: string, kind: TodoKind) => Promise<boolean>;
-}> = ({ todo, depth, selectedId, onSelect, allTodos, sort, getExpanded, toggleExpanded, todayKey, shownSet, getPeerExpanded, togglePeerExpanded, onCycle, onDelete, onUnplan, onCreateSubtask }) => {
+  draggingId?: string | null;
+  onDragStart?: (id: string) => void;
+  onDragEnd?: () => void;
+  onDropAt?: (draggedId: string, targetId: string, position: TaskDropPosition) => void;
+}> = ({ todo, depth, selectedId, onSelect, allTodos, sort, getExpanded, toggleExpanded, todayKey, shownSet, getPeerExpanded, togglePeerExpanded, onCycle, onDelete, onUnplan, onCreateSubtask, draggingId, onDragStart, onDragEnd, onDropAt }) => {
   const children = subtasksOf(allTodos, todo.id, sort);
   const shownChildren = children.filter((c) => shownSet.has(c.id));
   const trackedChildren = children.filter(c => c.kind !== 'group');
@@ -979,6 +1076,11 @@ const PlannedBranch: React.FC<{
             void onUnplan(todo.id);
           }
         }}
+        draggingId={draggingId}
+        dropDisabled={Boolean(draggingId) && isTodoDescendant(allTodos, todo.id, draggingId!)}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDropAt={onDropAt}
       />
       {(creating || (expanded && hasShownChildren)) && (
         <ul className="task-branch__children">
@@ -1007,6 +1109,10 @@ const PlannedBranch: React.FC<{
               onDelete={onDelete}
               onUnplan={onUnplan}
               onCreateSubtask={onCreateSubtask}
+              draggingId={draggingId}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              onDropAt={onDropAt}
             />
           ))}
         </ul>
@@ -1052,6 +1158,10 @@ const PlannedBranch: React.FC<{
               onRestore={() => { /* unused */ }}
               onCreateSubtask={onCreateSubtask}
               onPlanToday={async () => { await window.todoList.todo.update(c.id, { plannedFor: todayKey }); }}
+              draggingId={draggingId}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              onDropAt={onDropAt}
             />
           ))}
         </ul>
@@ -1084,12 +1194,17 @@ const TaskRow: React.FC<{
   /** Toggle plan/unplan for THIS row. Provided in both upper and lower
       sections so the unified button below can flip state either way. */
   onTogglePlan?: () => void;
+  draggingId?: string | null;
+  dropDisabled?: boolean;
+  onDragStart?: (id: string) => void;
+  onDragEnd?: () => void;
+  onDropAt?: (draggedId: string, targetId: string, position: TaskDropPosition) => void;
   /** Hide the SubTask expand/collapse chevron button (and disable the
    *  double-click-to-toggle affordance on the row). The 上半区 "今日待办"
    *  uses this — its descendants are always shown, the chevron would only
    *  be visual noise. The 下半区 keeps the toggle so the user can collapse
    *  a busy branch on demand. */
-}> = ({ todo, active, onSelect, onCycle, hasSubtasks, subtaskCount, subtaskDoneCount, subtasksExpanded, onToggleSubtasks, archivedView, onDelete, onRestore, creating, onAddSubtask, todayKey, onTogglePlan }) => {
+}> = ({ todo, active, onSelect, onCycle, hasSubtasks, subtaskCount, subtaskDoneCount, subtasksExpanded, onToggleSubtasks, archivedView, onDelete, onRestore, creating, onAddSubtask, todayKey, onTogglePlan, draggingId, dropDisabled, onDragStart, onDragEnd, onDropAt }) => {
   const isGroup = todo.kind === 'group';
   const st = todo.status;
   // Terminal/voided states recede (icon mutes, title strikes); blocked is still
@@ -1108,12 +1223,20 @@ const TaskRow: React.FC<{
   // section headings). The class still lives here in case future styling
   // wants to hook it.
   const plannedCls = '';
+  const [dropPosition, setDropPosition] = useState<TaskDropPosition | null>(null);
+  const canDrag = !archivedView && !todo.archivedAt && Boolean(onDropAt);
+  const canDrop =
+    canDrag &&
+    Boolean(draggingId) &&
+    draggingId !== todo.id &&
+    !dropDisabled;
   return (
     <li
       role="button"
       tabIndex={0}
-      className={`task-row${active ? ' is-active' : ''}${statusCls}${creatingCls}${plannedCls}`}
+      className={`task-row${active ? ' is-active' : ''}${statusCls}${creatingCls}${plannedCls}${draggingId === todo.id ? ' is-dragging' : ''}${dropPosition ? ' is-drop-target' : ''}`}
       data-priority={isGroup ? undefined : todo.priority || 'very-low'}
+      data-drop-position={dropPosition ?? undefined}
       onClick={() => onSelect(todo.id)}
       onDoubleClick={(e) => {
         // Double-click toggles expand/collapse WITHOUT deselecting/navigating
@@ -1131,9 +1254,58 @@ const TaskRow: React.FC<{
           onDelete();
         }
       }}
+      draggable={canDrag}
+      onDragStart={(e) => {
+        if (!canDrag) return;
+        setDropPosition(null);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', todo.id);
+        onDragStart?.(todo.id);
+      }}
+      onDragEnd={() => {
+        setDropPosition(null);
+        onDragEnd?.();
+      }}
+      onDragOver={(e) => {
+        if (!draggingId || draggingId === todo.id) return;
+        if (dropDisabled) {
+          setDropPosition('invalid');
+          e.dataTransfer.dropEffect = 'none';
+          return;
+        }
+        if (!canDrop) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const rect = e.currentTarget.getBoundingClientRect();
+        const next: TaskDropPosition = e.clientY < rect.top + rect.height / 3
+          ? 'before'
+          : e.clientY > rect.bottom - rect.height / 3
+            ? 'after'
+            : 'inside';
+        if (next !== dropPosition) setDropPosition(next);
+      }}
+      onDragLeave={(e) => {
+        if (!draggingId) return;
+        const next = e.relatedTarget;
+        if (next instanceof Node && e.currentTarget.contains(next)) return;
+        setDropPosition(null);
+      }}
+      onDrop={(e) => {
+        if (!canDrop || !draggingId || !dropPosition || dropPosition === 'invalid') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const position = dropPosition;
+        setDropPosition(null);
+        onDropAt?.(draggingId, todo.id, position);
+      }}
     >
       <div className="task-row__main">
         <div className="task-row__title-line">
+          {canDrag && (
+            <span className="task-row__drag-handle" title="拖动调整位置" aria-hidden="true">
+              <IconGripVertical size={12} />
+            </span>
+          )}
           {/* Glyph: leaf tasks get a document icon; tasks WITH subtasks get
               a folder-style icon of the same 14×14 stroke family so the
               tree reads as one icon set. Done tasks mute. */}

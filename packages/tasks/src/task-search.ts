@@ -168,6 +168,7 @@ export class TaskSearch {
       attachmentIds: meta.attachments.map((item) => item.id),
       documentCounts: {},
       parentId: meta.parentId,
+      displayOrder: meta.displayOrder,
       archivedAt: meta.archivedAt,
       deletedAt: meta.deletedAt,
       progress: meta.progress,

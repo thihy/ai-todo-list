@@ -41,6 +41,7 @@ export interface TaskFileState {
   plannedFor: string | null;
   progress: number;
   parentId: ULID | null;
+  displayOrder: number;
   archivedAt: number | null;
   deletedAt: number | null;
   selectedDocTab: string | null;
@@ -78,6 +79,7 @@ export function toFileState(todo: Todo): TaskFileState {
     plannedFor: todo.plannedFor ?? null,
     progress: todo.progress ?? 0,
     parentId: todo.parentId ?? null,
+    displayOrder: todo.displayOrder ?? 0,
     archivedAt: todo.archivedAt ?? null,
     deletedAt: todo.deletedAt ?? null,
     selectedDocTab: todo.selectedDocTab ?? null,
@@ -128,6 +130,7 @@ export function readTaskMeta(taskDir: string): TaskMeta {
     plannedFor: null,
     progress: 0,
     parentId: null,
+    displayOrder: 0,
     archivedAt: null,
     deletedAt: null,
     selectedDocTab: null,
@@ -165,6 +168,7 @@ export function readTaskMeta(taskDir: string): TaskMeta {
     plannedFor: strOrNull(parsed.plannedFor),
     progress: num(parsed.progress, 0),
     parentId: strOrNull(parsed.parentId),
+    displayOrder: num(parsed.displayOrder, 0),
     archivedAt: numOrNull(parsed.archivedAt),
     deletedAt: numOrNull(parsed.deletedAt),
     selectedDocTab: strOrNull(parsed.selectedDocTab),
