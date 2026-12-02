@@ -6967,6 +6967,71 @@ a:hover {
   margin: 0 4px;
   background: var(--border-default);
 }
+.md-editor__find {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface-elev, var(--bg-surface));
+}
+.md-editor__find-input {
+  height: 28px;
+  min-width: 0;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: var(--font-sm);
+}
+.md-editor__find-input:first-child { width: min(220px, 42vw); }
+.md-editor__find-input:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+.md-editor__find-option,
+.md-editor__find-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-secondary);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+.md-editor__find-count {
+  min-width: 44px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.md-editor__find-btn {
+  height: 28px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: var(--font-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.md-editor__find-btn:hover:not(:disabled),
+.md-editor__find-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+.md-editor__find-btn:disabled { color: var(--fg-muted); cursor: default; }
+.md-editor__find-btn--icon {
+  width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .md-editor__body {
   flex: 1 1 0;
   display: block;

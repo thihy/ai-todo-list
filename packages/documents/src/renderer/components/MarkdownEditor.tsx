@@ -21,6 +21,7 @@ import {
   blobToDataUrl,
   ImageLightbox,
   IconBold,
+  IconClose,
   IconCode,
   IconCodeBlock,
   IconDivider,
@@ -30,6 +31,7 @@ import {
   IconListOl,
   IconListUl,
   IconQuote,
+  IconSearch,
   IconSave,
   IconStrike,
   MarkdownText,
@@ -43,6 +45,42 @@ interface EditResult {
   value: string;
   selectionStart: number;
   selectionEnd: number;
+}
+
+export interface TextMatch { start: number; end: number }
+
+export function findTextMatches(
+  value: string,
+  query: string,
+  matchCase: boolean,
+): TextMatch[] {
+  if (!query) return [];
+  const haystack = matchCase ? value : value.toLowerCase();
+  const needle = matchCase ? query : query.toLowerCase();
+  const matches: TextMatch[] = [];
+  let cursor = 0;
+  while (cursor <= haystack.length - needle.length) {
+    const start = haystack.indexOf(needle, cursor);
+    if (start === -1) break;
+    matches.push({ start, end: start + needle.length });
+    cursor = start + needle.length;
+  }
+  return matches;
+}
+
+export function replaceTextMatches(
+  value: string,
+  query: string,
+  replacement: string,
+  matchCase: boolean,
+): string {
+  const matches = findTextMatches(value, query, matchCase);
+  let next = value;
+  for (let index = matches.length - 1; index >= 0; index -= 1) {
+    const match = matches[index]!;
+    next = next.slice(0, match.start) + replacement + next.slice(match.end);
+  }
+  return next;
 }
 
 /** Wrap the textarea's selection (or insert markers around a placeholder).
@@ -223,6 +261,11 @@ export const MarkdownEditor: React.FC<{
     }
   }, []);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [replacement, setReplacement] = useState('');
+  const [matchCase, setMatchCase] = useState(false);
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const dirty = md !== value;
   const previousValue = useRef(value);
   // Wrap onSave so we can stamp lastSavedAt when the round-trip resolves —
@@ -236,6 +279,7 @@ export const MarkdownEditor: React.FC<{
   );
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const scrollSyncSourceRef = useRef<'editor' | 'preview' | null>(null);
   // 跟踪当前正文 —— applyEdit 之后立即同步。异步上传完成后要做
@@ -264,6 +308,17 @@ export const MarkdownEditor: React.FC<{
     });
   }, []);
 
+  const openFind = useCallback((initialQuery?: string): void => {
+    if (initialQuery) {
+      setSearch(initialQuery);
+      setActiveMatchIndex(0);
+    }
+    setSearchOpen(true);
+  }, []);
+
+  const closeFind = useCallback((): void => {
+    setSearchOpen(false);
+    textareaRef.current?.focus();
   const syncScroll = useCallback((
     source: 'editor' | 'preview',
     from: HTMLElement | null,
@@ -289,6 +344,61 @@ export const MarkdownEditor: React.FC<{
     if (mdRef.current === previousValue.current) setMd(value);
     previousValue.current = value;
   }, [value, version]);
+
+  const matches = useMemo(
+    () => findTextMatches(md, search, matchCase),
+    [md, search, matchCase],
+  );
+  const safeMatchIndex = matches.length === 0
+    ? 0
+    : Math.min(activeMatchIndex, matches.length - 1);
+  const selectMatch = useCallback((index: number): void => {
+    const match = matches[index];
+    if (!match) return;
+    setActiveMatchIndex(index);
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(match.start, match.end);
+  }, [matches]);
+
+  const findMatch = useCallback((direction: 1 | -1): void => {
+    if (matches.length === 0) return;
+    const ta = textareaRef.current;
+    const caret = ta?.selectionStart ?? 0;
+    const current = matches.findIndex(match => match.start === caret);
+    let index = current >= 0
+      ? current
+      : matches.findIndex(match => match.start >= caret);
+    if (index === -1) index = direction === 1 ? 0 : matches.length - 1;
+    if (current >= 0) {
+      selectMatch((index + direction + matches.length) % matches.length);
+    } else {
+      selectMatch(index);
+    }
+  }, [matches, selectMatch]);
+
+  const replaceCurrent = useCallback((): void => {
+    const match = matches[safeMatchIndex];
+    if (!match) return;
+    const next = md.slice(0, match.start) + replacement + md.slice(match.end);
+    applyEdit({
+      value: next,
+      selectionStart: match.start,
+      selectionEnd: match.start + replacement.length,
+    });
+    setActiveMatchIndex(safeMatchIndex);
+  }, [applyEdit, matchCase, matches, md, replacement, safeMatchIndex]);
+
+  const replaceAll = useCallback((): void => {
+    if (matches.length === 0) return;
+    applyEdit({
+      value: replaceTextMatches(md, search, replacement, matchCase),
+      selectionStart: 0,
+      selectionEnd: 0,
+    });
+    setActiveMatchIndex(0);
+  }, [applyEdit, matchCase, matches.length, md, replacement, search]);
 
   // Cmd/Ctrl-S saves immediately.
   useEffect(() => {
@@ -345,6 +455,11 @@ export const MarkdownEditor: React.FC<{
       const k = e.key.toLowerCase();
       if (k === 'b') { e.preventDefault(); doWrap('**', '**', '粗体'); return; }
       if (k === 'i') { e.preventDefault(); doWrap('*', '*', '斜体'); return; }
+      if (k === 'f') {
+        e.preventDefault();
+        openFind(md.slice(ta.selectionStart, ta.selectionEnd));
+        return;
+      }
       if (k === 'k') {
         e.preventDefault();
         // Wrap selection as link text; if nothing selected, insert placeholder.
@@ -420,6 +535,20 @@ export const MarkdownEditor: React.FC<{
       }
     }
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'f') return;
+      if (view === 'preview') return;
+      if (!(event.target instanceof Node) || !editorRef.current?.contains(event.target)) return;
+      const ta = textareaRef.current;
+      event.preventDefault();
+      openFind(ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : undefined);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openFind, view]);
 
   // 粘贴图片 → 走 inbox.attachBlob 落到任务的 attachments/，并把图片引用
   // 插入到当前光标位置。插入格式 `![pasted-YYYYMMDD-HHMMSS](attachment://<id>)`，
@@ -544,7 +673,7 @@ export const MarkdownEditor: React.FC<{
   }, [todoId, insertTextAtCursor, replaceRange]);
 
   return (
-    <div className="md-editor">
+    <div ref={editorRef} className="md-editor">
       {/* Format toolbar only — the 编辑/预览/分屏 mode switch was moved
           into the bottom status bar (EditorStatusBar) so the topbar stays
           a single, focused row of format affordances. Status + save still
@@ -619,6 +748,13 @@ export const MarkdownEditor: React.FC<{
               <ToolbarBtn label="分割线" title="分割线" onClick={() => insertAtCursor('\n---\n')}>
                 <IconDivider size={14} />
               </ToolbarBtn>
+              <ToolbarBtn
+                label="查找和替换"
+                title="查找和替换 (Ctrl/Cmd+F)"
+                onClick={() => openFind(md.slice(textareaRef.current?.selectionStart ?? 0, textareaRef.current?.selectionEnd ?? 0))}
+              >
+                <IconSearch size={14} />
+              </ToolbarBtn>
           </div>
         )}
         <span className="md-editor__spacer" />
@@ -626,6 +762,58 @@ export const MarkdownEditor: React.FC<{
         {pasteError && <span className="md-editor__status md-editor__status--error">{pasteError}</span>}
         {error && <span className="md-editor__status md-editor__status--error">{error}</span>}
       </div>
+
+      {searchOpen && view !== 'preview' && (
+        <div className="md-editor__find" role="search" aria-label="查找和替换">
+          <input
+            className="md-editor__find-input"
+            aria-label="查找"
+            placeholder="查找"
+            value={search}
+            onChange={event => { setSearch(event.target.value); setActiveMatchIndex(0); }}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                findMatch(event.shiftKey ? -1 : 1);
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <input
+            className="md-editor__find-input"
+            aria-label="替换为"
+            placeholder="替换为"
+            value={replacement}
+            onChange={event => setReplacement(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <label className="md-editor__find-option">
+            <input
+              type="checkbox"
+              checked={matchCase}
+              onChange={event => { setMatchCase(event.target.checked); setActiveMatchIndex(0); }}
+            />
+            区分大小写
+          </label>
+          <span className="md-editor__find-count" aria-live="polite">
+            {matches.length === 0 ? '无匹配' : `${safeMatchIndex + 1}/${matches.length}`}
+          </span>
+          <button type="button" className="md-editor__find-btn" onClick={() => findMatch(-1)} aria-label="上一个匹配">上一</button>
+          <button type="button" className="md-editor__find-btn" onClick={() => findMatch(1)} aria-label="下一个匹配">下一</button>
+          <button type="button" className="md-editor__find-btn" onClick={replaceCurrent} disabled={matches.length === 0} aria-label="替换当前匹配">替换</button>
+          <button type="button" className="md-editor__find-btn" onClick={replaceAll} disabled={matches.length === 0} aria-label="替换全部匹配">全部</button>
+          <button type="button" className="md-editor__find-btn md-editor__find-btn--icon" onClick={closeFind} aria-label="关闭查找和替换">
+            <IconClose size={13} />
+          </button>
+        </div>
+      )}
 
       <div className={`md-editor__body md-editor__body--${view}`}>
         {view !== 'preview' && (
