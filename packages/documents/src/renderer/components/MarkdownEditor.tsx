@@ -791,10 +791,10 @@ export const MarkdownEditor: React.FC<{
     }
     if (!items || !todoId) return;
     const text = e.clipboardData?.getData('text/plain');
-    const tableMarkdown = text ? tsvTableToMarkdown(text) : null;
-    if (tableMarkdown) {
+    const tsvMarkdown = text ? tsvTableToMarkdown(text) : null;
+    if (tsvMarkdown) {
       e.preventDefault();
-      insertBlockAtCursor(tableMarkdown);
+      insertBlockAtCursor(tsvMarkdown);
       return;
     }
     const images: File[] = [];
@@ -1194,7 +1194,6 @@ const Preview: React.FC<{
   scrollRef?: React.RefObject<HTMLDivElement>;
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
-}> = ({ markdown, scrollRef, onScroll, onTaskToggle }) => {
   headingAnchorPrefix?: string;
 }> = ({ markdown, scrollRef, onScroll, onTaskToggle, headingAnchorPrefix }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
