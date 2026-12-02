@@ -41,6 +41,7 @@ import {
   type MarkdownPathImages,
 } from '@ai-todo/app-ui';
 import { DocumentVersions } from '@ai-todo/app-ui';
+import { tsvTableToMarkdown } from '../tsv-table-to-markdown.js';
 
 /** A textarea + value transform, returning the new value and selection. */
 interface EditResult {
@@ -637,6 +638,32 @@ export const MarkdownEditor: React.FC<{
     applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
   }, [md, applyEdit]);
 
+  const insertBlockAtCursor = useCallback((block: string): void => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const before = md.slice(0, start);
+    const after = md.slice(end);
+    const prefix = before.length === 0
+      ? ''
+      : before.endsWith('\n\n')
+        ? ''
+        : before.endsWith('\n')
+          ? '\n'
+          : '\n\n';
+    const suffix = after.length === 0
+      ? ''
+      : after.startsWith('\n\n')
+        ? ''
+        : after.startsWith('\n')
+          ? '\n'
+          : '\n\n';
+    const next = before + prefix + block + suffix + after;
+    const caret = start + prefix.length + block.length;
+    applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
+  }, [md, applyEdit]);
+
   const replaceRange = useCallback((find: string, replacement: string): void => {
     // 替换首次出现的 `find` 字符串（占位行），并把光标落在替换末尾。
     //
@@ -723,6 +750,13 @@ export const MarkdownEditor: React.FC<{
   const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
     const items = e.clipboardData?.items;
     if (!items || !todoId) return;
+    const text = e.clipboardData?.getData('text/plain');
+    const tableMarkdown = text ? tsvTableToMarkdown(text) : null;
+    if (tableMarkdown) {
+      e.preventDefault();
+      insertBlockAtCursor(tableMarkdown);
+      return;
+    }
     const images: File[] = [];
     for (const it of items) {
       if (it.kind === 'file' && it.type.startsWith('image/')) {
@@ -1117,6 +1151,7 @@ const Preview: React.FC<{
   scrollRef?: React.RefObject<HTMLDivElement>;
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
+}> = ({ markdown, scrollRef, onScroll, onTaskToggle }) => {
   headingAnchorPrefix?: string;
 }> = ({ markdown, scrollRef, onScroll, onTaskToggle, headingAnchorPrefix }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
