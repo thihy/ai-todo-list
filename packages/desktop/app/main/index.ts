@@ -22,7 +22,6 @@ import {
   APP_SERVICE_KEYS,
   DRAWING_EXTENSION_SERVICE_ID,
   type AICapabilityPack,
-  type PluginPackageResourceService,
   type DrawingExtensionService,
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
@@ -312,9 +311,7 @@ function bootstrap(userDataDir: string): void {
           pathToFileURL(join(__dirname, 'office-host.js')).href
         ).then(module => {
           const packageResources =
-            coreRuntime.application.ctx.get<PluginPackageResourceService>(
-              APP_SERVICE_KEYS.pluginPackages,
-            );
+            coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
           if (!packageResources) throw new Error('plugin.packages is unavailable');
           const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
             main,
@@ -323,7 +320,7 @@ function bootstrap(userDataDir: string): void {
               installApplicationProtocol(editorSession.protocol, rendererAssets),
             {
               focusedPath: () => focusedOfficePath(),
-              resolveResource: relativePath =>
+              resolveResource: (relativePath: string) =>
                 packageResources.packageFile('office', relativePath) ?? undefined,
             },
           );
