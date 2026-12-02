@@ -6,6 +6,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { MarkdownText } from '@ai-todo/app-ui';
 
+vi.mock('mermaid', () => {
+  const api = {
+    initialize: vi.fn(),
+    render: vi.fn(async () => ({ svg: '<svg data-mermaid="sequence">sequence</svg>' })),
+  };
+  return { default: api, ...api };
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('application Markdown renderer', () => {
@@ -38,6 +46,7 @@ describe('application Markdown renderer', () => {
     expect(html).toContain('type="checkbox"');
     expect(html).not.toContain('disabled=""');
 
+  it('renders fenced Mermaid sequence diagrams as SVG', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const root = createRoot(host);
@@ -51,6 +60,12 @@ describe('application Markdown renderer', () => {
       expect.objectContaining({ checked: true, sourceOffset: expect.any(Number) }),
     );
     expect(onTaskToggle.mock.calls[0]![0].sourceOffset).toBeGreaterThanOrEqual(0);
+      root.render(<MarkdownText text={'```mermaid\nsequenceDiagram\nA->>B: hello\n```'} />);
+    });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(host.querySelector('.ai-mermaid svg')?.getAttribute('data-mermaid')).toBe('sequence');
     await act(async () => { root.unmount(); });
     host.remove();
   });

@@ -7166,6 +7166,28 @@ a:hover {
   margin: var(--space-md) 0;
   text-align: center;
 }
+.ai-mermaid {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  margin: 0.5em 0;
+  text-align: center;
+}
+.ai-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+.ai-mermaid--error {
+  display: block;
+  text-align: left;
+}
+.ai-mermaid--error small {
+  display: block;
+  margin-top: 0.4em;
+  color: var(--accent-danger);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+}
 .md-preview .mermaid--error {
   font-family: var(--font-mono);
   font-size: var(--font-xs);

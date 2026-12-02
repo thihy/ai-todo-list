@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
@@ -93,6 +93,58 @@ export function CodeBlock({
           <code>{code}</code>
         </pre>
       )}
+    </div>
+  );
+}
+
+function MermaidBlock({ code }: { code: string }) {
+  const rawId = useId();
+  const [svg, setSvg] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSvg('');
+    setError(null);
+    void (async () => {
+      try {
+        const mermaid = (await import('mermaid')).default;
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'strict',
+          fontFamily: 'inherit',
+        });
+        const rendered = await mermaid.render(
+          `ai-mermaid-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+          code,
+        );
+        if (!cancelled) setSvg(rendered.svg);
+      } catch (renderError) {
+        if (!cancelled) {
+          setError(renderError instanceof Error
+            ? renderError.message
+            : String(renderError));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [code, rawId]);
+
+  if (error) {
+    return (
+      <div className="ai-mermaid ai-mermaid--error">
+        <CodeBlock code={code} lang="mermaid" />
+        <small>{error}</small>
+      </div>
+    );
+  }
+  return (
+    <div className="ai-mermaid">
+      {svg
+        ? <div dangerouslySetInnerHTML={{ __html: svg }} />
+        : <pre><code>{code}</code></pre>}
     </div>
   );
 }
@@ -200,6 +252,8 @@ export const MarkdownText = memo(function MarkdownText({
       case 'code':
         return node.lang === 'math' ? (
           <MathText key={key} value={value} display />
+        ) : node.lang?.toLowerCase() === 'mermaid' ? (
+          <MermaidBlock key={key} code={value} />
         ) : (
           <CodeBlock key={key} code={value} lang={node.lang} {...labels.code} />
         );
