@@ -273,6 +273,9 @@ importers:
       mdast-util-math:
         specifier: ^3.0.0
         version: 3.0.0
+      mermaid:
+        specifier: ^11.17.2
+        version: 11.17.2
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
@@ -497,15 +500,6 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
 
-  packages/plugin-management:
-    dependencies:
-      '@ai-todo/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      jszip:
-        specifier: 3.10.2
-        version: 3.10.2
-
   packages/plugin-editor-office:
     dependencies:
       '@ai-todo/app-ui':
@@ -533,6 +527,15 @@ importers:
       electron:
         specifier: ^44.10.1
         version: 44.10.1
+
+  packages/plugin-management:
+    dependencies:
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
 
   packages/plugin-pet:
     dependencies:
