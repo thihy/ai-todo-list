@@ -1,19 +1,19 @@
 # Plugin Platform Design
 
-状态：提案（Draft）。本文档同时记录**当前实现基线**和**目标抽象**；未标注为
-“现状”的内容不要求一次性重构完成。
+状态：Cordis-first 方向已确定。本文档记录**当前实现基线**和**收窄后的目标**。
 
 ## 1. 背景与问题
 
-当前仓库已经有一个可工作的统一包管理器和 Cordis 运行时插件体系，但“插件声明”、
-“运行时贡献”和“AI 执行面”仍由多个不同形状的对象描述：
+当前仓库已经有一个可工作的统一包管理器和 Cordis 运行时插件体系。问题不在于抽象
+不够多，而在于此前试图为 Cordis 已有能力再建一层 `PluginInstance`、activation
+transaction 和通用 extension-point framework，这会制造第二套插件系统：
 
 | 现有层 | 职责 | 问题 |
 | --- | --- | --- |
 | `PluginPackageManager` | 发现、安装、校验、移除包，按包定位文件和读取能力声明 | 只管理包状态，不拥有 runtime contribution |
 | `PluginManifestRuntime` | Cordis plugin 生命周期、依赖排序、诊断 | 只面向进程内已构造好的 `Plugin`，不知道安装包、能力和权限 |
 | `plugin.packages` 服务 | 向 runtime plugin 暴露 `available()`、`subscribe()`、`packageFile()` | 故意很窄，不应继续堆叠 Catalog、权限和 UI 职责 |
-| Cordis availability gate | 安装状态变化时创建或释放 child fiber | 每类插件仍各自实现 gate，缺少统一的 activation coordinator |
+| Cordis availability gate | 安装状态变化时创建或释放 child fiber | 已经承担运行时启停；不应再包一层 coordinator |
 | Renderer contribution manifest | 声明导航、面板、编辑器、工具展示 | 与安装包元数据、AI 能力声明分别演进 |
 | `AICapabilityPack` | 注册 AI tools、prompts、skills、contexts、presentations、MCP servers | 已是完整 runtime contribution，但不同插件自行注册，通用 MCP/CLI 由桥接层手工同步 |
 | `todoPackage.plugin.capabilities.aiCapabilities` | 声明 MCP / CLI | 仍是包字段而非用户可审阅的 `plugin.json`；Skills 尚未进入同一个声明 |
@@ -23,8 +23,8 @@
 1. **声明没有一个最终 schema**：`package.json#todoPackage.plugin`、生成的
    `plugin-packages/<id>/manifest.json` 和 runtime `AICapabilityPack` 表达的是同一插件
    的不同投影。
-2. **生命周期分成两段**：`PluginPackageManager` 只管理 installed 状态，Cordis
-   availability gate 再决定是否注册贡献；这两段还没有统一状态机。
+2. **包状态与运行时状态本来就不同**：`PluginPackageManager` 管安装，Cordis
+   fiber 管运行。强行统一成 `PluginInstance` 状态机会重复 Cordis 的生命周期。
 3. **Skill 与执行面的注册路径不同**：Drawing 和 Office 已通过
    `AICapabilityPack.skills` 注册文件型 Skill；通用 MCP/CLI bridge 暂时只生成 tools 和
    MCP servers，不生成 Skill。
@@ -33,7 +33,8 @@
 5. **认证声明没有完全归一**：MCP 使用扁平 `oauth2` 字段；CLI 目前依赖外部 CLI 自身
    的登录状态，还没有可校验的 `auth` descriptor。
 
-目标不是发明第二个插件系统，而是把上面这些机制收敛成一条主路径：**一个 Plugin Package，一套生命周期，多个 Extension Points**。
+目标不是发明第二个插件系统，而是把职责收敛为：**Cordis Plugin 是唯一运行时插件；
+应用只管理可安装包、宿主策略和已有 contribution registry。**
 
 ### 当前实现核对
 
@@ -75,9 +76,10 @@ DSH 的官方开源实现是 [deepseek-ai/deepseek-harness](https://github.com/d
 - Host extension point 决定“如何加载和验证”。
 - 服务注册只用于跨插件共享的真实服务，普通贡献不强行变成全局服务。
 
-#### 决策：Cordis 是底座，不是插件协议
+#### 决策：直接使用 Cordis 作为插件运行时
 
-**以 DSH Cordis 作为运行时底座，但不把 Cordis 的插件加载机制直接当作应用层 Plugin Package 机制。**
+**不再设计自己的 `Plugin`、`PluginInstance` 或 activation coordinator。进程内插件
+直接实现 Cordis `Plugin`，由 `ctx.plugin()` 创建 fiber，由 `fiber.dispose()` 卸载。**
 
 Cordis 负责通用运行时问题：
 
@@ -87,26 +89,29 @@ Cordis 负责通用运行时问题：
 4. availability gate：安装状态变化时先释放旧 fiber，再创建新 fiber。
 5. 同一个 root context 内的一致运行时语义。
 
-应用层 Plugin Platform 继续自有负责：
+应用层只负责 Cordis 不应承担的边界：
 
 1. 插件包发现、下载、校验、安装、卸载和资源 hash。
-2. `plugin.json` schema、版本兼容性和 extension point descriptor。
-3. renderer / main / capability 进程边界与 lazy loading。
+2. 安装包 schema、版本兼容性、签名或 digest。
+3. renderer payload 的 lazy loading 与进程边界。
 4. permission ids、OAuth 凭据、MCP endpoint、CLI argv 白名单。
 5. Plugin Manager UI 和用户可见状态。
 6. `todos/`、`ai-workspace/` 等数据目录边界保护。
 
-因此，不建议把 `cordis.yml` 或 DSH Plugin Market 的安装形态直接引入为最终用户插件分发协议。分层应该是：
+`cordis.yml` 和 DSH Plugin Market 不直接作为本应用的分发协议，因为桌面应用还需要
+审核安装包、隔离 renderer payload、管理凭据和展示用户授权。但这只是**分发边界**，
+不是第二套运行时插件抽象。分层应该是：
 
 ```text
-Plugin Package (app-owned plugin.json)
-  -> Plugin Catalog / Package Store
-  -> typed extension point adapters
-  -> Cordis Plugin / child fiber
-  -> typed host services
+Plugin Package (manifest + inventory + digest)
+  -> PluginPackageManager (install / trust)
+  -> Cordis Plugin apply(ctx)
+  -> Cordis service injection + existing host registries
+  -> Fiber dispose on unload
 ```
 
-Cordis 是内核 substrate，不是插件协议本身。这样可以继续复用 DSH 的生命周期与服务注册模型，同时保住本应用对权限、进程边界、任务数据和 AI 能力审批的控制。
+Cordis 是运行时插件 API，不是只读“底座”。只有安装、信任、UI 和凭据策略继续由应用
+实现；不要在 Cordis 之上再发明生命周期或扩展点注册机制。
 
 ### IntelliJ Platform Plugin
 
@@ -120,10 +125,10 @@ Cordis 是内核 substrate，不是插件协议本身。这样可以继续复用
 ## 3. 设计原则
 
 1. **一个插件只有一个稳定 id**：`pluginId` 不随功能页、capability 或 renderer entry 改变。
-2. **包、实例、贡献分离**：包是静态发布物；实例是激活后的 Cordis fiber；贡献是挂在 host extension point 上的能力。
+2. **包与 Cordis fiber 分离**：包是静态发布物；运行时实例就是 Cordis fiber，不新增 `PluginInstance`。
 3. **Manifest first**：能力、权限、激活条件、兼容性先声明；代码入口只提供必要的实现。
 4. **声明式优先**：MCP、CLI、UI 元数据尽量不写代码；只有确实需要状态或协议逻辑的插件提供 main/renderer entry。
-5. **Host owns extension points**：插件不能注册任意系统行为，只能向宿主公开的 extension point 贡献。
+5. **复用现有 host registries**：插件通过 Cordis 注入使用现有公开服务，不新增通用 descriptor/adapter 框架。
 6. **零 UI 是合法形态**：AI、MCP、CLI、background service 插件不应被迫提供 renderer payload。
 7. **Skill 与执行分离**：Skill 负责告诉模型“何时做、怎么做”；MCP、CLI、native tool 负责“实际执行”。Skill 本身不提供凭据，也不扩大执行权限。
 8. **默认最小权限**：未声明的能力不可用；未授权的 network、CLI、credential 访问必须被 host 拦截。
@@ -252,7 +257,7 @@ plugin-root/
 目标 manifest 中的 `contributes.ai.skills[].path` 必须指向包内文件。第三方插件
 不应引入第二套 Skill 根目录约定。
 
-`kind` 是展示与安装策略的提示，不是 extension point 的限制：
+`kind` 是展示与安装策略的提示，不是运行时插件类型的限制：
 
 - `capability`：只有 main/AI Skill/MCP/CLI 能力，没有 renderer entry。
 - `editor`：贡献文档编辑器。
@@ -260,10 +265,12 @@ plugin-root/
 - `service`：贡献主进程服务或后台任务。
 - `app`：以上组合。
 
-### 4.2 Plugin Instance
+### 4.2 Cordis Fiber
 
-生命周期必须分成**包状态**和**运行时状态**两层。当前实现已经具备这个分层，但
-安装层和 Cordis activation 还没有统一为一个 `PluginInstance` API。
+包状态与运行时状态保持两层，这不是待消除的重复抽象：
+
+- `PluginPackageManager` 回答“文件是否已安装、完整且可信”。
+- Cordis 回答“插件是否已 apply、注入了哪些服务、何时 dispose”。
 
 #### 当前包状态
 
@@ -285,108 +292,50 @@ stateDiagram-v2
 这一层只回答“包文件是否存在且可信”。`status()` 仍能为 uninstalled 包展示
 metadata，所以 UI 不必先安装才能显示插件卡片。
 
-#### 当前运行时状态
+#### Cordis 运行时状态
 
 ```mermaid
 stateDiagram-v2
     [*] --> Waiting: 包未安装
     Waiting --> Activating: available(id) 变为 true
-    Activating --> Active: Cordis child fiber apply 成功
+    Activating --> Active: ctx.plugin() / fiber apply 成功
     Activating --> Failed: required service / manifest / registration 失败
-    Active --> Deactivating: available(id) 变为 false
-    Failed --> Deactivating: 安装状态变化或重试
-    Deactivating --> Waiting: effect / MCP / Skill / tool 全部释放
-    Active --> Active: capability snapshot 刷新
+    Active --> Disposing: available(id) 变为 false / uninstall / shutdown
+    Failed --> Disposing: 安装状态变化或 retry
+    Disposing --> Waiting: fiber.dispose() 完成
+    Active --> Active: Cordis effect 内重新注册贡献
 ```
 
-`createAvailabilityGatePlugin` 负责 gate，Drawing、MindMap、Office 和通用
-MCP/CLI bridge 都在安装状态变化后重建贡献。当前通用 MCP/CLI bridge 仍通过
-`createPluginCapabilityRuntime().pack()` 手工同步到 `ai.tools`；目标是把这段同步
-也收进统一的 Cordis activation transaction。
+`createAvailabilityGatePlugin` 继续负责安装状态 gate。`PluginManifestRuntime`
+可以保留为很薄的适配器，用于 manifest 校验、required/optional service 检查、
+retry 和 diagnostics；它不是第二套 plugin loader。
 
-#### 目标事务
+明确不实现：
 
-一个已安装插件被启用或更新时，host 创建一个 `PluginInstance`，由
-`PluginManifestRuntime` 管理其 Cordis child fiber：
+- 不增加 `PluginInstance`；Cordis `Fiber` 就是实例。
+- 不增加 `ActiveContributionSnapshot` 或候选/旧两套 snapshot。
+- 不增加统一 activation transaction。贡献应在同一个 Cordis effect 中注册，并通过
+  `ctx.effect()` / dispose 回调按注册逆序释放。
+- reload 默认先 dispose 旧 fiber，再 apply 新 fiber；失败时暴露 degraded/failed，
+  不为了“热切换”再造一套事务系统。
 
-```mermaid
-stateDiagram-v2
-    [*] --> Discovered
-    Discovered --> Rejected: manifest / hash / API version invalid
-    Discovered --> Installed: install + verify
-    Installed --> Resolving: availability gate opens
-    Resolving --> Activating: deps + permissions ready
-    Resolving --> Degraded: optional service missing
-    Resolving --> Failed: required service missing / apply failed
-    Activating --> Active: contributions committed
-    Activating --> RollingBack: any contribution fails
-    RollingBack --> Failed: candidate snapshot disposed
-    Active --> Reloading: update / retry
-    Degraded --> Reloading: update / retry
-    Reloading --> Resolving: candidate fiber starts; old snapshot remains active
-    Resolving --> Failed: candidate rejected; keep old snapshot
-    Active --> Deactivating: disable / uninstall / host shutdown
-    Degraded --> Deactivating: disable / uninstall
-    Failed --> Deactivating: retry / remove
-    Deactivating --> Uninstalled: all contributions disposed
-    Installed --> Uninstalled: remove without activation
-    Uninstalled --> Installed: install again
-    Rejected --> [*]
-    Uninstalled --> [*]
-```
+通用 MCP/CLI bridge 当前仍由 composition root 手工同步到 AI registry。正确的收敛
+方式是把它做成一个普通 Cordis plugin，在 `apply()` 中注册能力、在 dispose 时撤销；
+不是增加新的 coordinator。
 
-状态含义：
+### 4.3 扩展面复用现有 Registry
 
-| 状态 | 是否可贡献 | 含义 |
+不定义通用 `PluginExtensionPointDescriptor`、`PluginContribution` 或一组 adapter。
+插件直接使用 Cordis 注入到的宿主公开服务；这些服务背后已有自己的类型、校验和
+生命周期。
+
+| 贡献 | 直接使用的宿主 API | 是否需要代码 |
 | --- | --- | --- |
-| `Discovered` | 否 | 已发现包，尚未完成 schema、hash、兼容性校验 |
-| `Installed` | 否 | 包已落盘并通过完整性校验，等待 activation |
-| `Resolving` | 否 | 正在解析依赖、权限、认证前置条件和 extension point |
-| `Activating` | 否 | 正在候选 Cordis child fiber 中创建 contribution snapshot |
-| `Active` | 是 | 所有必需贡献已原子提交 |
-| `Degraded` | 是 | 可选依赖缺失，但至少一组贡献仍可用 |
-| `Failed` | 否 | 激活失败；旧 snapshot 已保留或回滚 |
-| `Reloading` | 否 | 准备新版本、校验兼容性并创建候选实例；旧 snapshot 暂时继续服务 |
-| `Deactivating` | 否 | 正在释放 tools、prompts、skills、MCP、CLI、UI 和 service |
-| `Uninstalled` | 否 | 包文件已移除或从未安装；`.removed` 可阻止默认源自动重装 |
-
-宿主保证：
-
-- active 插件拥有独立 Cordis child fiber。
-- reload 先准备候选 fiber，再原子切换 snapshot 并 dispose 旧 fiber。
-- 一个插件失败不会让其他插件消失。
-- diagnostics 可以按 `pluginId` 看到状态、缺失服务、错误和贡献列表。
-- Skill、tool、MCP、CLI、renderer 和 service 的注册共享同一个 activation
-  transaction；任何一步失败都会回滚 candidate snapshot。
-
-一次激活/重载必须按以下顺序完成：
-
-1. 读取并校验 manifest、API version、package digest 和权限。
-2. 检查 required service、凭据前置条件和贡献 id 冲突。
-3. 通过各 extension point adapter 生成候选 contribution set。
-4. 在候选 Cordis child fiber 中应用插件，暂不对外发布贡献。
-5. 原子替换 `ActiveContributionSnapshot`。
-6. 释放旧 snapshot 和旧 child fiber。
-
-插件卸载或重载时，host 必须先撤销模型可见工具和 MCP/CLI 能力，再释放
-Skill、renderer payload 和 service，避免会话在切换过程中看到半套能力。
-
-### 4.3 Extension Point
-
-Extension point 是宿主拥有的类型化契约。插件只贡献 descriptor + optional implementation。
-
-| Extension point | 贡献形态 | 是否需要代码 | 初始宿主 |
-| --- | --- | --- | --- |
-| `document.editor` | 文件类型、editor payload、版本面板 | 需要 renderer entry | DocumentsView / DocumentEditorRegistry |
-| `document.import` | import format / converter | 可选 main/renderer | document importers |
-| `renderer.ui` | navigation、pane、settings、tool presentation | 需要 renderer entry | renderer contribution composer |
-| `ai.tool` | 原生 AI tool descriptor / executor | 需要 main entry | AI contribution host |
-| `ai.prompt` | system prompt fragment only | 声明或代码 | AI contribution host |
-| `ai.skill` | `SKILL.md` + references/scripts/assets | 声明式包资源 | AI Skill catalog |
-| `ai.mcp` | remote MCP endpoint + auth | 声明优先 | MCP client bridge |
-| `ai.cli` | 固定命令桥 + argv 参数 | 声明 | CLI runner |
-| `main.service` | Cordis service provider | 需要 main entry | kernel context |
-| `main.background` | startup / scheduled / disposable task | 需要 main entry | background runtime |
+| document.editor | 现有 `DocumentEditorRegistry` / document services | 需要 main + renderer |
+| renderer.ui | 现有 renderer contribution manifest | 需要 renderer entry |
+| ai.* | 现有 `AICapabilityPack` / AI contribution registry | main entry 或 capability bridge |
+| main.service | Cordis service provider | 需要 main entry |
+| main.background | Cordis effect / background service | 需要 main entry |
 
 贡献 id 在包内唯一，宿主组成全局 id 时使用：
 
@@ -477,40 +426,26 @@ ai.skill: github 工作流（如何选择和使用上述执行面）
 Skill 可以不存在；没有 Skill 的 MCP/CLI 工具仍可被模型直接调用。反过来，只有
 Skill 也不会产生任何外部访问能力。
 
-### 4.5 Capability Descriptor
+### 4.5 Capability Declaration
 
-MCP 和 CLI 不应该作为孤立的 `aiCapabilities` 存在，而是统一 extension point 的 descriptor：
+MCP 和 CLI 的 manifest 是**包声明**，不是运行时 contribution。安装包解析器只负责
+schema、路径、权限和 digest 校验；真正的运行时注册由普通的 Cordis plugin 完成：
 
-```ts
-interface PluginExtensionPointDescriptor<TDescriptor, TImplementation = unknown> {
-  readonly point: string;
-  readonly descriptor: TDescriptor;
-  readonly implementation?: TImplementation;
-}
-
-interface PluginContribution {
-  readonly id: string;
-  readonly point: string;
-  readonly permissions: readonly PluginPermissionId[];
-  readonly descriptor: unknown;
-}
+```text
+manifest.aiCapabilities
+  -> host parser / permission check
+  -> capability bridge plugin apply(ctx)
+  -> existing AIMcpServerContribution / AIToolContribution APIs
+  -> fiber dispose removes registrations
 ```
 
-Host 为每个 point 提供独立 adapter：
-
-- `McpCapabilityAdapter`：生成现有 `AIMcpServerContribution`。
-- `CliCapabilityAdapter`：生成现有 `AIToolContribution`。
-- `SkillCapabilityAdapter`：校验 `SKILL.md`，生成 `AISkillContribution`。
-- `PromptCapabilityAdapter`：只注册 prompt fragment，不混入 Skill。
-- `RendererCapabilityAdapter`：生成 renderer manifest。
-- `DocumentEditorAdapter`：注册 file type 和 editor backend。
-- `ServiceCapabilityAdapter`：注册 Cordis service。
-
-Adapter 只做三件事：校验 descriptor、检查权限、把能力桥接到已有 host service。它不认识“GitHub”或“Office”。
+不定义通用 `PluginExtensionPointDescriptor`、`PluginContribution`，也不再为每种能力
+规划 adapter 基类。每个 bridge 只需要把一种声明翻译成一个现有贡献对象；它不懂
+“GitHub”或“Office”。
 
 ## 5. 生命周期与宿主服务
 
-### 5.1 Plugin Catalog Service
+### 5.1 Host Query
 
 **现状**：`PluginPackageManager` 已经承担包发现、安装、校验、移除和资源定位；
 `plugin.packages` Cordis service 只暴露 runtime plugin 需要的窄接口：
@@ -523,38 +458,14 @@ interface PluginPackageResourceService {
 }
 ```
 
-**目标**：在包管理器之上增加只读的 `PluginCatalogService`，统一给 renderer、
-diagnostics 和 activation coordinator 返回“包状态 + runtime 状态 + 贡献摘要”。
-它不取代包管理器，也不拥有凭据：
+**不新增 `PluginCatalogService`。** UI 和 diagnostics 从已有权威来源组合只读投影：
 
-```ts
-interface PluginCatalogService {
-  list(): readonly PluginPackageSummary[];
-  get(id: string): PluginPackageSummary | null;
-  enabled(id: string): boolean;
-  subscribe(listener: () => void): () => void;
-}
-```
+- 安装信息：`PluginPackageManager.status()`。
+- 运行信息：`PluginManifestRuntime.startup` / `diagnostics()`。
+- 贡献信息：对应 registry 的实际内容。
 
-它返回统一摘要：
-
-```ts
-interface PluginPackageSummary {
-  readonly id: string;
-  readonly version: string;
-  readonly displayName: string;
-  readonly description: string;
-  readonly icon: string;
-  readonly installed: boolean;
-  readonly enabled: boolean;
-  readonly state: PluginActivationState;
-  readonly capabilities: readonly PluginCapabilitySummary[];
-}
-```
-
-`PluginPackageManager` 继续只负责安装、校验、原子替换和资源解析；
-`PluginCatalogService` 是跨层查询入口；真正的 runtime contribution 仍由 Cordis
-plugin 注册。
+如果多个 UI 页面重复组合字段，可以保留一个纯 projection function；它不持有状态、
+不监听插件、也不成为新的生命周期所有者。
 
 ### 5.2 Activation
 
@@ -564,38 +475,23 @@ plugin 注册。
 2. **on demand**：AI tool、renderer pane、document kind 首次被访问时激活。
 3. **event**：宿主允许的事件触发；插件不能自行订阅任意系统事件。
 
-对现有 optional editors，继续使用 `createAvailabilityGatePlugin`；当前输入已经是
-`PluginPackageManager.available(pluginId)`。目标实现改为订阅统一的
-`PluginCatalogService`，以便 gate 能同时检查安装状态、兼容性和用户启用状态。
+对现有 optional editors，继续使用 `createAvailabilityGatePlugin`。gate 只决定何时
+调用 `ctx.plugin()`；插件开始运行的唯一方式是 Cordis apply，卸载的唯一方式是
+fiber dispose。
 
-当前 activation 已有两条路径：
+Drawing、MindMap、Office 已经走这条路。通用 MCP/CLI bridge 仍由 composition root
+手工同步到 AI registry；下一阶段应把 bridge 改成普通 Cordis plugin。不增加
+coordinator、candidate snapshot 或第二套 activation 状态机。
 
-1. Drawing、MindMap、Office：runtime package 自己创建 Cordis plugin，并由
-   availability gate 管理完整 child fiber。
-2. 通用 MCP/CLI：`createPluginCapabilityRuntime()` 生成 `AICapabilityPack`，再由
-   composition root 手工注册到 `ai.tools`。
+### 5.3 Cordis Context
 
-第二条路径是下一阶段最需要收敛的地方。最终应由一个通用 capability runtime
-plugin 读取 package descriptor，并在同一个 Cordis effect 中注册 MCP、CLI、Skill、
-prompt 和 presentation；composition root 不再维护额外同步状态。
+插件 `apply(ctx)` 直接收到 Cordis `Context`。它通过 `inject` 和公开 service 使用
+宿主能力，不再包一层自定义 `PluginContext`：
 
-### 5.3 Plugin Context
-
-插件 entry 收到的 context 只暴露公开服务：
-
-```ts
-interface PluginContext {
-  readonly pluginId: string;
-  readonly logger: PluginLogger;
-  readonly config: PluginConfigReader;
-  readonly credentials: PluginCredentialReader;
-  readonly registerContribution(
-    contribution: PluginContribution,
-  ): ContributionDisposer;
-  readonly requireService<T>(id: string): T;
-  readonly optionalService<T>(id: string): T | undefined;
-}
-```
+- required service 通过 Cordis `inject` 声明。
+- optional service 通过公开 context 查询并显式处理缺失。
+- disposer 使用 `ctx.effect()` 或 apply 返回的 cleanup。
+- 安装包 id、shutdown policy 等少量应用元数据通过现有 context augmentation 提供。
 
 插件不得：
 
@@ -608,7 +504,7 @@ interface PluginContext {
 
 ### 6.1 Permission ids
 
-权限声明应进入 plugin manifest，而不是分散在各 adapter 中：
+权限声明应进入 plugin manifest，而不是分散在包解析器或 capability bridge 中：
 
 ```text
 plugin.capability.skill
@@ -826,7 +722,7 @@ Plugins
 每个插件详情页展示：
 
 - 版本、发布者、兼容 host API。
-- capability / extension point 列表。
+- capability / contribution 列表。
 - 权限、凭据和授权状态，以及对应的登录/退出操作。
 - activation state、最近错误、restart/disable。
 
@@ -872,7 +768,7 @@ packages/kernel
 
 packages/contracts
   plugin package manifest schema
-  extension point descriptors
+  public capability and package DTOs
   permission ids
   public IPC DTOs
 
@@ -882,12 +778,12 @@ packages/plugin-management
 
 packages/desktop/app/main/cordis
   package resource service
-  activation coordinator
+  host service registration
 
 packages/desktop/app/main/plugin-capabilities
-  MCP/CLI descriptor parser
+  MCP/CLI declaration parser
   host-owned OAuth provider
-  tool/MCP adapters
+  Cordis capability bridge plugin
 
 packages/*
   individual plugins
@@ -945,8 +841,8 @@ Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，
 - **已完成**：assets、metadata digest、package digest 和 `packageFile()` 都走同一
   套包管理路径。
 - **已完成**：IPC 使用 `app.pluginPackages`，并保留 `plugin.capabilities` 查询。
-- **待完成**：增加统一 `PluginCatalogService`，把 installed 与 runtime state 投影
-  给 UI 和 diagnostics。
+- **待完成**：为 UI 和 diagnostics 提供纯 projection function，从现有 install /
+  runtime / registry 数据组合展示；不新增 `PluginCatalogService`。
 
 ### Phase 4：统一能力桥
 
@@ -960,8 +856,8 @@ Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，
   `clientSecret`。
 - **待完成**：增加 CLI `auth` descriptor、`gh auth status` checker、
   user-terminal login 和 host credential env injection。
-- **待完成**：让统一 adapter 同时生成 tool、MCP、Skill、prompt、presentation 的
-  candidate contribution set，并支持原子回滚。
+- **修改方向**：MCP/CLI 注册直接放在同一个 Cordis plugin 的 `apply()` / cleanup
+  中，不生成 candidate contribution set，也不增加原子回滚层。
 
 ### Phase 5：迁移存量插件
 
@@ -993,6 +889,8 @@ Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，
 7. renderer 包仍然 lazy load，capability-only 插件不会增加 host bundle。
 8. 现有 document editor 插件可以在兼容 alias 下继续工作。
 9. 插件包无法通过 Skill 路径逃逸、任意 env 注入或 shell 字符串绕过宿主权限。
+10. 不存在第二套 `PluginInstance`、activation transaction 或通用 extension-point
+    adapter 框架；运行时生命周期由 Cordis fiber 唯一提供。
 
 ## 12. 开放问题
 

@@ -8,9 +8,13 @@
 - `mcpServers`: 一个 Streamable HTTP MCP endpoint，可声明 OAuth 2.0 授权。
 - `cli`: 一组固定 argv 命令桥，例如 GitHub CLI。
 
-`PluginPackageManager` 读取打包时生成的
-`plugin-package-inventory.json`，只把**已安装**插件映射成
-`AIMcpServerContribution` 或 `AIToolContribution`。插件卸载后能力同步消失。
+`PluginPackageManager` 只读取打包时生成的 `plugin-package-inventory.json` 并管理
+安装状态。MCP/CLI 的运行注册应放在普通 Cordis plugin 中：`apply(ctx)` 把**已安装**
+插件的声明桥接为 `AIMcpServerContribution` 或 `AIToolContribution`，cleanup /
+fiber dispose 时撤销。应用不再定义另一套 Plugin 或 activation transaction。
+
+当前通用 bridge 仍由 composition root 手工同步，这是待迁移实现；收敛方向是把它
+改成 Cordis plugin，而不是再增加 manager 或 coordinator。
 
 Skill 是另一类贡献，不属于 `aiCapabilities` 执行面。插件可以在根目录提供
 `skills/<skill-id>/SKILL.md`，并在自己的 Cordis runtime plugin 中通过
