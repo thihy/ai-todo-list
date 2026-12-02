@@ -791,10 +791,10 @@ export const MarkdownEditor: React.FC<{
     }
     if (!items || !todoId) return;
     const text = e.clipboardData?.getData('text/plain');
-    const textTableMarkdown = text ? tsvTableToMarkdown(text) : null;
-    if (textTableMarkdown) {
+    const tsvMarkdown = text ? tsvTableToMarkdown(text) : null;
+    if (tsvMarkdown) {
       e.preventDefault();
-      insertBlockAtCursor(textTableMarkdown);
+      insertBlockAtCursor(tsvMarkdown);
       return;
     }
     const images: File[] = [];
