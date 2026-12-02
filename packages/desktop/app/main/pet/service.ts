@@ -37,7 +37,7 @@ const WORKER_PROMPT = `你是桌宠的后台执行 Agent。完成当前授权工
 工具权限由宿主执行，不能自行扩大。完成后必须报告 ready 和可用结果；真实受阻才报告 blocked。
 执行记录不是用户 Todo。不要为报告或提问创建占位待办。`;
 const BASE_TOOLS = ['read', 'read_image', 'grep', 'find', 'glob', 'ls', 'skill', 'skill_list', 'web_fetch', 'web_search', 'todo_list', 'todo_get', 'todo_search', 'todo_write', 'job_output', 'job_list', 'job_kill'];
-const REQUESTABLE_TOOLS = ['write', 'edit', 'pwsh', 'bash', 'todo_create', 'todo_update', 'content_read', 'content_write', 'document_list', 'document_read', 'document_write', 'document_create', 'ask_user_question', 'ask_user_approval'];
+const REQUESTABLE_TOOLS = ['write', 'edit', 'pwsh', 'bash', 'todo_create', 'todo_update', 'content_read', 'content_write', 'progress_doc_read', 'progress_doc_write', 'progress_doc_history', 'progress_doc_readVersion', 'progress_doc_restoreVersion', 'md_doc_list', 'md_doc_read', 'md_doc_write', 'md_doc_create', 'md_doc_history', 'md_doc_readVersion', 'md_doc_restoreVersion', 'ask_user_question', 'ask_user_approval'];
 
 /** Desktop host owns media/window/chat; pet-agent owns durable work coordination. */
 export class PetService {

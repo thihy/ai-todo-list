@@ -82,6 +82,17 @@ describe('assistant capability tool descriptions', () => {
   });
 });
 
+describe('task document tool presentations', () => {
+  it('separates progress documents from note_md documents', () => {
+    expect(presentToolCall('progress_doc_read', { todoId: 'task-id' })).toMatchObject({ title: '读取进展', kind: 'read' });
+    expect(presentToolCall('progress_doc_write', { todoId: 'task-id' })).toMatchObject({ title: '写入进展', kind: 'edit' });
+    expect(presentToolCall('md_doc_list', {})).toMatchObject({ title: '列出文档', kind: 'search' });
+    expect(presentToolCall('md_doc_read', { fileName: 'notes.md' })).toMatchObject({ title: '读取文档', kind: 'read' });
+    expect(summarizeToolCall('progress_doc_write', {}, {}, true)).toBe('进展');
+    expect(summarizeToolCall('md_doc_write', { fileName: 'notes.md' }, {}, true)).toBe('notes.md');
+  });
+});
+
 describe('actual AI rendered result content', () => {
   it.each(['read', 'read_image', 'grep', 'glob'])('%s preserves its text envelope', name => {
     const text = '<path>C:\\work\\a.txt</path>\n<content>\n1: hello\n</content>';
