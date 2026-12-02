@@ -517,6 +517,12 @@ Skill 也不会产生任何外部访问能力。
 
 ### 4.5 Capability Declaration
 
+插件包在 `package.json#todoPackage.plugin.capabilities.aiCapabilities`
+（能力包也可以直接使用 `todoPackage.plugin.capabilities`）中声明两类执行能力：
+
+- `mcpServers`：一个 Streamable HTTP MCP endpoint，可声明 OAuth 2.0 授权。
+- `cli`：一组固定 argv 命令桥，例如 GitHub CLI。
+
 MCP 和 CLI 的 manifest 是**包声明**，不是运行时 contribution。安装包解析器只负责
 schema、路径、权限和 digest 校验；真正的运行时注册由普通的 Cordis plugin 完成：
 
@@ -531,6 +537,42 @@ manifest.aiCapabilities
 不定义通用 `PluginExtensionPointDescriptor`、`PluginContribution`，也不再为每种能力
 规划 adapter 基类。每个 bridge 只需要把一种声明翻译成一个现有贡献对象；它不懂
 “GitHub”或“Office”。
+
+当前通用 bridge 仍由 composition root 手工同步，这是待迁移实现；收敛方向是把它
+改成 Cordis plugin，而不是再增加 manager 或 coordinator。
+
+责任边界：
+
+| 层 | 负责 | 不负责 |
+| --- | --- | --- |
+| Plugin package | 发布文件、manifest、digest、权限声明 | Cordis fiber 生命周期 |
+| Cordis plugin | apply、service 注入、effect 注册与 dispose | 包安装与凭据存储 |
+| Skill | 工作流和失败恢复说明 | 执行命令或注入凭据 |
+| MCP / CLI bridge | 受控执行面 | 自定义插件生命周期 |
+| Host credential provider | 登录、刷新、签名、secret 注入 | AI 工具语义 |
+
+### 4.6 GitHub 能力包示例
+
+`packages/plugin-github` 是 capability-only 插件样例：
+
+- MCP：`https://api.githubcopilot.com/mcp/`，使用 GitHub OAuth 2.0 + PKCE。
+- CLI：`gh auth status`、`gh repo list` 和 `gh api`。
+- Skill：当前尚未签入 `github-workflow/SKILL.md`；Skill 是后续补充的工作流层，
+  不影响 MCP/CLI 能力独立工作。
+
+`gh auth login` 是交互式命令，不应让 AI 调用。用户先在可见终端完成登录；插件再
+通过 `gh auth status` 和其他白名单命令使用现有凭据。当前 CLI schema 尚无 `auth`
+字段，因此 Plugin Manager 不能主动运行登录检查；可校验的 `external-command` /
+`host-credential` descriptor 定义见 6.4。
+
+特殊 MCP（请求签名、mTLS、token exchange、厂商专用 header）不允许能力包内联
+认证 JavaScript。它只能引用宿主信任的 `host-provider`，由 provider 在 MCP
+transport 前完成认证，能力包和 renderer 都拿不到 secret。详细契约见 6.6。
+
+MCP 的 `clientId` 是发布包审阅字段。实际发布 GitHub 能力包前需要换成已注册
+GitHub App 的 client id；仓内样例使用
+`REPLACE_WITH_GITHUB_APP_CLIENT_ID` 以避免暗示默认授权。所有 GitHub MCP 默认
+`block`；写 Issue/PR、删除资源等破坏性操作必须由用户逐次确认。
 
 ## 5. 生命周期与宿主服务
 
@@ -893,6 +935,27 @@ Renderer 的加载路径保持 lazy：
 2. 只为当前可见/需要的 payload 生成加载请求。
 3. `PluginRendererHost` 按 pluginId + payloadId 动态 import，并管理 styles/cache。
 4. capability-only 插件没有 renderer payload，也不进入 payload 加载列表。
+
+### 7.1 Plugin capability IPC
+
+渲染层通过 `window.todoList.app.pluginCapabilities` 读取状态、触发授权或退出登录：
+
+```ts
+window.todoList.app.pluginCapabilities({ action: 'status' })
+window.todoList.app.pluginCapabilities({
+  action: 'authorize',
+  pluginId: 'github',
+  capabilityId: 'remote',
+})
+window.todoList.app.pluginCapabilities({
+  action: 'logout',
+  pluginId: 'github',
+  capabilityId: 'remote',
+})
+```
+
+授权完成后 AI registry 会重新注册插件能力包；下一次 MCP 连接会读取新的 access
+token。IPC 只返回认证状态，不返回 credential secret。
 
 ## 8. Mod 组合层
 
