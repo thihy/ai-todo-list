@@ -9,7 +9,15 @@ import { getFocus } from '../app-context';
 import { assistantToolDefinitions } from '../automation/tools';
 import { appLinkToolDefinitions } from './app-link-tools';
 import { TODO_STATUSES, PRIORITIES } from '../../shared/todo-types';
-import type { TodoFilter, TodoStatus, TodoCreate, TodoPatch, Priority, ULID } from '../../shared/todo-types';
+import type {
+  SearchScope,
+  TodoFilter,
+  TodoStatus,
+  TodoCreate,
+  TodoPatch,
+  Priority,
+  ULID,
+} from '../../shared/todo-types';
 import { presentToolCall, presentToolResult } from '../../shared/tool-presentation';
 import type { DomainToolDeps, DomainToolExecution, ToolServices } from './domain-types';
 import type { AutomationSchedulerService } from '../../shared/automation-types';
@@ -449,10 +457,20 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'todo_search',
     ...wire('todo_search'),
-    description: 'Search TODO titles and markdown bodies (FTS5), plus literal substring matches in metadata field names and values. Returns hits with a short snippet and score. This is the first step when matching a report to an existing task (e.g. "上次那个搞定了") — search before concluding there is nothing to update, and when several rows match, list the candidates with ask_user_question instead of guessing.',
-    parameters: { description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' }, query: { type: 'string', required: true, description: 'Title or body keywords, or a metadata field name or value such as 客户 or ACME-42' }, limit: { type: 'number', description: 'Max hits (default 20)' } },
+    description: 'Search in-memory TODO metadata (titles, tags, literal metadata keys/values) plus document content in Markdown, Excalidraw and Mindmap files. Content scanning is on-demand and does not need a separate search index. Returns hits, facets and a total. Include archived tasks by default. This is the first step when matching a report to an existing task (e.g. "上次那个搞定了") — search before concluding there is nothing to update, and when several rows match, list the candidates with ask_user_question instead of guessing.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      query: { type: 'string', required: true, description: 'Title, tag, metadata field/value, or document-content keywords such as 客户 or ACME-42' },
+      limit: { type: 'number', description: 'Max hits (default 20)' },
+      scope: { type: 'string', description: 'active, archived, or all (default all)' },
+    },
     output: jsonOutput,
-    async execute(args: { query: string; limit?: number }) { return repo.search(args.query, args.limit ?? 20, { includeMetadata: true }); },
+    async execute(args: { query: string; limit?: number; scope?: SearchScope }) {
+      return repo.searchDetailed(args.query, args.limit ?? 20, {
+        includeMetadata: true,
+        filters: { scope: args.scope ?? 'all' },
+      });
+    },
   }));
 
   reg(defineTool({

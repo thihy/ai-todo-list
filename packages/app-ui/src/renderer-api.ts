@@ -42,9 +42,10 @@ import type {
   RendererStartupComponentState,
   RendererTagCatalogEntry,
   RendererTagCatalogRow,
-  SearchHit,
+  SearchFilters,
   SkillItem,
   TaskFileEntry,
+  TaskSearchResult,
   Todo,
   TodoCreate,
   TodoFilter,
@@ -100,7 +101,11 @@ export interface RendererTodoListApi {
     get(id: string): Promise<RendererIpcResult<Todo | null>>;
     create(input: TodoCreate): Promise<RendererIpcResult<{ id: string; todo: Todo }>>;
     update(id: string, patch: TodoPatch): Promise<RendererIpcResult<Todo>>;
-    search(query: string, limit?: number): Promise<RendererIpcResult<SearchHit[]>>;
+    search(
+      query: string,
+      limit?: number,
+      filters?: SearchFilters,
+    ): Promise<RendererIpcResult<TaskSearchResult>>;
     stats(windowDays?: number): Promise<RendererIpcResult<TodoStats>>;
     delete(id: string): Promise<RendererIpcResult<unknown>>;
     restore(id: string): Promise<RendererIpcResult<unknown>>;

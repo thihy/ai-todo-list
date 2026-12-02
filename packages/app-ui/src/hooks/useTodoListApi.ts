@@ -19,6 +19,7 @@ import type {
   RendererTagCatalogEntry,
   RendererTagCatalogRow,
   SearchHit,
+  TaskSearchResult,
   TaskFileEntry,
   Todo,
   TodoFilter,
@@ -101,18 +102,18 @@ export function useTodo(id: string | null): { todo: Todo | null; loading: boolea
 }
 
 export function useSearch(q: string, limit = 50): { hits: SearchHit[] } {
-  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [result, setResult] = useState<TaskSearchResult | null>(null);
   useEffect(() => {
     if (!q) {
-      setHits([]);
+      setResult(null);
       return;
     }
     const t = setTimeout(() => {
-      window.todoList.todo.search(q, limit).then((res) => setHits(unwrap(res, [])));
+      window.todoList.todo.search(q, limit).then((res) => setResult(unwrap(res, null as TaskSearchResult | null)));
     }, 200);
     return () => clearTimeout(t);
   }, [q, limit]);
-  return { hits };
+  return { hits: result?.hits ?? [] };
 }
 
 export function useStats(windowDays = 7): { stats: TodoStats | null } {

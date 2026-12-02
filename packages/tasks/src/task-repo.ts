@@ -7,6 +7,8 @@ import {
   type Priority,
   type ProgressLogEntry,
   type SearchHit,
+  type SearchFilters,
+  type TaskSearchResult,
   type Todo,
   type TodoCreate,
   type TodoFilter,
@@ -31,6 +33,7 @@ export interface TaskRepoDeps {
   progressLog?: ProgressLogStorage;
   documentFileTypes?: () => readonly DocumentFileType[];
   onTagsAttached?: (names: readonly string[]) => void;
+  rgPath?: string;
   newId?: () => ULID;
 }
 
@@ -81,7 +84,7 @@ export class TaskRepo {
     this.store = deps.store;
     this.newId = deps.newId ?? ulid;
     this.progressLog = deps.progressLog ?? new MemoryProgressLog(this.newId);
-    this.searcher = new TaskSearch(this.store);
+    this.searcher = new TaskSearch(this.store, { rgPath: deps.rgPath });
   }
 
   list(filter: TodoFilter = {}): Todo[] {
@@ -394,6 +397,14 @@ export class TaskRepo {
 
   search(query: string, limit = 50, { includeMetadata = false } = {}): SearchHit[] {
     return this.searcher.query(query, limit, { includeMetadata });
+  }
+
+  searchDetailed(
+    query: string,
+    limit = 50,
+    options: { includeMetadata?: boolean; filters?: SearchFilters } = {},
+  ): Promise<TaskSearchResult> {
+    return this.searcher.search(query, limit, options);
   }
 
   stats(windowDays = 7): TodoStats {

@@ -1,36 +1,68 @@
-// Command palette — Cmd/Ctrl-K. Fuzzy match against routes + todos
-// with bulk-action support (SEARCH-01): the user can multi-select
-// todos in the result list and apply status / priority / plannedFor
-// / open / AI-context actions to all of them at once.
-//
-// AI-context action pushes the selected todo ids into a shared
-// "current selection" so the AIPane's composer can offer
-// "针对这些任务继续" as the next prompt. This reuses the existing
-// `app.focus.set` channel rather than introducing a new IPC.
-
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Todo, TodoStatus, Priority, TodoPatch } from '@ai-todo/contracts';
+import type {
+  Priority,
+  SearchFilters,
+  SearchHit,
+  SearchResultKind,
+  SearchScope,
+  TaskSearchResult,
+  TodoPatch,
+  TodoStatus,
+} from '@ai-todo/contracts';
+import './search-palette.css';
 
 type Selection = Set<string>;
+
+const STATUS_LABELS: Record<TodoStatus, string> = {
+  next: '待办',
+  doing: '进行中',
+  done: '已完成',
+  cancelled: '已取消',
+  blocked: '受阻',
+};
+
+const PRIORITY_LABELS: Record<Priority, string> = {
+  'very-low': '极低',
+  low: '低',
+  medium: '中',
+  high: '高',
+  'very-high': '极高',
+};
+
+const SCOPE_LABELS: Record<SearchScope, string> = {
+  active: '活跃任务',
+  archived: '已归档',
+  all: '全部',
+};
+
+const KIND_LABELS: Record<SearchResultKind, string> = {
+  task: '任务',
+  document: '文档',
+  link: '链接',
+  attachment: '附件',
+};
+
+const RESULT_KINDS: SearchResultKind[] = ['task', 'document', 'link', 'attachment'];
+const DEFAULT_FILTERS: SearchFilters = { scope: 'all' };
 
 export const CommandPaletteHost: React.FC<{
   open: boolean;
   onClose: () => void;
   navigate: (to: string) => void;
   onCompose: () => void;
-  /** Optional callback to push a "use these tasks as AI context"
-   *  action. The renderer wires this to whatever the AI integration
-   *  supports today. When absent the action is hidden. */
   onUseAsAiContext?: (todoIds: string[]) => void;
 }> = ({ open, onClose, navigate, onCompose, onUseAsAiContext }) => {
   const [q, setQ] = useState('');
-  const [todos, setTodos] = useState<Todo[]>([]);
+  const [filters, setFilters] = useState<SearchFilters>(DEFAULT_FILTERS);
+  const [activeKind, setActiveKind] = useState<SearchResultKind | 'all'>('all');
+  const [result, setResult] = useState<TaskSearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState<string | null>(null);
   const [selected, setSelected] = useState<Selection>(new Set());
   const [busy, setBusy] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
-  // Reset transient state every time the palette opens — otherwise
-  // stale selections from a previous session leak in.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -47,31 +79,79 @@ export const CommandPaletteHost: React.FC<{
   useEffect(() => {
     if (!open) return;
     setQ('');
+    setFilters(DEFAULT_FILTERS);
+    setActiveKind('all');
+    setResult(null);
     setSelected(new Set());
     setActionErr(null);
-    window.todoList.todo.list({}).then((res) => {
-      if (res.ok) setTodos(res.data as Todo[]);
-    });
+    setSearchErr(null);
   }, [open]);
 
-  const cmds = useMemo(
-    () => [
-      { label: '新建 TODO', run: () => onCompose() },
-      { label: '未完成', run: () => navigate('#/list/status/next') },
-      // 今天 / 未来 7 天 的导航被新的"今日待办 / 其他任务"双区视图替代：
-      // 进入默认列表 (kind=all) 即可看到今日 + 全部。
-      { label: '全部 TODO', run: () => navigate('#/') },
-      { label: '统计', run: () => navigate('#/stats') },
-      { label: '设置', run: () => navigate('#/settings') },
-      { label: 'AI 助手', run: () => navigate('#/ai') },
-    ],
-    [navigate, onCompose],
-  );
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      window.todoList.todo.search(q, 80, filters).then((res) => {
+        if (!alive) return;
+        if (res.ok) {
+          setResult(res.data);
+          setSearchErr(null);
+        } else {
+          setResult(null);
+          setSearchErr(res.message || '搜索失败');
+        }
+        setSearching(false);
+      }).catch((error: Error) => {
+        if (!alive) return;
+        setResult(null);
+        setSearchErr(error.message);
+        setSearching(false);
+      });
+    }, q ? 160 : 0);
 
-  const filteredCmds = cmds.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
-  const filteredTodos = q
-    ? todos.filter((t) => fuzzyMatch(t.title, q)).slice(0, 12)
-    : todos.slice(0, 6);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [open, q, filters, reloadToken]);
+
+  const cmds = useMemo(() => [
+    { label: '新建 TODO', run: () => onCompose() },
+    { label: '未完成', run: () => navigate('#/list/status/next') },
+    { label: '全部 TODO', run: () => navigate('#/') },
+    { label: '统计', run: () => navigate('#/stats') },
+    { label: '设置', run: () => navigate('#/settings') },
+    { label: 'AI 助手', run: () => navigate('#/ai') },
+  ], [navigate, onCompose]);
+
+  const filteredCmds = cmds.filter((command) =>
+    command.label.toLowerCase().includes(q.toLowerCase()),
+  );
+  const hits = result?.hits ?? [];
+  const facets = result?.facets;
+  const groups = result?.groups ?? [];
+  const kindCounts = new Map(groups.map((group) => [group.kind, group.count]));
+  const activeKindExists = activeKind === 'all' || groups.some((group) => group.kind === activeKind);
+  const effectiveActiveKind = activeKindExists ? activeKind : 'all';
+  const visibleGroups = effectiveActiveKind === 'all'
+    ? groups
+    : groups.filter((group) => group.kind === activeKind);
+  const scopeFacets = (facets?.scope ?? []).filter((facet) => (
+    facet.count > 0 || (filters.scope ?? 'all') === facet.value
+  ));
+  const statusFacets = (facets?.status ?? []).filter((facet) => (
+    facet.count > 0 || filters.status?.includes(facet.value as TodoStatus)
+  ));
+  const priorityFacets = (facets?.priority ?? []).filter((facet) => (
+    facet.count > 0 || filters.priority?.includes(facet.value as Priority)
+  ));
+  const tagFacets = (facets?.tags ?? []).filter((facet) => (
+    facet.count > 0 || filters.tags?.includes(facet.value)
+  ));
+  const showTypeTabs = q.trim().length > 0;
+  const selectedTodos = hits.filter((hit) => hit.kind === 'task' && selected.has(hit.todo.id));
+  const hasSelectedGroup = selectedTodos.some((hit) => hit.todo.kind === 'group');
 
   const toggleSelected = (id: string): void => {
     setSelected((prev) => {
@@ -82,13 +162,27 @@ export const CommandPaletteHost: React.FC<{
     });
   };
 
-  const hasSelectedGroup = todos.some(todo => todo.kind === 'group' && selected.has(todo.id));
+  const toggleValue = (
+    key: 'status' | 'priority' | 'tags',
+    value: TodoStatus | Priority | string,
+  ): void => {
+    setFilters((prev) => {
+      const current = prev[key] ?? [];
+      const next = current.includes(value as never)
+        ? current.filter((item) => item !== value)
+        : [...current, value];
+      return { ...prev, [key]: next };
+    });
+  };
 
-  // ---- batch action handlers -----------------------------------------
-  // All actions re-fetch the list after success so the user sees the
-  // updated state immediately. Errors surface inline above the action
-  // bar; we deliberately don't throw — the palette is supposed to
-  // stay open for follow-up actions.
+  const setScope = (scope: SearchScope): void => {
+    setFilters((prev) => ({ ...prev, scope }));
+  };
+
+  const clearFilters = (): void => {
+    setFilters(DEFAULT_FILTERS);
+  };
+
   const applyBatch = async (patch: TodoPatch, label: string): Promise<void> => {
     if (selected.size === 0 || hasSelectedGroup) return;
     setBusy(true);
@@ -99,23 +193,20 @@ export const CommandPaletteHost: React.FC<{
         setActionErr(`${label}失败：${res.message}`);
         return;
       }
-      // Refresh local list so the next render reflects the change.
-      const fresh = await window.todoList.todo.list({});
-      if (fresh.ok) setTodos(fresh.data as Todo[]);
       setSelected(new Set());
-    } catch (err) {
-      setActionErr(`${label}失败：${(err as Error).message}`);
+      setReloadToken((value) => value + 1);
+    } catch (error) {
+      setActionErr(`${label}失败：${(error as Error).message}`);
     } finally {
       setBusy(false);
     }
   };
 
   const todayLocal = (): string => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+    const date = new Date();
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+      date.getDate(),
+    ).padStart(2, '0')}`;
   };
 
   if (!open) return null;
@@ -124,7 +215,8 @@ export const CommandPaletteHost: React.FC<{
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="命令面板"
+      aria-label="任务搜索"
+      className="search-palette"
       onClick={onClose}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -133,122 +225,314 @@ export const CommandPaletteHost: React.FC<{
           onClose();
         }
       }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(2,6,23,0.65)',
-        zIndex: 'var(--z-modal)',
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'center',
-        paddingTop: '15vh',
-      }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 560,
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-default)',
-          borderRadius: 'var(--radius-lg)',
-          padding: 'var(--space-md)',
-          boxShadow: '0 24px 64px rgba(0,0,0,.5)',
-        }}
-      >
-        <input
-          autoFocus
-          aria-label="搜索命令"
-          placeholder="搜索命令或 TODO…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') onClose();
-          }}
-          style={{ width: '100%' }}
-        />
-        <div style={{ marginTop: 'var(--space-md)', maxHeight: 320, overflow: 'auto' }}>
-          {filteredCmds.length > 0 && (
-            <Section title="命令">
-              {filteredCmds.map((c, i) => (
-                <Item key={i} onClick={() => { c.run(); onClose(); }}>{c.label}</Item>
-              ))}
-            </Section>
-          )}
-          {filteredTodos.length > 0 && (
-            <Section title="TODO（可多选）">
-              {filteredTodos.map((t) => (
-                <SelectableItem
-                  key={t.id}
-                  selected={selected.has(t.id)}
-                  onToggle={() => toggleSelected(t.id)}
-                  onOpen={() => { navigate(`#/todo/${t.id}`); onClose(); }}
-                >
-                  {t.title || '(无标题)'}
-                </SelectableItem>
-              ))}
-            </Section>
-          )}
+      <div className="search-palette__dialog" onClick={(event) => event.stopPropagation()}>
+        <div className="search-palette__header">
+          <input
+            autoFocus
+            aria-label="搜索任务"
+            placeholder="搜索标题、标签、元数据和文档内容…"
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+          />
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭搜索">
+            ✕
+          </button>
         </div>
 
-        {/* Bulk-action bar — SEARCH-01. Only renders when at least one
-            todo is selected. We avoid opening a sub-menu by inlining
-            all 5 actions as small buttons; the list stays compact. */}
+        <div className="search-palette__body">
+          <aside className="search-palette__facets" aria-label="搜索切面">
+            <div className="search-palette__facets-heading">
+              <span>筛选</span>
+              <button
+                type="button"
+                onClick={clearFilters}
+                disabled={!hasActiveFilters(filters)}
+              >
+                清除
+              </button>
+            </div>
+
+            {scopeFacets.length > 0 && (
+              <FacetGroup title="范围">
+                {scopeFacets.map((facet) => {
+                  const value = facet.value as SearchScope;
+                  return (
+                    <FacetChip
+                      key={value}
+                      selected={(filters.scope ?? 'all') === value}
+                      onClick={() => setScope(value)}
+                      label={SCOPE_LABELS[value]}
+                      count={facet.count}
+                    />
+                  );
+                })}
+              </FacetGroup>
+            )}
+
+            {statusFacets.length > 0 && (
+              <FacetGroup title="状态">
+                {statusFacets.map((facet) => (
+                  <FacetChip
+                    key={facet.value}
+                    selected={filters.status?.includes(facet.value as TodoStatus) ?? false}
+                    onClick={() => toggleValue('status', facet.value)}
+                    label={STATUS_LABELS[facet.value as TodoStatus] ?? facet.value}
+                    count={facet.count}
+                  />
+                ))}
+              </FacetGroup>
+            )}
+
+            {priorityFacets.length > 0 && (
+              <FacetGroup title="优先级">
+                {priorityFacets.map((facet) => (
+                  <FacetChip
+                    key={facet.value}
+                    selected={filters.priority?.includes(facet.value as Priority) ?? false}
+                    onClick={() => toggleValue('priority', facet.value)}
+                    label={PRIORITY_LABELS[facet.value as Priority] ?? facet.value}
+                    count={facet.count}
+                  />
+                ))}
+              </FacetGroup>
+            )}
+
+            {tagFacets.length > 0 && (
+              <FacetGroup title="标签">
+                {tagFacets.map((facet) => (
+                  <FacetChip
+                    key={facet.value}
+                    selected={filters.tags?.includes(facet.value) ?? false}
+                    onClick={() => toggleValue('tags', facet.value)}
+                    label={facet.value}
+                    count={facet.count}
+                  />
+                ))}
+              </FacetGroup>
+            )}
+          </aside>
+
+          <section className="search-palette__results" aria-live="polite">
+            <div className="search-palette__summary">
+              <strong>
+                {searching
+                  ? '搜索中…'
+                  : `${hits.length} 条结果${result?.total ? ` · 来自 ${result.total} 个任务` : ''}`}
+              </strong>
+              {hasActiveFilters(filters) && (
+                <span className="search-palette__filter-note">已应用筛选</span>
+              )}
+            </div>
+
+            {showTypeTabs && (
+              <div className="search-kind-tabs" role="tablist" aria-label="结果类型">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveActiveKind === 'all'}
+                  className={`search-kind-tab${effectiveActiveKind === 'all' ? ' is-selected' : ''}`}
+                  onClick={() => setActiveKind('all')}
+                >
+                  全部
+                  <span className="search-kind-tab__count">{hits.length}</span>
+                </button>
+                {RESULT_KINDS.map((kind) => {
+                  const count = kindCounts.get(kind) ?? 0;
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveActiveKind === kind}
+                      className={`search-kind-tab${effectiveActiveKind === kind ? ' is-selected' : ''}`}
+                      onClick={() => setActiveKind(kind)}
+                      disabled={count === 0}
+                    >
+                      {KIND_LABELS[kind]}
+                      <span className="search-kind-tab__count">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {searchErr && <div className="notice notice--error">{searchErr}</div>}
+
+            {visibleGroups.map((group) => (
+              <div key={group.kind} className="search-result-group">
+                {effectiveActiveKind === 'all' && (
+                  <div className="search-result-group__title">
+                    <span>{KIND_LABELS[group.kind]}</span>
+                    <span className="search-result-group__count">{group.count}</span>
+                  </div>
+                )}
+                <div className="search-results">
+                  {hits.filter((hit) => hit.kind === group.kind).map((hit, hitIndex) => {
+                    const kind = hit.kind ?? 'task';
+                    const primary = kind === 'task'
+                      ? (hit.todo.title || '(无标题)')
+                      : (hit.sourceTitle || '(未命名)');
+                    const isTask = kind === 'task';
+                    const selectable = isTask;
+                    const isSelected = isTask && selected.has(hit.todo.id);
+                    const snippetIsPrimary = plainText(hit.snippet) === plainText(primary);
+                    const openTask = () => {
+                      navigate(`#/todo/${hit.todo.id}`);
+                      onClose();
+                    };
+                    const openContent = () => {
+                      void openSearchHitContent(hit, navigate, onClose);
+                    };
+                    return (
+                      <SelectableItem
+                        key={`${kind}:${hit.todo.id}:${hit.sourceTitle ?? ''}:${hitIndex}`}
+                        selected={isSelected}
+                        onToggle={selectable ? () => toggleSelected(hit.todo.id) : undefined}
+                      >
+                        {isTask ? (
+                          <button
+                            type="button"
+                            className="search-hit__open search-hit__open--task"
+                            onClick={openTask}
+                          >
+                            <span className="search-hit__title-row">
+                              <strong title={plainText(primary)}>{highlighted(primary)}</strong>
+                              {hit.todo.archivedAt !== null && (
+                                <span className="search-hit__badge">已归档</span>
+                              )}
+                              {hit.documentName && (
+                                <span className="search-hit__source" title={hit.documentName}>
+                                  <span>文档</span>
+                                  {hit.documentName}
+                                </span>
+                              )}
+                              {hit.linkHit && (
+                                <span
+                                  className="search-hit__source search-hit__source--link"
+                                  title={hit.linkName ?? undefined}
+                                >
+                                  <span>链接</span>
+                                  {hit.linkName}
+                                </span>
+                              )}
+                            </span>
+                            <span className="search-hit__detail-row">
+                              <span className="search-hit__meta">
+                                <span>{STATUS_LABELS[hit.todo.status]}</span>
+                                <span>{PRIORITY_LABELS[hit.todo.priority]}</span>
+                                {hit.todo.tags.slice(0, 3).map((tag) => (
+                                  <span key={tag}>{tag}</span>
+                                ))}
+                                {hit.todo.dueAt !== null && (
+                                  <span>{new Date(hit.todo.dueAt).toLocaleDateString('zh-CN')}</span>
+                                )}
+                              </span>
+                            </span>
+                            {hit.snippet && !snippetIsPrimary && (
+                              <span className="search-hit__snippet">{highlighted(hit.snippet)}</span>
+                            )}
+                          </button>
+                        ) : (
+                          <div className="search-hit__resource">
+                            <button
+                              type="button"
+                              className="search-hit__open search-hit__open--content"
+                              onClick={openContent}
+                              aria-label={`打开${KIND_LABELS[kind]} ${plainText(primary)}`}
+                            >
+                              <span className="search-hit__title-row">
+                                <strong title={plainText(primary)}>{highlighted(primary)}</strong>
+                                {hit.todo.archivedAt !== null && (
+                                  <span className="search-hit__badge">已归档</span>
+                                )}
+                              </span>
+                            </button>
+                            <span className="search-hit__detail-row">
+                              <span className="search-hit__meta">
+                                <button
+                                  type="button"
+                                  className="search-hit__task-context"
+                                  onClick={openTask}
+                                  title={`打开工作项：${hit.todo.title || '(无标题)'}`}
+                                >
+                                  {hit.todo.title || '(无标题)'}
+                                </button>
+                                <span>{STATUS_LABELS[hit.todo.status]}</span>
+                                <span>{PRIORITY_LABELS[hit.todo.priority]}</span>
+                                {hit.todo.tags.slice(0, 3).map((tag) => (
+                                  <span key={tag}>{tag}</span>
+                                ))}
+                                {hit.todo.dueAt !== null && (
+                                  <span>{new Date(hit.todo.dueAt).toLocaleDateString('zh-CN')}</span>
+                                )}
+                              </span>
+                            </span>
+                            {hit.snippet && !snippetIsPrimary && (
+                              <button
+                                type="button"
+                                className="search-hit__snippet-button"
+                                onClick={openContent}
+                                aria-label={`打开${KIND_LABELS[kind]} ${plainText(primary)}`}
+                              >
+                                <span className="search-hit__snippet">{highlighted(hit.snippet)}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </SelectableItem>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {q && filteredCmds.length > 0 && (
+              <Section title="命令">
+                {filteredCmds.map((command, index) => (
+                  <Item
+                    key={index}
+                    onClick={() => {
+                      command.run();
+                      onClose();
+                    }}
+                  >
+                    {command.label}
+                  </Item>
+                ))}
+              </Section>
+            )}
+
+            {!searching && !searchErr && hits.length === 0 && !(q && filteredCmds.length > 0) && (
+              <div className="search-palette__empty">
+                <strong>{q ? '没有匹配结果' : '输入关键词开始搜索'}</strong>
+                {q && hasActiveFilters(filters) && (
+                  <button type="button" onClick={clearFilters}>清除筛选后重试</button>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+
         {selected.size > 0 && (
-          <div
-            style={{
-              marginTop: 'var(--space-md)',
-              paddingTop: 'var(--space-sm)',
-              borderTop: '1px solid var(--border-default)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 6,
-              alignItems: 'center',
-            }}
-          >
-            <span
-              className="muted"
-              style={{ fontSize: 'var(--font-xs)', marginRight: 'var(--space-xs)' }}
-            >
-              {selected.size} 个已选：
-            </span>
-            {!hasSelectedGroup && <>
-            <ActionButton
-              disabled={busy}
-              onClick={() => void applyBatch({ status: 'next' as TodoStatus }, '状态 → next')}
-            >
-              → next
-            </ActionButton>
-            <ActionButton
-              disabled={busy}
-              onClick={() => void applyBatch({ status: 'doing' as TodoStatus }, '状态 → doing')}
-            >
-              → doing
-            </ActionButton>
-            <ActionButton
-              disabled={busy}
-              onClick={() => void applyBatch({ status: 'done' as TodoStatus }, '状态 → done')}
-            >
-              → done
-            </ActionButton>
-            <ActionButton
-              disabled={busy}
-              onClick={() => void applyBatch({ priority: 'high' as Priority }, '优先级 → high')}
-            >
-              优先级 → 高
-            </ActionButton>
-            <ActionButton
-              disabled={busy}
-              onClick={() => void applyBatch({ priority: 'low' as Priority }, '优先级 → low')}
-            >
-              优先级 → 低
-            </ActionButton>
-            <ActionButton
-              disabled={busy}
-              onClick={() => void applyBatch({ plannedFor: todayLocal() }, '加入今日')}
-            >
-              加入今日
-            </ActionButton>
-            </>}
+          <div className="search-palette__actions">
+            <span className="muted">{selected.size} 个已选：</span>
+            {!hasSelectedGroup && (
+              <>
+                <ActionButton disabled={busy} onClick={() => void applyBatch({ status: 'doing' as TodoStatus }, '状态 → doing')}>
+                  → doing
+                </ActionButton>
+                <ActionButton disabled={busy} onClick={() => void applyBatch({ status: 'done' as TodoStatus }, '状态 → done')}>
+                  → done
+                </ActionButton>
+                <ActionButton disabled={busy} onClick={() => void applyBatch({ priority: 'high' as Priority }, '优先级 → 高')}>
+                  优先级 → 高
+                </ActionButton>
+                <ActionButton disabled={busy} onClick={() => void applyBatch({ plannedFor: todayLocal() }, '加入今日')}>
+                  加入今日
+                </ActionButton>
+              </>
+            )}
             {onUseAsAiContext && (
               <ActionButton
                 disabled={busy}
@@ -262,133 +546,151 @@ export const CommandPaletteHost: React.FC<{
             )}
             <ActionButton
               disabled={busy}
-              onClick={() => { navigate(`#/todo/${Array.from(selected)[0]}`); onClose(); }}
+              onClick={() => {
+                navigate(`#/todo/${Array.from(selected)[0]}`);
+                onClose();
+              }}
             >
               打开
             </ActionButton>
           </div>
         )}
 
-        {actionErr && (
-          <div
-            className="notice notice--error"
-            style={{ marginTop: 'var(--space-sm)' }}
-          >
-            {actionErr}
-          </div>
-        )}
+        {actionErr && <div className="notice notice--error">{actionErr}</div>}
       </div>
     </div>
   );
 };
 
-function fuzzyMatch(haystack: string, needle: string): boolean {
-  const h = haystack.toLowerCase();
-  const n = needle.toLowerCase();
-  let i = 0;
-  for (const ch of h) {
-    if (ch === n[i]) i++;
-    if (i === n.length) return true;
-  }
-  return i === n.length;
+function hasActiveFilters(filters: SearchFilters): boolean {
+  return Boolean(
+    filters.scope && filters.scope !== 'all' ||
+    filters.status?.length ||
+    filters.priority?.length ||
+    filters.tags?.length,
+  );
 }
 
+function highlighted(text: string): React.ReactNode[] {
+  return text.split(/<\/?mark>/).map((part, index) => (
+    index % 2 === 1
+      ? <mark key={index}>{part}</mark>
+      : <React.Fragment key={index}>{part}</React.Fragment>
+  ));
+}
+
+function plainText(text: string): string {
+  return text.replace(/<\/?mark>/g, '');
+}
+
+const FacetGroup: React.FC<{ title: string; children: React.ReactNode }> = ({
+  title,
+  children,
+}) => (
+  <div className="search-facet__group">
+    <div className="search-facet__title">{title}</div>
+    <div className="search-facet__values">{children}</div>
+  </div>
+);
+
+const FacetChip: React.FC<{
+  label: string;
+  count: number;
+  selected?: boolean;
+  onClick: () => void;
+}> = ({ label, count, selected, onClick }) => (
+  <button
+    type="button"
+    className={`search-facet__chip${selected ? ' is-selected' : ''}`}
+    onClick={onClick}
+    aria-pressed={selected}
+  >
+    <span>{label}</span>
+    <span className="search-facet__count">{count}</span>
+  </button>
+);
+
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div style={{ marginBottom: 'var(--space-md)' }}>
-    <div
-      style={{
-        fontSize: 'var(--font-xs)',
-        textTransform: 'uppercase',
-        color: 'var(--fg-muted)',
-        marginBottom: 'var(--space-xs)',
-      }}
-    >
-      {title}
-    </div>
+  <div className="search-palette__section">
+    <div className="search-palette__section-title">{title}</div>
     {children}
   </div>
 );
 
 const Item: React.FC<{ children: React.ReactNode; onClick: () => void }> = ({ children, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    style={{
-      display: 'block',
-      width: '100%',
-      textAlign: 'left',
-      padding: 'var(--space-sm) var(--space-md)',
-      borderRadius: 'var(--radius-md)',
-      color: 'var(--fg-primary)',
-    }}
-    onMouseOver={(e) => (e.currentTarget.style.background = 'var(--bg-surface-elev)')}
-    onMouseOut={(e) => (e.currentTarget.style.background = 'transparent')}
-  >
+  <button type="button" className="search-command__item" onClick={onClick}>
     {children}
   </button>
 );
 
-/** Selectable row — checkbox on the left (clicking it toggles selection
- *  without navigating), main body click navigates to the task. The
- *  visual highlight follows `selected`. */
 const SelectableItem: React.FC<{
   selected: boolean;
-  onToggle: () => void;
-  onOpen: () => void;
+  onToggle?: () => void;
   children: React.ReactNode;
-}> = ({ selected, onToggle, onOpen, children }) => (
-  <div
-    role="row"
-    style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: 'var(--space-sm)',
-      padding: 'var(--space-xs) var(--space-md)',
-      borderRadius: 'var(--radius-md)',
-      background: selected ? 'var(--bg-surface-elev)' : 'transparent',
-      cursor: 'pointer',
-    }}
-    onMouseOver={(e) => (e.currentTarget.style.background = 'var(--bg-surface-elev)')}
-    onMouseOut={(e) => (e.currentTarget.style.background = selected ? 'var(--bg-surface-elev)' : 'transparent')}
-  >
-    <input
-      type="checkbox"
-      checked={selected}
-      onChange={onToggle}
-      onClick={(e) => e.stopPropagation()}
-      aria-label="选择"
-      style={{ margin: 0 }}
-    />
-    <button
-      type="button"
-      onClick={onOpen}
-      style={{
-        flex: 1,
-        textAlign: 'left',
-        background: 'transparent',
-        border: 'none',
-        color: 'var(--fg-primary)',
-        cursor: 'pointer',
-        padding: 0,
-      }}
-    >
-      {children}
-    </button>
+}> = ({ selected, onToggle, children }) => (
+  <div className={`search-hit${selected ? ' is-selected' : ''}`}>
+    {onToggle && (
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={onToggle}
+        onClick={(event) => event.stopPropagation()}
+        aria-label="选择"
+      />
+    )}
+    {children}
   </div>
 );
+
+async function openSearchHitContent(
+  hit: SearchHit,
+  navigate: (to: string) => void,
+  onClose: () => void,
+): Promise<void> {
+  if (hit.kind === 'document' && hit.documentName) {
+    navigate(`#/todo/${hit.todo.id}?doc=${encodeURIComponent(hit.documentName)}`);
+    onClose();
+    return;
+  }
+
+  if (hit.kind === 'link' && hit.linkId && hit.linkUrl) {
+    const result = hit.linkOpensApp
+      ? await window.todoList.link.openApp(hit.linkId)
+      : /^file:/i.test(hit.linkUrl)
+        ? await window.todoList.link.openLocal(hit.linkId, 'open')
+        : await window.todoList.link.openWeb(hit.linkUrl);
+    if (!result.ok) {
+      window.alert(result.message ?? '打开链接失败');
+      return;
+    }
+    onClose();
+    return;
+  }
+
+  if (hit.kind === 'attachment' && hit.attachmentId) {
+    const result = await window.todoList.inbox.read({ id: hit.attachmentId });
+    if (!result.ok) {
+      window.alert(result.message ?? '打开附件失败');
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = result.data.dataUrl;
+    anchor.download = hit.attachmentName ?? hit.sourceTitle ?? '附件';
+    anchor.click();
+    onClose();
+    return;
+  }
+
+  navigate(`#/todo/${hit.todo.id}`);
+  onClose();
+}
 
 const ActionButton: React.FC<{
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
 }> = ({ children, onClick, disabled }) => (
-  <button
-    type="button"
-    className="btn-secondary"
-    onClick={onClick}
-    disabled={disabled}
-    style={{ fontSize: 'var(--font-xs)', padding: '4px 8px' }}
-  >
+  <button type="button" className="btn-secondary" onClick={onClick} disabled={disabled}>
     {children}
   </button>
 );

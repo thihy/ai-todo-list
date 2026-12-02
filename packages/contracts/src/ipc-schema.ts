@@ -12,9 +12,10 @@ import type {
   GitHistoryEntry,
   InboxAttachment,
   ProgressLogEntry,
-  SearchHit,
+  SearchFilters,
   TagDef,
   TaskFileEntry,
+  TaskSearchResult,
   Todo,
   TodoCreate,
   TodoFilter,
@@ -57,7 +58,11 @@ export interface TodoUpdateReq { id: ULID; patch: TodoPatch }
 export interface TodoDeleteReq { id: ULID }
 export interface TodoRestoreReq { id: ULID }
 export interface TodoBatchUpdateReq { ids: ULID[]; patch: TodoPatch }
-export interface TodoSearchReq { query: string; limit?: number }
+export interface TodoSearchReq {
+  query: string;
+  limit?: number;
+  filters?: SearchFilters;
+}
 export interface TodoStatsReq { windowDays?: number }
 export interface TodoSetSelectedDocReq { todoId: ULID; tabId: string | null }
 
@@ -581,7 +586,7 @@ export interface IpcRegistry {
   'todo.delete': IpcChannel<TodoDeleteReq, IpcResult<void>>;
   'todo.restore': IpcChannel<TodoRestoreReq, IpcResult<void>>;
   'todo.batchUpdate': IpcChannel<TodoBatchUpdateReq, IpcResult<Todo[]>>;
-  'todo.search': IpcChannel<TodoSearchReq, IpcResult<SearchHit[]>>;
+  'todo.search': IpcChannel<TodoSearchReq, IpcResult<TaskSearchResult>>;
   'todo.stats': IpcChannel<TodoStatsReq, IpcResult<TodoStats>>;
   'todo.setSelectedDoc': IpcChannel<TodoSetSelectedDocReq, IpcResult<void>>;
 

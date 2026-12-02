@@ -430,8 +430,14 @@ export const App: React.FC<AppProps> = ({
   // synchronously at mount, avoiding a race where DocumentsView's auto-
   // select effect fires before the persisted tab is known and clobbers it.
   const requestedDrawingId = route.name === 'todo' ? route.drawingId : undefined;
-  const selectedDocId = requestedDrawingId
+  const requestedDocumentName = route.name === 'todo' ? route.documentName : undefined;
+  const requestedTabId = requestedDrawingId
     ? `g:${requestedDrawingId}`
+    : requestedDocumentName
+      ? `d:${requestedDocumentName}`
+      : undefined;
+  const selectedDocId = requestedTabId
+    ? requestedTabId
     : selectedId
       ? (selectedDocByTodo[selectedId] ?? null)
       : null;
@@ -440,12 +446,11 @@ export const App: React.FC<AppProps> = ({
     // Normalize old drawing links without adding a second history entry.
     const canonical = routeToHash(route);
     if (location.hash !== canonical) history.replaceState(history.state, '', canonical);
-    if (!route.drawingId) return;
+    if (!requestedTabId) return;
     setComposing(null);
-    const tabId = `g:${route.drawingId}`;
-    setSelectedDocByTodo((previous) => ({ ...previous, [route.id]: tabId }));
-    void window.todoList.todo.setSelectedDoc(route.id, tabId);
-  }, [route]);
+    setSelectedDocByTodo((previous) => ({ ...previous, [route.id]: requestedTabId }));
+    void window.todoList.todo.setSelectedDoc(route.id, requestedTabId);
+  }, [route, requestedTabId]);
   const onSelectDoc = useCallback(
     (tabId: string) => {
       if (!selectedId) return;
@@ -454,13 +459,13 @@ export const App: React.FC<AppProps> = ({
       // restart. Does not bump updated_at, so no list reorder.
       void window.todoList.todo.setSelectedDoc(selectedId, tabId);
       // A link is an opening intent; it must not pin the user to that tab.
-      if (requestedDrawingId && tabId !== `g:${requestedDrawingId}`) {
+      if (requestedTabId && tabId !== requestedTabId) {
         const next: Route = { name: 'todo', id: selectedId };
         history.replaceState(history.state, '', routeToHash(next));
         setRoute(next);
       }
     },
-    [selectedId, requestedDrawingId],
+    [selectedId, requestedTabId],
   );
 
   const closeSettings = useCallback(() => {

@@ -76,6 +76,19 @@ describe('router non-list routes unaffected by sort', () => {
     const r = parseHash('#/todo/01ABC');
     expect(r).toMatchObject({ name: 'todo', id: '01ABC' });
   });
+
+  it('round-trips a document deep link through the task workspace', () => {
+    const route = {
+      name: 'todo' as const,
+      id: '01ABC',
+      documentName: '设计 评审/结论.md',
+    };
+    const hash = routeToHash(route);
+    expect(hash).toBe(
+      `#/todo/01ABC?doc=${encodeURIComponent(route.documentName)}`,
+    );
+    expect(parseHash(hash)).toEqual(route);
+  });
 });
 
 describe('drawing links use the task document workspace', () => {
