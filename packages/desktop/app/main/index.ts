@@ -585,6 +585,7 @@ function bootstrap(userDataDir: string): void {
         getEndpoint: () => resolveEndpoint(settings.get()),
         repo,
         md,
+        documents: docs,
         conversations,
         dataDir: rootDir,
         inbox,

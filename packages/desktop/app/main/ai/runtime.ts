@@ -7,6 +7,7 @@ import type { AIContextSnapshot } from '../../shared/ai-context';
 import { aiCompactionNoticeSchema, type AICompactionNotice } from '../../shared/ai-compaction';
 import type { TodoRepo } from '../files/todo-repo';
 import type { MarkdownStore } from '../files/markdown';
+import type { DocumentStore } from '../files/documents';
 import type { ConversationStore } from '../files/conversation-store';
 import type { SettingsStore } from '../settings/store';
 import { recoverToolResultValue } from '@shared/tool-presentation';
@@ -25,6 +26,7 @@ export interface AIRuntimeDeps {
   getEndpoint: () => ResolvedEndpoint | null;
   repo: TodoRepo;
   md: MarkdownStore;
+  documents: DocumentStore;
 
   conversations: ConversationStore;
   /** 数据目录根 —— 沙箱工作目录与运行时内部状态都从这里派生。 */

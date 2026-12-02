@@ -60,6 +60,10 @@ export type ToolName =
   | 'content_writeBody'
   | 'content_history'
   | 'content_restoreVersion'
+  | 'document_list'
+  | 'document_read'
+  | 'document_write'
+  | 'document_create'
   | 'inbox_attach'
   | 'inbox_attachBlob'
   | 'conversation_list'
@@ -114,6 +118,10 @@ const kindByTool: Record<ToolName, ToolCallKind> = {
   'content_writeBody': 'edit',
   'content_history': 'read',
   'content_restoreVersion': 'edit',
+  'document_list': 'search',
+  'document_read': 'read',
+  'document_write': 'edit',
+  'document_create': 'edit',
   'inbox_attach': 'edit',
   'inbox_attachBlob': 'edit',
   'conversation_list': 'read',
@@ -184,6 +192,12 @@ export function presentToolResult(
     case 'content_history':
       return contentHistoryToRead(result);
     case 'content_writeBody':
+      return writeBodyToDiff(args, result);
+    case 'document_list':
+      return documentsListToSearch(result);
+    case 'document_read':
+      return markdownToRead(args, result);
+    case 'document_write':
       return writeBodyToDiff(args, result);
 
     case 'read':
@@ -313,6 +327,13 @@ export function summarizeToolCall(
       const line = firstNonEmptyLine(md);
       return line ? truncate(line, 60) : '';
     }
+    case 'document_list': {
+      const n = asArray(result).length;
+      return n > 0 ? `${n} 个文档` : '';
+    }
+    case 'document_read':
+    case 'document_write':
+      return truncate(stringField(a, 'fileName') ?? '', 60);
     case 'inbox_attach':
     case 'inbox_attachBlob':
       return truncate(
@@ -414,6 +435,10 @@ function titleFor(toolName: string, toolTitle?: string): string {
     'content_writeBody': '写入正文',
     'content_history': '版本历史',
     'content_restoreVersion': '恢复版本',
+    'document_list': '列出文档',
+    'document_read': '读取文档',
+    'document_write': '写入文档',
+    'document_create': '新建文档',
     'inbox_attach': '添加附件',
     'inbox_attachBlob': '添加附件',
     'conversation_list': '列出会话',
@@ -568,18 +593,33 @@ function todoToRead(_args: unknown, result: unknown): ToolResultView {
 function markdownToRead(_args: unknown, result: unknown): ToolResultView {
   const md = stringField(result, 'markdown') ?? '';
   const version = numberField(result, 'version');
+  const fileName = stringField(_args, 'fileName');
   const lines: ReadFileLine[] = md
     .split('\n')
     .map((line, i) => ({ number: i + 1, text: line }));
   return {
     card: 'read',
-    title: '正文',
-    path: 'body.md',
+    title: fileName ?? '正文',
+    path: fileName ?? 'body.md',
     offset: 1,
     lines,
     totalLines: lines.length,
     lang: 'markdown',
     ...(version != null ? {} : {}),
+  };
+}
+
+function documentsListToSearch(result: unknown): ToolResultView {
+  const paths = asArray(result).map((file) =>
+    stringField(file, 'fileName') ?? '(未命名文档)',
+  );
+  return {
+    card: 'search',
+    shape: 'paths',
+    title: 'Markdown 文档',
+    paths,
+    truncated: false,
+    total: paths.length,
   };
 }
 
@@ -610,11 +650,12 @@ function contentHistoryToRead(result: unknown): ToolResultView {
 function writeBodyToDiff(args: unknown, result: unknown): ToolResultView {
 
   const id = stringField(args, 'id') ?? 'todo';
+  const fileName = stringField(args, 'fileName');
   const md = stringField(args, 'markdown') ?? '';
   const oldText = typeof result === 'object' && result !== null
     ? stringField(result, '__oldText') ?? null
     : null;
-  const fileDiff: FileDiff = { path: `${id}/body.md`, oldText, newText: md };
+  const fileDiff: FileDiff = { path: `${id}/${fileName ?? 'body.md'}`, oldText, newText: md };
   return {
     card: 'diff',
     title: `Write ${id}`,
