@@ -38,11 +38,28 @@ describe('application Markdown renderer', () => {
     const normal = renderToStaticMarkup(<MarkdownText text={'- normal'} />);
     expect(normal).not.toContain('ai-task-list');
   });
+  it('enables task checkboxes only when callers provide a toggle callback', async () => {
+    const onTaskToggle = vi.fn();
+    const html = renderToStaticMarkup(
+      <MarkdownText text={'- [ ] aaaa'} onTaskToggle={onTaskToggle} />,
+    );
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('disabled=""');
+
   it('renders fenced Mermaid sequence diagrams as SVG', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => {
+      root.render(<MarkdownText text={'- [ ] aaaa'} onTaskToggle={onTaskToggle} />);
+    });
+    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    await act(async () => { await Promise.resolve(); });
+    expect(onTaskToggle).toHaveBeenCalledOnce();
+    expect(onTaskToggle.mock.calls[0]![0]).toEqual(
+      expect.objectContaining({ checked: true, sourceOffset: expect.any(Number) }),
+    );
+    expect(onTaskToggle.mock.calls[0]![0].sourceOffset).toBeGreaterThanOrEqual(0);
       root.render(<MarkdownText text={'```mermaid\nsequenceDiagram\nA->>B: hello\n```'} />);
     });
     await act(async () => { await Promise.resolve(); });
