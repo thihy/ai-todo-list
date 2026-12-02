@@ -14,3 +14,4 @@ export * from './components/DocumentsView.js';
 export * from './components/ImportDocumentsDialog.js';
 export * from './components/MarkdownEditor.js';
 export * from './html-table-to-markdown.js';
+export * from './tsv-table-to-markdown.js';
