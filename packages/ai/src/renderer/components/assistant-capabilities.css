@@ -4,6 +4,7 @@
 .capability-dialog { width: min(700px, calc(100vw - 48px)); max-height: min(780px, calc(100vh - 64px)); padding: 0; border: 1px solid var(--border-default); border-radius: 18px; background: var(--bg-surface, #fff); color: var(--fg-primary); box-shadow: 0 24px 90px #172c322b; }
 .capability-dialog::backdrop { background: #1c293c38; backdrop-filter: blur(3px); }
 .capability-dialog__header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--border-default); }
+.capability-dialog__header .capability-dialog__close { width: 34px; height: 34px; }
 .capability-dialog__title { display: flex; align-items: center; gap: 10px; }
 .capability-dialog__title h2 { font-size: 16px; margin: 0; }
 .capability-dialog__body { overflow-y: auto; max-height: calc(min(780px, 100vh - 64px) - 72px); padding: 24px; }
@@ -44,6 +45,9 @@
 .skill-card--bundled p { color: var(--fg-secondary); margin: 12px 0 0; }
 .skill-card__footer { margin-top: 12px; display: flex; align-items: center; justify-content: flex-end; }
 .skill-card__footer .btn-primary, .skill-card__footer .btn-secondary { min-width: 128px; height: 30px; }
+.skill-card__use { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--border-default); border-radius: 8px; background: transparent; color: var(--fg-secondary); transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
+.skill-card__use:hover:not(:disabled) { border-color: #a8d7ca; background: #f3faf7; color: #087f66; }
+.skill-card__use:disabled { opacity: .45; cursor: not-allowed; }
 .capability-notice { padding: 10px 12px; border-radius: 8px; background: #f4f8f7; }
 .aipane__composer { position: relative; }
 .assistant-command-menu { position: absolute; bottom: calc(100% + 6px); left: 12px; right: 12px; max-height: 260px; overflow-y: auto; z-index: 8; background: var(--bg-surface, #fff); border: 1px solid var(--border-default); border-radius: 12px; padding: 6px; box-shadow: 0 10px 36px #152b3820; }

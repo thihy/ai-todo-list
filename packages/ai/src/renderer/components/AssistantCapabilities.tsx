@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { IconClose, IconSend } from '@ai-todo/app-ui';
 import type { SkillItem } from '@ai-todo/contracts';
 import './assistant-capabilities.css';
 
@@ -111,11 +112,11 @@ export const AssistantCapabilities: React.FC<AssistantCapabilitiesProps> = ({
       <selected.Component onCompose={compose} />
     </div>, document.body)}
     {panelId === 'skills' && createPortal(<dialog ref={dialog} className="capability-dialog" aria-label="技能管理" onCancel={() => setPanelId(null)}>
-      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind="skills" /><h2>技能</h2></div><button className="icon-btn" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}>×</button></header>
+      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind="skills" /><h2>技能</h2></div><button className="icon-btn capability-dialog__close" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}><IconClose size={16} /></button></header>
       <div className="capability-dialog__body"><SkillsPane onCompose={compose} /></div>
     </dialog>, document.body)}
     {selected?.presentation === 'dialog' && createPortal(<dialog ref={dialog} className="capability-dialog" aria-label={`${selected.label}管理`} onCancel={() => setPanelId(null)}>
-      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind={selected.icon ?? selected.id} /><h2>{selected.label}</h2></div><button className="icon-btn" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}>×</button></header>
+      <header className="capability-dialog__header"><div className="capability-dialog__title"><CapabilityIcon kind={selected.icon ?? selected.id} /><h2>{selected.label}</h2></div><button className="icon-btn capability-dialog__close" type="button" aria-label="关闭管理面板" onClick={() => setPanelId(null)}><IconClose size={16} /></button></header>
       <div className="capability-dialog__body"><selected.Component onCompose={compose} /></div>
     </dialog>, document.body)}
   </>;
@@ -178,11 +179,13 @@ function SkillsPane({ onCompose }: { onCompose: (prompt: string) => void }) {
     {item.path && <details className="skill-card__path"><summary>来源目录</summary><code>{item.path}</code></details>}
     <div className="skill-card__footer">
       <button
-        className="btn-secondary"
+        className="skill-card__use"
         type="button"
         disabled={!item.userInvocable}
         onClick={() => onCompose(`请使用 ${item.name} 技能，`)}
-      >在对话中使用</button>
+        aria-label={`在对话中使用 ${item.name}`}
+        title={`在对话中使用 ${item.name}`}
+      ><IconSend size={15} /></button>
     </div>
   </article>;
 
