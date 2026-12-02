@@ -536,6 +536,7 @@ export const MarkdownEditor: React.FC<{
     }
   };
 
+  // 粘贴/拖拽图片 → 走 inbox.attachBlob 落到任务的 attachments/，并把图片引用
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
@@ -555,7 +556,8 @@ export const MarkdownEditor: React.FC<{
   // 协议 attachment:// 已在 main 注册，<img> 预览能直接渲染字节流。
   //
   // 行为细节：
-  //   - 只处理 ClipboardItem.kind === 'file' && type.startsWith('image/') 的项；
+  //   - 粘贴只处理 ClipboardItem.kind === 'file' && type.startsWith('image/') 的项；
+  //   - 拖拽只处理 dataTransfer.files 中的 image/* 文件；
   //     文本粘贴走 textarea 默认行为不变。
   //   - 多个图片同时粘贴，按当前顺序依次在光标处插入，每张一行。
   //   - 上传在 fire-and-forget 异步任务里跑：先插入占位 `![...](attachment://pending/<key>)`，
@@ -597,19 +599,11 @@ export const MarkdownEditor: React.FC<{
     applyEdit({ value: next, selectionStart: caret, selectionEnd: caret });
   }, [applyEdit]);
 
-  const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
-    const items = e.clipboardData?.items;
-    if (!items || !todoId) return;
-    const images: File[] = [];
-    for (const it of items) {
-      if (it.kind === 'file' && it.type.startsWith('image/')) {
-        const file = it.getAsFile();
-        if (file) images.push(file);
-      }
-    }
-    if (images.length === 0) return;
-    e.preventDefault();
-
+  const attachImages = useCallback((
+    images: File[],
+    prefix: 'pasted' | 'dropped',
+    taskTodoId: string,
+  ): void => {
     // 给每张图一个 stable placeholder key（"paste-<timestamp>-<index>"），
     // 上传完成后用这个 key 精准替换。同一秒内多张也安全 —— index 不同。
     //
@@ -620,8 +614,8 @@ export const MarkdownEditor: React.FC<{
     const indices: number[] = images.map(() => pasteCounterRef.current++);
     const placeholders: string[] = [];
     for (const i of indices) {
-      const key = `paste-${ts}-${i}`;
-      const alt = `pasted-${formatStamp(ts)}-${i + 1}`;
+      const key = `${prefix}-${ts}-${i}`;
+      const alt = `${prefix}-${formatStamp(ts)}-${i + 1}`;
       placeholders.push(`![${alt}](attachment://pending/${key})`);
     }
     // 块间留空行，避免和正文挤在一起
@@ -636,20 +630,20 @@ export const MarkdownEditor: React.FC<{
     // replaceRange 已经替换完）。读 mdRef 才是用户当前看到的正文。
     images.forEach((file, idx) => {
       const i = indices[idx]!;
-      const key = `paste-${ts}-${i}`;
+      const key = `${prefix}-${ts}-${i}`;
       const stamp = formatStamp(ts);
       // 文件名走「pasted-YYYYMMDD-HHMMSS-i」格式 —— 不用剪贴板里读不到
       // 的真实图像标题，确定性、可读。InboxStore.attachBlob 会把它拼到
       // `{ulid}-{filename}.{ext}` 里；ulid 前缀是 InboxStore.read 时剥掉的
       // 部分，所以渲染端 / MD alt 看到的名字就是 `pasted-...-<i>.<ext>`。
       // 后缀 `-<i>` 用来在同秒多图时避免重名（同一秒两张都 paste 会撞）。
-      const baseName = `pasted-${stamp}-${i + 1}`;
+      const baseName = `${prefix}-${stamp}-${i + 1}`;
       const placeholder = `![${baseName}](attachment://pending/${key})`;
       void (async () => {
         try {
           const dataUrl = await blobToDataUrl(file);
           const res = await window.todoList.inbox.attachBlob({
-            todoId,
+            todoId: taskTodoId,
             dataUrl,
             filename: baseName,
             mime: file.type,
@@ -665,12 +659,43 @@ export const MarkdownEditor: React.FC<{
         } catch (err) {
           // 落盘失败：把占位行换成一行可见错误提示，方便用户定位是哪张坏了。
           const msg = err instanceof Error ? err.message : String(err);
-          setPasteError(`粘贴图片失败：${msg}`);
+          setPasteError(`${prefix === 'pasted' ? '粘贴' : '拖拽'}图片失败：${msg}`);
           replaceRange(placeholder, `> ⚠️ 图片上传失败：${msg}`);
         }
       })();
     });
-  }, [todoId, insertTextAtCursor, replaceRange]);
+  }, [insertTextAtCursor, replaceRange]);
+
+  const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
+    const items = e.clipboardData?.items;
+    if (!items || !todoId) return;
+    const images: File[] = [];
+    for (const it of items) {
+      if (it.kind === 'file' && it.type.startsWith('image/')) {
+        const file = it.getAsFile();
+        if (file) images.push(file);
+      }
+    }
+    if (images.length === 0) return;
+    e.preventDefault();
+    attachImages(images, 'pasted', todoId);
+  }, [attachImages, todoId]);
+
+  const hasImageFiles = (files: FileList | undefined): boolean =>
+    Boolean(files && Array.from(files).some(file => file.type.startsWith('image/')));
+
+  const onDragOver = useCallback((e: React.DragEvent<HTMLTextAreaElement>): void => {
+    if (todoId && hasImageFiles(e.dataTransfer?.files)) e.preventDefault();
+  }, [todoId]);
+
+  const onDrop = useCallback((e: React.DragEvent<HTMLTextAreaElement>): void => {
+    if (!todoId) return;
+    const images = Array.from(e.dataTransfer?.files ?? [])
+      .filter(file => file.type.startsWith('image/'));
+    if (images.length === 0) return;
+    e.preventDefault();
+    attachImages(images, 'dropped', todoId);
+  }, [attachImages, todoId]);
 
   return (
     <div ref={editorRef} className="md-editor">
@@ -825,6 +850,8 @@ export const MarkdownEditor: React.FC<{
             onChange={(e) => setMd(e.target.value)}
             onKeyDown={onTextareaKeyDown}
             onPaste={onPaste}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
             onScroll={event => syncScroll('editor', event.currentTarget, previewRef.current)}
             spellCheck={false}
           />
