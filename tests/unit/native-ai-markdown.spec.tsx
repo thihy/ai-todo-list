@@ -19,4 +19,11 @@ describe('application Markdown renderer', () => {
     expect(html).not.toContain('src="/private.png"');
     expect(html).toContain('src="data:image/png;base64,AQID"');
   });
+  it('marks GFM task lists so list markers do not render beside checkboxes', () => {
+    const html = renderToStaticMarkup(<MarkdownText text={'- [ ] aaaa\n\n- normal'} />);
+    expect(html).toContain('<ul class="ai-task-list">');
+    expect(html).toContain('type="checkbox"');
+    const normal = renderToStaticMarkup(<MarkdownText text={'- normal'} />);
+    expect(normal).not.toContain('ai-task-list');
+  });
 });
