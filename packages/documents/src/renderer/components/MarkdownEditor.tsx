@@ -33,6 +33,7 @@ import {
   IconQuote,
   IconSearch,
   IconSave,
+  IconSpreadsheet,
   IconStrike,
   MarkdownText,
   extractMarkdownOutline,
@@ -85,6 +86,31 @@ export function replaceTextMatches(
     next = next.slice(0, match.start) + replacement + next.slice(match.end);
   }
   return next;
+}
+
+function insertMarkdownTable(value: string, start: number, end: number): EditResult {
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const prefix = before.length === 0
+    ? ''
+    : before.endsWith('\n\n')
+      ? ''
+      : before.endsWith('\n')
+        ? '\n'
+        : '\n\n';
+  const suffix = after.length === 0
+    ? ''
+    : after.startsWith('\n\n')
+      ? ''
+      : after.startsWith('\n')
+        ? '\n'
+        : '\n\n';
+  const block = `${prefix}| 列 1 | 列 2 |\n| --- | --- |\n| 内容 1 | 内容 2 |${suffix}`;
+  return {
+    value: before + block + after,
+    selectionStart: start + block.length,
+    selectionEnd: start + block.length,
+  };
 }
 
 /** Wrap the textarea's selection (or insert markers around a placeholder).
@@ -502,6 +528,12 @@ export const MarkdownEditor: React.FC<{
     void caret;
   };
 
+  const insertTable = (): void => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    applyEdit(insertMarkdownTable(md, ta.selectionStart, ta.selectionEnd));
+  };
+
   const onTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     const ta = e.currentTarget;
     const meta = e.metaKey || e.ctrlKey;
@@ -849,6 +881,9 @@ export const MarkdownEditor: React.FC<{
               </ToolbarBtn>
               <ToolbarBtn label="代码块" title="代码块" onClick={() => insertAtCursor('```\n\n```', 4, 4)}>
                 <IconCodeBlock size={14} />
+              </ToolbarBtn>
+              <ToolbarBtn label="表格" title="表格" onClick={insertTable}>
+                <IconSpreadsheet size={14} />
               </ToolbarBtn>
               <span className="md-editor__tb-sep" aria-hidden="true" />
               <ToolbarBtn label="链接" title="链接 (Ctrl/Cmd+K)" onClick={() => doWrap('[', '](https://)', '链接文字')}>
