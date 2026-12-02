@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type {
+  PluginPackageStatus,
   RendererDocumentPluginStatus,
   RendererIpcResult,
 } from '@ai-todo/contracts';
@@ -69,6 +70,41 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+function toDocumentPluginStatus(
+  status: PluginPackageStatus,
+): RendererDocumentPluginStatus {
+  const catalog: Record<
+    string,
+    NonNullable<RendererDocumentPluginStatus['catalog']>[string]
+  > = {};
+  const editors: Record<string, boolean> = {};
+  const entries: Record<string, string | null> = {};
+  const styles: Record<string, readonly string[]> = {};
+  for (const [id, plugin] of Object.entries(status.packages)) {
+    editors[id] = plugin.installed;
+    entries[id] = plugin.entry;
+    styles[id] = plugin.styles;
+    const metadata = plugin.metadata;
+    if (metadata?.contribution) {
+      catalog[id] = {
+        name: metadata.name,
+        description: metadata.description,
+        icon: metadata.icon,
+        contribution: metadata.contribution,
+      };
+    }
+  }
+  return {
+    managed: status.managed,
+    catalog,
+    editors,
+    entries,
+    styles,
+    drawing: editors['drawing'] === true,
+    mindmap: editors['mindmap'] === true,
+  };
+}
+
 export function documentPluginAvailable(
   status: RendererDocumentPluginStatus | null,
   id: string,
@@ -80,7 +116,7 @@ export function documentPluginAvailable(
 export function refreshDocumentPlugins():
 Promise<RendererIpcResult<RendererDocumentPluginStatus>> {
   if (state.refreshPromise) return state.refreshPromise;
-  if (typeof window === 'undefined' || !window.todoList?.app?.documentPlugins) {
+  if (typeof window === 'undefined' || !window.todoList?.app?.pluginPackages) {
     const unavailable = {
       ok: false as const,
       code: 'document_plugins_unavailable',
@@ -94,11 +130,19 @@ Promise<RendererIpcResult<RendererDocumentPluginStatus>> {
     return Promise.resolve(unavailable);
   }
 
-  const request = window.todoList.app.documentPlugins({ action: 'status' })
+  const request = window.todoList.app.pluginPackages({ action: 'status' })
     .then(result => {
-      if (result.ok) publishStatus(result.data, state.pending);
-      else publish({ ...state, loading: false, error: result.message ?? '无法读取文档插件状态' });
-      return result;
+      if (!result.ok) {
+        publish({
+          ...state,
+          loading: false,
+          error: result.message ?? '无法读取插件包状态',
+        });
+        return result;
+      }
+      const status = toDocumentPluginStatus(result.data);
+      publishStatus(status, state.pending);
+      return { ok: true as const, data: status };
     })
     .catch(cause => {
       const message = messageOf(cause);
@@ -123,7 +167,7 @@ async function mutate(
   action: 'install' | 'remove',
   id: string,
 ): Promise<RendererIpcResult<RendererDocumentPluginStatus>> {
-  if (typeof window === 'undefined' || !window.todoList?.app?.documentPlugins) {
+  if (typeof window === 'undefined' || !window.todoList?.app?.pluginPackages) {
     return {
       ok: false,
       code: 'document_plugins_unavailable',
@@ -133,15 +177,19 @@ async function mutate(
   const pending = { action, id } as const;
   publish({ ...state, pending, error: null });
   try {
-    const result = await window.todoList.app.documentPlugins({ action, id });
-    if (result.ok) publishStatus(result.data, null);
-    else publish({
-      ...state,
-      loading: false,
-      pending: null,
-      error: result.message ?? '文档插件操作失败',
-    });
-    return result;
+    const result = await window.todoList.app.pluginPackages({ action, id });
+    if (!result.ok) {
+      publish({
+        ...state,
+        loading: false,
+        pending: null,
+        error: result.message ?? '插件包操作失败',
+      });
+      return result;
+    }
+    const status = toDocumentPluginStatus(result.data);
+    publishStatus(status, null);
+    return { ok: true as const, data: status };
   } catch (cause) {
     const message = messageOf(cause);
     publish({

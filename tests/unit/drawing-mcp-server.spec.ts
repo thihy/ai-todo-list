@@ -187,7 +187,7 @@ it('advertises one schema across MCP, Pi and generated references and normalizes
   });
   const { description: _description, ...serverProperties } = advertisedSchema.properties;
   expect({ ...advertisedSchema, properties: serverProperties }).toEqual(definition.inputSchema);
-  expect(definition.inputSchema).toEqual(JSON.parse(readFileSync('packages/plugin-editor-drawing/resources/skills/drawing-mcp/references/operations.schema.json', 'utf8')));
+  expect(definition.inputSchema).toEqual(JSON.parse(readFileSync('packages/plugin-editor-drawing/skills/drawing-mcp/references/operations.schema.json', 'utf8')));
   expect(tool.description).toBe(DRAWING_APPLY_DESCRIPTION);
   expect(definition.description).toBe(DRAWING_APPLY_DESCRIPTION);
   expect(definition.description).toContain('"y":262.92');

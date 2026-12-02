@@ -10,16 +10,17 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
+import { collectPluginPackageDirectories } from './plugin-package-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const renderer = resolve(root, 'out/renderer');
-const stage = resolve(root, 'out/document-plugins');
+const stage = resolve(root, 'out/plugin-packages');
 const thin = process.argv.includes('--thin');
 const dist = resolve(root, 'dist');
 const manifest = JSON.parse(await readFile(join(renderer, '.vite/manifest.json'), 'utf8'));
 const app = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const packagesRoot = resolve(root, 'packages');
-const plugins = {};
+const packages = {};
 await rm(stage, { recursive: true, force: true });
 for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
@@ -30,38 +31,51 @@ for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
   } catch {
     continue;
   }
-  const documentPlugin = packageManifest.todoPackage?.documentPlugin;
-  if (!documentPlugin) continue;
+  const plugin = packageManifest.todoPackage?.plugin;
+  if (!plugin) continue;
+  const rendererPackage = plugin.renderer;
   if (
-    typeof documentPlugin.id !== 'string' ||
-    typeof documentPlugin.rendererEntry !== 'string' ||
-    typeof documentPlugin.sourceEntry !== 'string'
+    typeof plugin.id !== 'string' ||
+    !plugin.display?.name ||
+    (
+      rendererPackage &&
+      (
+        typeof rendererPackage.entry !== 'string' ||
+        typeof rendererPackage.source !== 'string'
+      )
+    )
   ) {
-    throw new Error(`Incomplete document plugin manifest: ${packageManifest.name}`);
+    throw new Error(`Incomplete plugin package manifest: ${packageManifest.name}`);
   }
-  if (plugins[documentPlugin.id]) {
-    throw new Error(`Duplicate document plugin id: ${documentPlugin.id}`);
+  if (packages[plugin.id]) {
+    throw new Error(`Duplicate plugin package id: ${plugin.id}`);
   }
-  const manifestEntries = Object.entries(manifest).filter(
-    ([, chunk]) => chunk.name === documentPlugin.rendererEntry,
-  );
-  if (manifestEntries.length !== 1) {
+  const manifestEntries = rendererPackage
+    ? Object.entries(manifest).filter(
+        ([, chunk]) => chunk.name === rendererPackage.entry,
+      )
+    : [];
+  if (rendererPackage && manifestEntries.length !== 1) {
     throw new Error(
-      `Renderer entry ${documentPlugin.rendererEntry} resolved to ${manifestEntries.length} chunks`,
+      `Renderer entry ${rendererPackage.entry} resolved to ${manifestEntries.length} chunks`,
     );
   }
   const publicFiles = [];
-  const pages = documentPlugin.pages ?? [];
+  const pages = rendererPackage?.pages ?? [];
   for (const page of pages) {
     if (!manifest[page]?.isEntry) throw new Error('Missing plugin page: ' + page);
     publicFiles.push(page);
   }
-  for (const directory of documentPlugin.publicDirectories ?? []) {
+  for (const directory of rendererPackage?.publicDirectories ?? []) {
     publicFiles.push(...await filesUnder(directory));
   }
-  publicFiles.push(...(documentPlugin.publicFiles ?? []));
+  publicFiles.push(...(rendererPackage?.publicFiles ?? []));
   const packageFiles = [];
-  for (const path of documentPlugin.packageResources ?? []) {
+  const packageDirectories = await collectPluginPackageDirectories(
+    join(packagesRoot, entry.name),
+    plugin.resources ?? [],
+  );
+  for (const path of packageDirectories) {
     const absolute = join(packagesRoot, entry.name, path);
     for (const file of await filesUnderAbsolute(absolute)) {
       packageFiles.push({
@@ -71,29 +85,37 @@ for (const entry of await readdir(packagesRoot, { withFileTypes: true })) {
     }
   }
   const manifestPath = packageManifest.exports?.['./manifest']?.import;
-  const contributionModule = await import(pathToFileURL(
-    resolve(packagesRoot, entry.name, manifestPath),
-  ).href);
-  const contribution = contributionModule[documentPlugin.manifestExport];
-  if (!contribution?.pluginId || !documentPlugin.display?.name) {
-    throw new Error('Missing document plugin metadata: ' + documentPlugin.id);
+  const contributionModule = rendererPackage?.manifestExport && manifestPath
+    ? await import(pathToFileURL(
+        resolve(packagesRoot, entry.name, manifestPath),
+      ).href)
+    : undefined;
+  const contribution = rendererPackage?.manifestExport
+    ? contributionModule?.[rendererPackage.manifestExport]
+    : undefined;
+  if (rendererPackage?.manifestExport && !contribution?.pluginId) {
+    throw new Error('Missing plugin package metadata: ' + plugin.id);
   }
-  plugins[documentPlugin.id] = {
+  packages[plugin.id] = {
     contribution,
-    display: documentPlugin.display,
+    display: plugin.display,
     packageName: packageManifest.name,
     packageVersion: packageManifest.version,
-    entry: manifestEntries[0][0],
+    entry: manifestEntries[0]?.[0] ?? null,
     pages,
     publicFiles,
     packageFiles,
-    capabilities: documentPlugin.capabilities ?? null,
+    capabilities: plugin.capabilities ?? plugin.document?.capabilities ?? null,
   };
 }
-if (Object.keys(plugins).length === 0) {
-  throw new Error('No document plugin packages were discovered.');
+if (Object.keys(packages).length === 0) {
+  throw new Error('No plugin packages were discovered.');
 }
-const entries = new Set(Object.values(plugins).flatMap(plugin => [plugin.entry, ...plugin.pages]));
+const entries = new Set(Object.values(packages).flatMap(plugin =>
+  [
+    ...(plugin.entry ? [plugin.entry] : []),
+    ...plugin.pages,
+  ]));
 
 async function filesUnder(path) {
   const contents = await readdir(join(renderer, path), { withFileTypes: true });
@@ -131,8 +153,11 @@ function collect(roots, blocked = new Set()) {
 
 const host = collect(Object.keys(manifest).filter(key => manifest[key].isEntry), entries);
 const plan = {};
-for (const [id, plugin] of Object.entries(plugins)) {
-  const roots = new Set([plugin.entry, ...plugin.pages]);
+for (const [id, plugin] of Object.entries(packages)) {
+  const roots = new Set([
+    ...(plugin.entry ? [plugin.entry] : []),
+    ...plugin.pages,
+  ]);
   const otherEntries = new Set([...entries].filter(entry => !roots.has(entry)));
   const files = [...new Set([
     ...collect(roots, otherEntries),
@@ -141,10 +166,11 @@ for (const [id, plugin] of Object.entries(plugins)) {
   ])]
     .filter(file => !host.has(file))
     .sort();
-  if (!files.includes(manifest[plugin.entry].file)) {
+  if (plugin.entry && !files.includes(manifest[plugin.entry].file)) {
     throw new Error('Plugin entry is part of the host: ' + id);
   }
   const destination = join(stage, id);
+  await mkdir(destination, { recursive: true });
   let bytes = 0;
   const sha256 = {};
   const archive = thin ? new JSZip() : null;
@@ -167,7 +193,7 @@ for (const [id, plugin] of Object.entries(plugins)) {
     hostVersion: app.version,
     packageName: plugin.packageName,
     packageVersion: plugin.packageVersion,
-    entry: manifest[plugin.entry].file,
+    entry: plugin.entry ? manifest[plugin.entry].file : null,
     files,
     bytes,
     sha256,
@@ -195,13 +221,16 @@ if (thin) {
   for (const file of optionalFiles) await unlink(join(renderer, file));
   const inventory = Object.fromEntries(Object.entries(plan).map(([id, payload]) => {
     const { contribution, display, ...assets } = payload;
-    const metadata = JSON.stringify({ ...display, contribution });
+    const metadata = JSON.stringify({
+      ...display,
+      ...(contribution ? { contribution } : {}),
+    });
     return [id, {
       ...assets,
       metadataSha256: createHash('sha256').update(metadata).digest('hex'),
     }];
   }));
-  await writeFile(join(renderer, 'document-plugin-inventory.json'), JSON.stringify(inventory));
+  await writeFile(join(renderer, 'plugin-package-inventory.json'), JSON.stringify(inventory));
   for (const file of optionalFiles) {
     await readFile(join(renderer, file)).then(
       () => {

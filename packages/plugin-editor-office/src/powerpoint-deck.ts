@@ -295,7 +295,8 @@ const text = (
     role?: string;
     paragraph?: AddElement['paragraph'];
   } = {},
-): string => add(slide, {
+): string => {
+  const fallback = add(slide, {
   kind: 'text',
   text: value,
   box,
@@ -303,7 +304,10 @@ const text = (
   ...(options.role ? { role: options.role } : {}),
   style,
   ...(options.paragraph ? { paragraph: options.paragraph } : {}),
-});
+  });
+  if (options.role !== 'slide-title') return fallback;
+  return `if (${slide}Title) { ${slide}Title.update({ text: ${JSON.stringify(value)} }); } else { ${fallback} }`;
+};
 
 const shape = (
   slide: string,
@@ -1540,6 +1544,8 @@ export function compilePowerPointDeck(input: unknown): CompiledPowerPointDeck {
   const lines = [
     '// PPT Master planning and quality rules adapted to GenOffice presentation/v1.',
     `deck.setSize(${JSON.stringify({ width: CANVAS.width, height: CANVAS.height })});`,
+    "const sourceLayout = deck.slide(0).inspect().layout;",
+    "const titleLayout = deck.layouts().find(layout => layout.path === sourceLayout && layout.placeholders.some(slot => slot.type === 'title' || slot.type === 'ctrTitle'));",
   ];
 
   if (mode === 'replace') {
@@ -1549,11 +1555,11 @@ export function compilePowerPointDeck(input: unknown): CompiledPowerPointDeck {
       '  deck.deleteSlide(existingSlideCount - 1);',
       '  existingSlideCount -= 1;',
       '}',
-      'let existingElements = deck.slide(0).find({});',
-      'while (existingElements.length > 0) {',
-      '  existingElements[0].remove();',
-      '  existingElements = deck.slide(0).find({});',
-      '}',
+      "const first = deck.slide(0);",
+      "const existingTitle = first.findOne({ role: 'title' }) || first.findOne({ role: 'ctrTitle' });",
+      "for (const element of first.find({})) {",
+      "  if (!existingTitle || element.id !== existingTitle.id) element.remove();",
+      "}",
     );
   }
 
@@ -1562,8 +1568,9 @@ export function compilePowerPointDeck(input: unknown): CompiledPowerPointDeck {
     if (mode === 'replace' && index === 0) {
       lines.push(`const ${variable} = deck.slide(0);`);
     } else {
-      lines.push(`const ${variable} = deck.addSlide();`);
+      lines.push(`const ${variable} = deck.addSlide(titleLayout ? { layout: titleLayout.path } : undefined);`);
     }
+    lines.push(`const ${variable}Title = ${variable}.findOne({ role: 'title' }) || ${variable}.findOne({ role: 'ctrTitle' });`);
     lines.push(...renderSlide(variable, slide, index, theme));
   });
   lines.push("return deck.inspect({ level: 'outline' });");

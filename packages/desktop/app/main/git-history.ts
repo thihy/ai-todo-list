@@ -24,6 +24,28 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+const BINARY_DOCUMENT_EXTENSIONS = ['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'] as const;
+
+const BINARY_DOCUMENT_PATHSPECS = BINARY_DOCUMENT_EXTENSIONS.flatMap((extension) => [
+  `:(glob,icase)*${extension}`,
+  `:(glob,icase)**/*${extension}`,
+]);
+
+const TEXT_ONLY_PATHSPECS = [
+  '.',
+  ...BINARY_DOCUMENT_EXTENSIONS.flatMap((extension) => [
+    `:(exclude,glob,icase)*${extension}`,
+    `:(exclude,glob,icase)**/*${extension}`,
+  ]),
+];
+
+export type TaskDataCommitSelection = 'text' | 'binary-documents';
+
+export function isBinaryDocumentPath(filePath: string): boolean {
+  const normalized = filePath.toLowerCase();
+  return BINARY_DOCUMENT_EXTENSIONS.some((extension) => normalized.endsWith(extension));
+}
+
 /** 提交队列。git 的 index / HEAD 是单例资源，并发提交会互相抢锁；而且
  *  保存是 fire-and-forget 的「提交整棵目录」，会在版本记录写进文件之后才
  *  把记录一起提交掉 —— 版本锚点就没了。这里把所有提交串起来，谁先到谁先跑。 */
@@ -268,50 +290,122 @@ export async function commitOnSave(
   return commitFile(todosDir, relPath, `${todoTitle}: save ${version}`);
 }
 
-/** Stage + commit **everything** under `todosDir` in one commit.
+/** Stage + commit task data under `todosDir`.
  *
- *  `commitOnSave` only stages a single file, which is fine for the editor's
- *  per-file history but not for the broader contract: todos/ is the user's
- *  data root, and a document create / save / delete touches several paths at
- *  once — the .md or .excalidraw itself, `progress.md`, `todo.json`, the
- *  thumbnail, plus the deletions git has to notice. Leaving any of those
- *  uncommitted is how the repo and the working tree drift apart.
+ *  High-frequency saves call this with the default `'text'` selection. Office
+ *  containers are deliberately excluded because Git cannot diff their binary
+ *  payloads usefully; `TaskAutoCommit` checkpoints them through
+ *  `commitBinaryDocuments` on an hourly cadence instead.
  *
- *  `git add -A` also picks up **empty** files (git tracks zero-byte files
- *  fine; it's empty *directories* it ignores) and stage deletions, so an
- *  untouched-but-empty 文档.md is still under version control.
+ *  Each selection has its own pathspecs for both staging and committing, so a
+ *  pending binary document is never swept into an unrelated Markdown/JSON
+ *  commit. `git add -A` still records additions and deletions, including
+ *  zero-byte text files.
  *
  *  Idempotent: when nothing changed, no commit is created. Returns the new
  *  SHA, or null when git is unavailable / nothing to commit / the commit
  *  failed — same contract as commitOnSave, so callers can ignore the result. */
-export async function commitAll(todosDir: string, message: string): Promise<string | null> {
-  return enqueue(() => commitAllNow(todosDir, message));
+export async function commitAll(
+  todosDir: string,
+  message: string,
+  selection: TaskDataCommitSelection = 'text',
+): Promise<string | null> {
+  return enqueue(() => commitAllNow(todosDir, message, selection));
 }
 
-async function commitAllNow(todosDir: string, message: string): Promise<string | null> {
+export async function commitBinaryDocuments(
+  todosDir: string,
+  message: string,
+): Promise<string | null> {
+  return commitAll(todosDir, message, 'binary-documents');
+}
+
+/** Whether the selected task-data paths have working-tree changes. */
+export async function hasPendingBinaryDocuments(todosDir: string): Promise<boolean> {
+  return (await pendingBinaryDocumentPaths(todosDir)).length > 0;
+}
+
+/** Timestamp of the latest commit touching an Office binary document. */
+export async function lastBinaryDocumentCommitAt(todosDir: string): Promise<number | null> {
   if (!(await gitAvailable())) return null;
+  if (!existsSync(join(todosDir, '.git'))) return null;
   try {
-    // `-A` = stage deletions + additions + modifications under the repo root.
-    await gitExec(['add', '-A', '--', '.'], { cwd: todosDir, timeout: 15_000 });
+    const { stdout } = await gitExec(
+      ['log', '-1', '--format=%ct', '--', ...BINARY_DOCUMENT_PATHSPECS],
+      { cwd: todosDir, timeout: 10_000 },
+    );
+    const seconds = Number(stdout.trim());
+    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+async function commitAllNow(
+  todosDir: string,
+  message: string,
+  selection: TaskDataCommitSelection,
+): Promise<string | null> {
+  if (!(await gitAvailable())) return null;
+  const pathspecs =
+    selection === 'binary-documents'
+      ? await pendingBinaryDocumentPaths(todosDir)
+      : TEXT_ONLY_PATHSPECS;
+  if (pathspecs.length === 0) return null;
+  try {
+    await gitExec(['add', '-A', '--', ...pathspecs], { cwd: todosDir, timeout: 15_000 });
   } catch {
     return null;
   }
   try {
     // --quiet exits 1 when there IS a diff; only 0 (clean) means "skip".
-    const clean = await gitExec(['diff', '--cached', '--quiet'], { cwd: todosDir, timeout: 10_000 }).then(
+    const clean = await gitExec(['diff', '--cached', '--quiet', '--', ...pathspecs], {
+      cwd: todosDir,
+      timeout: 10_000,
+    }).then(
       () => true,
-      (err: unknown) => (err as { code?: unknown }).code === 1 ? false : true,
+      (err: unknown) => ((err as { code?: unknown }).code === 1 ? false : true),
     );
     if (clean) return null;
   } catch {
     return null;
   }
   try {
-    await gitExec(['commit', '-m', message], { cwd: todosDir, timeout: 15_000 });
+    await gitExec(['commit', '-m', message, '--', ...pathspecs], {
+      cwd: todosDir,
+      timeout: 15_000,
+    });
     const { stdout: sha } = await gitExec(['rev-parse', 'HEAD'], { cwd: todosDir, timeout: 5_000 });
     return sha.trim();
   } catch {
     return null;
+  }
+}
+
+async function pendingBinaryDocumentPaths(todosDir: string): Promise<string[]> {
+  if (!(await gitAvailable())) return [];
+  if (!existsSync(join(todosDir, '.git'))) return [];
+  try {
+    const { stdout } = await gitExec(
+      [
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '--untracked-files=all',
+        '--',
+        ...BINARY_DOCUMENT_PATHSPECS,
+      ],
+      { cwd: todosDir, timeout: 10_000 },
+    );
+    const paths = new Set<string>();
+    for (const entry of stdout.split('\0')) {
+      if (!entry) continue;
+      const path = /^[ MADRCU?!]{2} /.test(entry) ? entry.slice(3) : entry;
+      if (isBinaryDocumentPath(path)) paths.add(path);
+    }
+    return [...paths];
+  } catch {
+    return [];
   }
 }
 

@@ -1,29 +1,52 @@
 # Plugin Platform Design
 
-状态：提案（Draft）。本文档描述目标抽象，不要求一次性重构现有插件。
+状态：提案（Draft）。本文档同时记录**当前实现基线**和**目标抽象**；未标注为
+“现状”的内容不要求一次性重构完成。
 
 ## 1. 背景与问题
 
-当前仓库已经有多层“插件”概念，但它们没有收敛到一个通用 Plugin 模型：
+当前仓库已经有一个可工作的统一包管理器和 Cordis 运行时插件体系，但“插件声明”、
+“运行时贡献”和“AI 执行面”仍由多个不同形状的对象描述：
 
 | 现有层 | 职责 | 问题 |
 | --- | --- | --- |
+| `PluginPackageManager` | 发现、安装、校验、移除包，按包定位文件和读取能力声明 | 只管理包状态，不拥有 runtime contribution |
 | `PluginManifestRuntime` | Cordis plugin 生命周期、依赖排序、诊断 | 只面向进程内已构造好的 `Plugin`，不知道安装包、能力和权限 |
-| `DocumentPluginStore` | 发现、安装、校验 document plugin 资产 | 被当作唯一的可安装插件管理器；名字和能力都偏向“文档编辑器” |
+| `plugin.packages` 服务 | 向 runtime plugin 暴露 `available()`、`subscribe()`、`packageFile()` | 故意很窄，不应继续堆叠 Catalog、权限和 UI 职责 |
+| Cordis availability gate | 安装状态变化时创建或释放 child fiber | 每类插件仍各自实现 gate，缺少统一的 activation coordinator |
 | Renderer contribution manifest | 声明导航、面板、编辑器、工具展示 | 与安装包元数据、AI 能力声明分别演进 |
-| `AICapabilityPack` | 注册 AI tools、prompts、skills、MCP servers | 生命周期由调用方手工同步，不是统一的 plugin extension point |
-| `capabilities.aiCapabilities` | 声明 MCP / CLI | 挂在 `documentPlugin.capabilities` 下面；GitHub 这类无 UI 插件被迫提供空 renderer entry |
+| `AICapabilityPack` | 注册 AI tools、prompts、skills、contexts、presentations、MCP servers | 已是完整 runtime contribution，但不同插件自行注册，通用 MCP/CLI 由桥接层手工同步 |
+| `todoPackage.plugin.capabilities.aiCapabilities` | 声明 MCP / CLI | 仍是包字段而非用户可审阅的 `plugin.json`；Skills 尚未进入同一个声明 |
 
 主要症状：
 
-1. **概念耦合**：`documentPlugin` 同时承担包管理、renderer loading、文档编辑器能力和 AI 能力宿主。
-2. **能力包没有一等身份**：GitHub 插件没有编辑器 UI，却必须声明 `rendererEntry` 并产出一个空 payload。
-3. **多套 manifest**：package 字段、renderer manifest export、AI capability pack、document capabilities 各自描述插件的一部分。
-4. **生命周期重复**：Office AI pack、MCP/CLI provider、optional editor plugin 都各自订阅安装状态并重建能力。
-5. **Skill 没有一等身份**：现行的 `AICapabilityPack.skills` 只是代码内数组；插件包里的 `SKILL.md`、引用资源和用户可调用入口没有统一的 manifest 描述。
-6. **权限模型分散**：AI tool 有 `permissionTier`，MCP capability 有 tier，OAuth 有专用实现，CLI 又有独立 runner。缺少统一的插件权限清单。
+1. **声明没有一个最终 schema**：`package.json#todoPackage.plugin`、生成的
+   `plugin-packages/<id>/manifest.json` 和 runtime `AICapabilityPack` 表达的是同一插件
+   的不同投影。
+2. **生命周期分成两段**：`PluginPackageManager` 只管理 installed 状态，Cordis
+   availability gate 再决定是否注册贡献；这两段还没有统一状态机。
+3. **Skill 与执行面的注册路径不同**：Drawing 和 Office 已通过
+   `AICapabilityPack.skills` 注册文件型 Skill；通用 MCP/CLI bridge 暂时只生成 tools 和
+   MCP servers，不生成 Skill。
+4. **权限模型分散**：AI tool 有 `permissionTier`，MCP capability 有 tier，OAuth
+   有专用实现，CLI 又有独立 runner。缺少统一的插件权限清单。
+5. **认证声明没有完全归一**：MCP 使用扁平 `oauth2` 字段；CLI 目前依赖外部 CLI 自身
+   的登录状态，还没有可校验的 `auth` descriptor。
 
 目标不是发明第二个插件系统，而是把上面这些机制收敛成一条主路径：**一个 Plugin Package，一套生命周期，多个 Extension Points**。
+
+### 当前实现核对
+
+| 能力 | 当前状态 | 权威代码 |
+| --- | --- | --- |
+| 包发现、安装、校验、移除 | 已实现 | `packages/plugin-management/src/plugin-package-manager.ts` |
+| 包资源定位 | 已实现 | `packages/desktop/app/main/cordis/plugin-package-service.ts` |
+| capability-only 包 | 已实现；`entry: null` 且无 renderer payload | `packages/plugin-github/package.json` |
+| 文件型 Skill | 已实现；插件根目录 `skills/<name>/SKILL.md` 会被自动打包 | `scripts/plugin-package-files.mjs`、`packages/desktop/app/main/ai/skill-catalog.ts` |
+| 插件注册 Skill | 已实现；通过 `AICapabilityPack.skills` + `filePath` | `packages/plugin-editor-drawing/src/main/ai-capabilities.ts`、`packages/plugin-editor-office/src/ai-capabilities.ts` |
+| MCP OAuth 2.0 | 已实现公开 client + PKCE + loopback callback | `packages/desktop/app/main/plugin-capabilities/oauth.ts` |
+| CLI 固定 argv 桥 | 已实现；不经过 shell | `packages/desktop/app/main/plugin-capabilities/provider.ts` |
+| 统一 `plugin.json` / 权限清单 / CLI auth checker | 未实现，属于本文目标 | - |
 
 ## 2. 参考模型
 
@@ -110,7 +133,15 @@ Cordis 是内核 substrate，不是插件协议本身。这样可以继续复用
 
 ### 4.1 Plugin Package
 
-安装包的最小身份由独立的 plugin manifest 描述。`package.json` 可以保留构建元数据，但不应再是运行时契约。
+**现状**：插件身份从各 workspace 的
+`package.json#todoPackage.plugin` 读取。打包脚本把它投影为
+`out/plugin-packages/<id>/manifest.json`，安装后的权威状态由
+`PluginPackageManager` 和 inventory 管理。该 split 能让现有 monorepo 安全演进，
+但 `package.json` 仍然同时承载 npm 和插件两种身份。
+
+**目标**：第三方插件使用独立的 `plugin.json`；`package.json` 只保留构建元数据。
+本节的 JSON 是目标 schema，不是当前已落盘的格式。迁移期由构建器从
+`todoPackage.plugin` 生成等价 descriptor，并为现有包保留读取兼容。
 
 ```json
 {
@@ -199,7 +230,7 @@ Skill catalog：
 
 ```text
 plugin-root/
-  plugin.json
+  plugin.json              # target; current source is todoPackage.plugin
   main/                    # optional
   renderer/                # optional
   skills/
@@ -209,9 +240,17 @@ plugin-root/
   resources/
 ```
 
-`skills/<skill-id>/SKILL.md` 是规范路径；`contributes.ai.skills[].path` 必须指向
-包内文件。迁移期可继续读取现有的 `resources/skills/`，但新插件不应继续新增
-第二套路径约定。
+`skills/<skill-id>/SKILL.md` 是当前已经实施的规范路径：
+
+- `scripts/plugin-package-files.mjs` 自动收集插件根目录的 `skills/`，不需要在
+  `todoPackage.plugin.resources` 里重复声明。
+- `packages/plugin-editor-drawing/skills/drawing-mcp/`
+  和 `packages/plugin-editor-office/skills/office_ppt_master/` 是现有样例。
+- 插件激活后通过 `AICapabilityPack.skills` 注册 `filePath`；Skill catalog 以文件名
+  去重，并保留 `source: "plugin:<id>"` 供 UI 和诊断使用。
+
+目标 manifest 中的 `contributes.ai.skills[].path` 必须指向包内文件。第三方插件
+不应引入第二套 Skill 根目录约定。
 
 `kind` 是展示与安装策略的提示，不是 extension point 的限制：
 
@@ -223,32 +262,77 @@ plugin-root/
 
 ### 4.2 Plugin Instance
 
-一个已安装插件被启用后，host 创建一个 `PluginInstance`，内部继续交给现有 `PluginManifestRuntime` 管：
+生命周期必须分成**包状态**和**运行时状态**两层。当前实现已经具备这个分层，但
+安装层和 Cordis activation 还没有统一为一个 `PluginInstance` API。
+
+#### 当前包状态
+
+```mermaid
+stateDiagram-v2
+    [*] --> Discovered: inventory 中发现包
+    Discovered --> Uninstalled: 用户移除 / 默认安装被 .removed 抑制
+    Discovered --> Installing: install(id, source)
+    Uninstalled --> Installing: 用户重新安装
+    Installing --> Rejected: 路径、ZIP、大小或 SHA-256 校验失败
+    Installing --> Installed: 校验通过并原子 rename
+    Installed --> Removing: remove(id)
+    Removing --> Uninstalled: 写 .removed，释放目录并通知
+    Rejected --> Uninstalled
+    Installed --> [*]: 进程退出
+    Uninstalled --> [*]: 进程退出
+```
+
+这一层只回答“包文件是否存在且可信”。`status()` 仍能为 uninstalled 包展示
+metadata，所以 UI 不必先安装才能显示插件卡片。
+
+#### 当前运行时状态
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: 包未安装
+    Waiting --> Activating: available(id) 变为 true
+    Activating --> Active: Cordis child fiber apply 成功
+    Activating --> Failed: required service / manifest / registration 失败
+    Active --> Deactivating: available(id) 变为 false
+    Failed --> Deactivating: 安装状态变化或重试
+    Deactivating --> Waiting: effect / MCP / Skill / tool 全部释放
+    Active --> Active: capability snapshot 刷新
+```
+
+`createAvailabilityGatePlugin` 负责 gate，Drawing、MindMap、Office 和通用
+MCP/CLI bridge 都在安装状态变化后重建贡献。当前通用 MCP/CLI bridge 仍通过
+`createPluginCapabilityRuntime().pack()` 手工同步到 `ai.tools`；目标是把这段同步
+也收进统一的 Cordis activation transaction。
+
+#### 目标事务
+
+一个已安装插件被启用或更新时，host 创建一个 `PluginInstance`，由
+`PluginManifestRuntime` 管理其 Cordis child fiber：
 
 ```mermaid
 stateDiagram-v2
     [*] --> Discovered
     Discovered --> Rejected: manifest / hash / API version invalid
     Discovered --> Installed: install + verify
-    Installed --> Disabled: first install
-    Disabled --> Resolving: enable / availability gate opens
+    Installed --> Resolving: availability gate opens
     Resolving --> Activating: deps + permissions ready
     Resolving --> Degraded: optional service missing
     Resolving --> Failed: required service missing / apply failed
     Activating --> Active: contributions committed
-    Active --> Reloading: update / reload
+    Activating --> RollingBack: any contribution fails
+    RollingBack --> Failed: candidate snapshot disposed
+    Active --> Reloading: update / retry
     Degraded --> Reloading: update / retry
-    Failed --> Reloading: retry
-    Reloading --> Resolving: create candidate; old snapshot remains active
-    Activating --> Active: commit candidate + dispose old snapshot
+    Reloading --> Resolving: candidate fiber starts; old snapshot remains active
+    Resolving --> Failed: candidate rejected; keep old snapshot
     Active --> Deactivating: disable / uninstall / host shutdown
-    Degraded --> Deactivating
-    Failed --> Deactivating
-    Deactivating --> Disabled: disable complete
-    Deactivating --> Removed: uninstall complete
-    Disabled --> Removed: uninstall
+    Degraded --> Deactivating: disable / uninstall
+    Failed --> Deactivating: retry / remove
+    Deactivating --> Uninstalled: all contributions disposed
+    Installed --> Uninstalled: remove without activation
+    Uninstalled --> Installed: install again
     Rejected --> [*]
-    Removed --> [*]
+    Uninstalled --> [*]
 ```
 
 状态含义：
@@ -256,8 +340,7 @@ stateDiagram-v2
 | 状态 | 是否可贡献 | 含义 |
 | --- | --- | --- |
 | `Discovered` | 否 | 已发现包，尚未完成 schema、hash、兼容性校验 |
-| `Installed` | 否 | 包已落盘并通过完整性校验，但未启用 |
-| `Disabled` | 否 | 用户关闭插件；资源保留，不创建 runtime fiber |
+| `Installed` | 否 | 包已落盘并通过完整性校验，等待 activation |
 | `Resolving` | 否 | 正在解析依赖、权限、认证前置条件和 extension point |
 | `Activating` | 否 | 正在候选 Cordis child fiber 中创建 contribution snapshot |
 | `Active` | 是 | 所有必需贡献已原子提交 |
@@ -265,11 +348,12 @@ stateDiagram-v2
 | `Failed` | 否 | 激活失败；旧 snapshot 已保留或回滚 |
 | `Reloading` | 否 | 准备新版本、校验兼容性并创建候选实例；旧 snapshot 暂时继续服务 |
 | `Deactivating` | 否 | 正在释放 tools、prompts、skills、MCP、CLI、UI 和 service |
+| `Uninstalled` | 否 | 包文件已移除或从未安装；`.removed` 可阻止默认源自动重装 |
 
 宿主保证：
 
 - active 插件拥有独立 Cordis child fiber。
-- availability 变化先准备候选 fiber，再原子切换 snapshot 并 dispose 旧 fiber。
+- reload 先准备候选 fiber，再原子切换 snapshot 并 dispose 旧 fiber。
 - 一个插件失败不会让其他插件消失。
 - diagnostics 可以按 `pluginId` 看到状态、缺失服务、错误和贡献列表。
 - Skill、tool、MCP、CLI、renderer 和 service 的注册共享同一个 activation
@@ -284,7 +368,7 @@ stateDiagram-v2
 5. 原子替换 `ActiveContributionSnapshot`。
 6. 释放旧 snapshot 和旧 child fiber。
 
-插件禁用、卸载或重载时，host 必须先撤销模型可见工具和 MCP/CLI 能力，再释放
+插件卸载或重载时，host 必须先撤销模型可见工具和 MCP/CLI 能力，再释放
 Skill、renderer payload 和 service，避免会话在切换过程中看到半套能力。
 
 ### 4.3 Extension Point
@@ -314,26 +398,66 @@ Extension point 是宿主拥有的类型化契约。插件只贡献 descriptor +
 
 ### 4.4 Skill、MCP 与 CLI 的关系
 
-Skill 不是工具，也不是认证机制。它是一份可版本化、可引用的工作流说明：
+Skill 不是工具，不是传输层，也不是认证机制。它是一份可版本化、可引用的工作流
+说明，用来告诉模型“什么时候做、先做什么、失败后怎么恢复”：
 
 ```markdown
 ---
-name: github
-description: 查询仓库、Issue 和 PR 时使用。修改远端状态前先确认目标对象。
+name: github-workflow
+description: 查询仓库、Issue 和 PR 时使用；修改远端状态前必须确认目标对象。
 ---
 
 # GitHub workflow
 
 - 列表和只读查询优先使用 `plugin_github_repo_list` 或 GitHub MCP。
-- 写入操作必须根据当前用户请求生成最小参数，并等待宿主确认。
+- 写入操作必须根据当前用户请求生成最小参数，并等待宿主逐次确认。
 - 不把 token、`gh auth login` 或原始 shell 字符串传给模型工具。
 ```
 
-`ai.skill` 的职责：
+#### 当前已有的 Skill
+
+Skill 不是文档里的未来概念，仓库已经有三条落地路径：
+
+| Skill | 位置 | 注册方式 |
+| --- | --- | --- |
+| `drawing-mcp` | `packages/plugin-editor-drawing/skills/drawing-mcp/` | Drawing Cordis plugin 把 `SKILL.md` 的绝对路径放进 `AICapabilityPack.skills` |
+| `office_ppt_master` | `packages/plugin-editor-office/skills/office_ppt_master/` | Office Cordis plugin 启动后注册文件型 Skill |
+| `plugin-development` | `resources/ai/skill-packages/plugin-development/` | 应用级 bundled Skill，不依赖某个插件安装状态 |
+
+打包器已经自动收集插件根目录的 `skills/`。`skill-catalog.ts` 负责：
+
+1. 从应用级目录加载文件型 Skill。
+2. 把插件贡献的 `filePath` 适配为 Pi SDK 的可读取 Skill。
+3. 按名称去重；应用级 Skill 优先，其次才是插件贡献。
+4. 在 UI 列表中保留 `source: "plugin:<id>"`，并能随插件卸载移除。
+
+当前 `plugin-github` 只包含 MCP 和 CLI，还没有签入自己的 `SKILL.md`。本节的
+`github-workflow` 是下一阶段应补齐的插件级样例，不是 npm 包声明的替代品。
+
+#### Skill 不能代替 `ai.cli`
+
+`SKILL.md` 是模型可读的说明，不是可执行工具。没有 `ai.cli` 时，模型可以知道
+“应该运行 `gh repo list`”，却没有经过宿主授权、参数校验、超时控制和凭据隔离的
+执行入口。`ai.cli` 的意义是提供一个**受控、类型化、可审计的 argv bridge**：
+
+- 把固定命令前缀声明为数据，例如 `["gh", "repo", "list"]`。
+- 让模型只提供经过 schema 校验的追加 `args`，不经过 shell。
+- 由宿主统一应用 `permissionTier`、超时、取消、输出截断和脱敏。
+- 把 CLI 自身管理的登录态（例如 `gh auth login`）保留在系统凭据存储中。
+
+因此三者职责不同：
+
+| 层 | 回答的问题 | 能否访问外部系统 |
+| --- | --- | --- |
+| `ai.skill` | 何时使用、按什么顺序、哪些操作需要确认 | 否 |
+| `ai.mcp` | 如何通过 MCP 协议访问远端或本地服务 | 是，受 host 授权 |
+| `ai.cli` | 如何以固定 argv 调用已安装的 CLI | 是，受 host 授权 |
+
+`ai.skill` 的职责是：
 
 - 告诉模型何时使用某组工具、工具之间的顺序、失败时如何恢复。
 - 可以引用 `references/`、`scripts/`、`assets/`，但这些脚本不会自动获得执行权限。
-- 由 host 在插件激活时加入 catalog，在插件禁用时原子移除。
+- 由 host 在插件激活时加入 catalog，在插件卸载时原子移除。
 - 可以被用户显式调用（`/skill:github`），也可以由模型按 description 发现。
 
 `ai.mcp` 和 `ai.cli` 的职责：
@@ -388,7 +512,20 @@ Adapter 只做三件事：校验 descriptor、检查权限、把能力桥接到�
 
 ### 5.1 Plugin Catalog Service
 
-替代“DocumentPluginStore 是插件管理器”的假设：
+**现状**：`PluginPackageManager` 已经承担包发现、安装、校验、移除和资源定位；
+`plugin.packages` Cordis service 只暴露 runtime plugin 需要的窄接口：
+
+```ts
+interface PluginPackageResourceService {
+  available(id: string): boolean;
+  subscribe(listener: () => void): () => void;
+  packageFile(id: string, relativePath: string): string | null | undefined;
+}
+```
+
+**目标**：在包管理器之上增加只读的 `PluginCatalogService`，统一给 renderer、
+diagnostics 和 activation coordinator 返回“包状态 + runtime 状态 + 贡献摘要”。
+它不取代包管理器，也不拥有凭据：
 
 ```ts
 interface PluginCatalogService {
@@ -415,7 +552,9 @@ interface PluginPackageSummary {
 }
 ```
 
-`PluginPackageStore` 只负责安装、校验、原子替换和资源解析；`PluginCatalogService` 才是 runtime 查询入口。
+`PluginPackageManager` 继续只负责安装、校验、原子替换和资源解析；
+`PluginCatalogService` 是跨层查询入口；真正的 runtime contribution 仍由 Cordis
+plugin 注册。
 
 ### 5.2 Activation
 
@@ -425,7 +564,20 @@ interface PluginPackageSummary {
 2. **on demand**：AI tool、renderer pane、document kind 首次被访问时激活。
 3. **event**：宿主允许的事件触发；插件不能自行订阅任意系统事件。
 
-对现有 optional editors，继续使用 `createAvailabilityGatePlugin`，但 gate 的输入改成 `PluginCatalogService.enabled(pluginId)`，而不是 `DocumentPluginStore.available(id)`。
+对现有 optional editors，继续使用 `createAvailabilityGatePlugin`；当前输入已经是
+`PluginPackageManager.available(pluginId)`。目标实现改为订阅统一的
+`PluginCatalogService`，以便 gate 能同时检查安装状态、兼容性和用户启用状态。
+
+当前 activation 已有两条路径：
+
+1. Drawing、MindMap、Office：runtime package 自己创建 Cordis plugin，并由
+   availability gate 管理完整 child fiber。
+2. 通用 MCP/CLI：`createPluginCapabilityRuntime()` 生成 `AICapabilityPack`，再由
+   composition root 手工注册到 `ai.tools`。
+
+第二条路径是下一阶段最需要收敛的地方。最终应由一个通用 capability runtime
+plugin 读取 package descriptor，并在同一个 Cordis effect 中注册 MCP、CLI、Skill、
+prompt 和 presentation；composition root 不再维护额外同步状态。
 
 ### 5.3 Plugin Context
 
@@ -496,8 +648,32 @@ CLI capability 只允许声明固定 argv 前缀和参数数组，不支持 shel
 
 ### 6.3 MCP 认证声明
 
-MCP 的连接地址和认证必须是两个独立字段。认证由 host credential provider
-处理，插件代码不读取 token：
+**现状**：MCP 连接地址和认证已经分开，但当前包格式使用扁平的 `oauth2` 字段：
+
+```json
+{
+  "kind": "mcp",
+  "id": "remote",
+  "url": "https://api.githubcopilot.com/mcp/",
+  "oauth2": {
+    "authorizationUrl": "https://github.com/login/oauth/authorize",
+    "tokenUrl": "https://github.com/login/oauth/access_token",
+    "clientId": "PUBLIC_CLIENT_ID",
+    "scopes": ["repo", "read:user"]
+  }
+}
+```
+
+当前运行时的实际行为：
+
+- 未声明 `oauth2`：不附加 token；适合匿名 endpoint。
+- 声明 `oauth2`：host 执行 OAuth 2.0 Authorization Code + PKCE，回调固定为
+  `127.0.0.1` loopback，token 保存到 `userData/config.json#pluginCredentials`。
+- 当前还没有声明 bearer token 的正式格式；不要在包里伪造一个不受 host 管理的
+  `Authorization` header。
+
+**目标**：把认证归一为一个独立 `auth` object，由 host credential provider 处理，
+插件代码不读取 token：
 
 ```json
 {
@@ -515,18 +691,34 @@ MCP 的连接地址和认证必须是两个独立字段。认证由 host credent
 }
 ```
 
-V1 应支持以下 MCP auth 类型：
+目标支持以下 MCP auth 类型；标为“待实现”的不能当作当前能力使用：
 
 | `auth.type` | manifest 字段 | 行为 |
 | --- | --- | --- |
-| `none` | 无 | 只适用于明确允许匿名访问的 endpoint |
-| `oauth2` | URLs、public `clientId`、scopes、PKCE | host 打开浏览器、监听 loopback callback、保存并刷新 token |
-| `bearer` | `credentialRef` | host 提示用户输入凭据，并在请求头注入，不把值交给插件代码 |
+| `none` | 无 | 只适用于明确允许匿名访问的 endpoint；当前可用 |
+| `oauth2` | URLs、public `clientId`、scopes、PKCE | host 打开浏览器、监听 loopback callback、保存并刷新 token；当前以扁平 `oauth2` 字段实现 |
+| `bearer` | `credentialRef` | 待实现：host 提示用户输入凭据，并在请求头注入，不把值交给插件代码 |
+
+目标 bearer 声明如下。`credentialRef` 是宿主凭据 key，不是 token 本身：
+
+```json
+{
+  "auth": {
+    "type": "bearer",
+    "credentialRef": "plugin:github:remote",
+    "inject": {
+      "header": "Authorization",
+      "scheme": "Bearer"
+    }
+  }
+}
+```
 
 约束：
 
 - `oauth2` 必须使用 PKCE `S256`；桌面应用不接受 manifest 内的
-  `clientSecret`，需要 confidential client 时应通过 host 的后端 broker 处理。
+  `clientSecret`。当前 parser 仍可读取该字段，这是需要移除的兼容行为；需要
+  confidential client 时应通过 host 的后端 broker 处理。
 - authorization / token / resource metadata URL 默认必须为 HTTPS；只允许
   `localhost` / `127.0.0.1` 的 HTTP 开发环境。
 - `redirect` 固定为 host 管理的 loopback callback，不允许插件自带 callback
@@ -536,6 +728,11 @@ V1 应支持以下 MCP auth 类型：
 - 认证失败返回 `needs-auth` / `expired`，不能把错误正文中的 token 回显给 UI。
 
 ### 6.4 CLI 认证声明
+
+**现状**：CLI capability 还没有 `auth` 字段。GitHub 示例依赖用户预先在终端执行
+`gh auth login`，随后由 `gh` 自己读取系统凭据；`gh auth status` 当前只是一个
+权限 tier 为 `auto` 的普通工具，不是宿主执行的凭据检查器。这个模型能工作，但
+Plugin Manager 无法区分“未登录”和“命令失败”。
 
 CLI 有两种合法认证路径，二者都不允许 AI 直接执行登录交互：
 
@@ -591,6 +788,15 @@ CLI 有两种合法认证路径，二者都不允许 AI 直接执行登录交互
 - CLI 命令参数中禁止出现 `$credential` 展开；凭据只能通过 host 注入的 env、
   stdin 或协议头传递。
 - stdout/stderr 和诊断信息在持久化前必须经过常见 secret 模式脱敏。
+
+两种 CLI auth descriptor 都只描述**状态检查和凭据注入策略**，不把登录命令暴露
+为模型工具。`external-command` 不存储 token；`host-credential` 的 secret 只存在
+host credential store。对 GitHub 来说：
+
+- 希望复用用户已有的 `gh` 登录：选择 `external-command`。
+- 希望宿主统一管理 PAT：选择 `host-credential`，并显式声明只允许注入
+  `GH_TOKEN`。
+- 两者不能同时生效；一个 CLI capability 只能声明一个主 `auth` 策略。
 
 ### 6.5 OAuth 与凭据边界
 
@@ -662,7 +868,7 @@ interface ModDefinition {
 packages/kernel
   plugin manifest runtime
   availability gate
-  contribution registry
+  typed service registry
 
 packages/contracts
   plugin package manifest schema
@@ -670,13 +876,18 @@ packages/contracts
   permission ids
   public IPC DTOs
 
-packages/plugin-host
+packages/plugin-management
   package discovery/install/verify
-  catalog service
-  extension point registry
-  main host adapter
-  credential provider
-  Skill/MCP/CLI/document/renderer adapters
+  package catalog and resource locator
+
+packages/desktop/app/main/cordis
+  package resource service
+  activation coordinator
+
+packages/desktop/app/main/plugin-capabilities
+  MCP/CLI descriptor parser
+  host-owned OAuth provider
+  tool/MCP adapters
 
 packages/*
   individual plugins
@@ -685,11 +896,18 @@ packages/*
 依赖方向：
 
 ```text
-contracts <- kernel <- plugin-host <- desktop composition root
-    ^          ^
-    |          |
-  individual renderer/main plugins
+contracts
+  <- kernel
+  <- plugin-management
+  <- individual renderer/main plugins
+
+kernel + plugin-management + individual plugins
+  <- desktop composition root
 ```
+
+`plugin-management` 不应依赖 Electron、`packages/desktop` 或任何具体插件。
+Credential provider 和 Cordis adapters 仍住在 `packages/desktop/app/main`，因为
+它们依赖 application 的安全边界；只有稳定、纯数据接口才下沉到 contracts。
 
 插件允许依赖：
 
@@ -708,46 +926,53 @@ contracts <- kernel <- plugin-host <- desktop composition root
 
 ### Phase 1：引入统一 manifest，不改行为
 
-- 新增 `plugin.json` schema 和校验器。
-- 保留 `todoPackage.documentPlugin` 作为兼容 alias。
-- `documentPlugin.capabilities.aiCapabilities` 继续可读，但标记 deprecated。
-- 增加 `contributes.ai.skills` 路径校验和 `SKILL.md` frontmatter 校验。
-- 增加测试：manifest 解析、schema 校验、贡献 id 唯一性和包内路径逃逸防护。
+- **待完成**：新增 `plugin.json` schema 和校验器。
+- 当前以 `todoPackage.plugin` 作为构建期来源；生成的 `manifest.json` 已带 digest。
+- 目标 manifest 统一声明 `contributes.ai.skills/mcpServers/cli/permissions`。
+- 增加测试：schema 校验、贡献 id 唯一性和包内路径逃逸防护。
 
 ### Phase 2：支持 capability-only plugin
 
-- 打包器允许没有 renderer entry 的插件。
-- GitHub 移除空的 `document-plugin-github` payload。
-- renderer runtime 不再为无 renderer contribution 的插件生成 payload 加载请求。
-- plugin manager UI 显示 capability-only 插件。
+- **已完成**：打包器允许 `entry: null`、`files: []` 的能力包。
+- **已完成**：GitHub 已移除空的 renderer payload。
+- **已完成**：capability-only 包不会进入 renderer payload 加载列表。
+- **待完成**：统一 Plugin Manager UI 显示 MCP/CLI/Skill/授权状态。
 
 ### Phase 3：合并包管理器
 
-- 新建 `PluginPackageStore`，`DocumentPluginStore` 改成薄兼容层。
-- IPC 从 `app.documentPlugins` 过渡到 `plugin.list/install/remove/enable/disable`。
-- 所有插件状态、资产 hash、metadata digest 都走同一个 store。
+- **已完成**：`PluginPackageManager` 管理所有插件包，旧
+  `DocumentPluginStore` 已删除。
+- **已完成**：assets、metadata digest、package digest 和 `packageFile()` 都走同一
+  套包管理路径。
+- **已完成**：IPC 使用 `app.pluginPackages`，并保留 `plugin.capabilities` 查询。
+- **待完成**：增加统一 `PluginCatalogService`，把 installed 与 runtime state 投影
+  给 UI 和 diagnostics。
 
 ### Phase 4：统一能力桥
 
-- MCP/CLI provider 从“读取 document capabilities”改为“读取 plugin catalog + extension point registry”。
-- 增加 `SkillCapabilityAdapter`，把插件 `skills/` 目录映射到现有 AI Skill catalog。
-- MCP OAuth、CLI external-command auth、host credential binding 统一走 host
-  credential service。
-- 从插件 manifest schema 移除 `clientSecret`；confidential client 只能通过
-  host-owned broker 或用户配置接入。
-- AI capability pack、renderer contribution、document editor registration 都由 host adapter 创建。
-- 删除手工的 Office AI pack 同步逻辑，改为 plugin activation lifecycle。
+- **部分完成**：Drawing 和 Office 已在自己的 Cordis fiber 内注册
+  `AICapabilityPack`，Skill 文件路径已进入 catalog。
+- **部分完成**：MCP/CLI provider 已读取 `PluginPackageManager` 的包能力，并生成
+  `AIMcpServerContribution` / `AIToolContribution`。
+- **待完成**：把通用 MCP/CLI provider 改成一个 Cordis runtime plugin，去掉
+  composition root 中手工 `syncPluginCapabilities()` 的重复生命周期。
+- **待完成**：归一 MCP `auth` descriptor，增加 bearer auth，并移除 manifest
+  `clientSecret`。
+- **待完成**：增加 CLI `auth` descriptor、`gh auth status` checker、
+  user-terminal login 和 host credential env injection。
+- **待完成**：让统一 adapter 同时生成 tool、MCP、Skill、prompt、presentation 的
+  candidate contribution set，并支持原子回滚。
 
 ### Phase 5：迁移存量插件
 
-| 现有包 | 目标形态 |
-| --- | --- |
-| plugin-editor-drawing | editor + renderer UI + AI Skill + MCP/tool |
-| plugin-editor-mindmap | editor + renderer UI + AI Skill + MCP/tool |
-| plugin-editor-office | editor + renderer payload + AI Skill + MCP/tool |
-| plugin-automation | main service + renderer pane + AI Skills/tools |
-| plugin-pet | main service + renderer UI |
-| plugin-github | capability-only：AI Skill + MCP + CLI |
+| 现有包 | 当前状态 | 下一步 |
+| --- | --- | --- |
+| plugin-editor-drawing | editor + renderer UI + `drawing-mcp` Skill + MCP/tools | 继续验证 Skill 与工具名映射 |
+| plugin-editor-mindmap | editor + renderer UI + tools | 增加文件型 Skill |
+| plugin-editor-office | editor + renderer payload + `office_ppt_master` Skill + MCP | 保持 PPT Master 资源同步 |
+| plugin-automation | main service + renderer pane + tools | 评估是否需要独立 Skill |
+| plugin-pet | main service + renderer UI | 无 AI 能力 |
+| plugin-github | capability-only：MCP + CLI，无本地 Skill | 增加 `github-workflow/SKILL.md` 与 auth checker |
 
 ### Phase 6：Mod / Profile
 

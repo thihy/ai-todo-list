@@ -56,7 +56,7 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "resources"],
+  "files": ["dist", "skills"],
   "scripts": {
     "build": "tsc -p tsconfig.main.build.json && tsc -p tsconfig.renderer.build.json && node ../../scripts/copy-package-renderer-css.mjs .",
     "typecheck": "tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.renderer.json",
@@ -65,37 +65,40 @@
   "todoPackage": {
     "surface": "renderer",
     "mainSource": "src/main",
-    "documentPlugin": {
+    "plugin": {
       "id": "drawing",
-      "manifestExport": "drawingManifest",
       "display": {"name": "Excalidraw", "description": "绘制流程图、示意图和手绘草稿。", "icon": "E"},
-      "rendererEntry": "document-plugin-drawing",
-      "sourceEntry": "src/document-plugin-drawing.tsx",
-      "publicDirectories": ["excalidraw"],
-      "publicFiles": ["licenses/excalidraw.txt"],
-      "packageResources": ["resources"],
-      "capabilities": {
-        "documentKind": "drawing",
-        "fileType": {
-          "kind": "drawing",
-          "label": "绘图",
-          "fileExtensions": [".excalidraw"],
-          "order": 20,
-          "referenceKind": "drawing"
-        },
-        "editor": "ExcalidrawEditor",
-        "preview": "VersionDrawingPreview",
-        "toolPresentation": "DrawingToolPresentation",
-        "tools": [
-          "drawing_list",
-          "drawing_draw",
-          "drawing_render",
-          "drawing_delete",
-          "drawing_setThumb"
-        ],
-        "mcpServer": "editor-drawing-mcp",
-        "prompt": "editor-drawing-prompt",
-        "skill": "drawing-mcp"
+      "renderer": {
+        "entry": "document-plugin-drawing",
+        "source": "src/document-plugin-drawing.tsx",
+        "manifestExport": "drawingManifest",
+        "publicDirectories": ["excalidraw"],
+        "publicFiles": ["licenses/excalidraw.txt"]
+      },
+      "document": {
+        "capabilities": {
+          "documentKind": "drawing",
+          "fileType": {
+            "kind": "drawing",
+            "label": "绘图",
+            "fileExtensions": [".excalidraw"],
+            "order": 20,
+            "referenceKind": "drawing"
+          },
+          "editor": "ExcalidrawEditor",
+          "preview": "VersionDrawingPreview",
+          "toolPresentation": "DrawingToolPresentation",
+          "tools": [
+            "drawing_list",
+            "drawing_draw",
+            "drawing_render",
+            "drawing_delete",
+            "drawing_setThumb"
+          ],
+          "mcpServer": "editor-drawing-mcp",
+          "prompt": "editor-drawing-prompt",
+          "skill": "drawing-mcp"
+        }
       }
     },
     "surfaces": {

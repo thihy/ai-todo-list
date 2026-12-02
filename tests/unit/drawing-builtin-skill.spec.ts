@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 
 it('discovers the shipped drawing skill through the same Pi loader used by the application', () => {
   const result = loadSkillsFromDir({
-    dir: resolve('packages/plugin-editor-drawing/resources/skills'),
+    dir: resolve('packages/plugin-editor-drawing/skills'),
     source: 'editor-drawing',
   });
   expect(result.diagnostics).toEqual([]);

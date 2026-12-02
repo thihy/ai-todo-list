@@ -27,11 +27,6 @@ export const rendererManifestSources = [
     pushEventsOnly: true,
   },
   {
-    module: '@ai-todo/plugin-github/manifest',
-    exportName: 'githubManifest',
-    pushEventsOnly: true,
-  },
-  {
     module: '@ai-todo/plugin-pet/manifest',
     exportName: 'petManifest',
   },

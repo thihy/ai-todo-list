@@ -9,7 +9,7 @@ overrides:
 
 patchedDependencies:
   '@bitclub.ai/opendesk-office@0.3.9':
-    hash: af7fd3147353bb9a65595f8cd315e64429d4371bd0f70c972035bc2568da9b8e
+    hash: a850e56569392f9c679a8b10ee02c6f630bd3287c770ff37826383665b4a8849
     path: patches/@bitclub.ai__opendesk-office@0.3.9.patch
   simple-mind-map@0.14.0-fix.3:
     hash: 90ce46e5be7360bfa6da0d711a8f614b7e50b1e3f8126faab9fa39ef439bf883
@@ -27,7 +27,7 @@ importers:
         version: link:packages/plugin-github
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
-        version: 0.3.9(patch_hash=af7fd3147353bb9a65595f8cd315e64429d4371bd0f70c972035bc2568da9b8e)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
+        version: 0.3.9(patch_hash=a850e56569392f9c679a8b10ee02c6f630bd3287c770ff37826383665b4a8849)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
       '@earendil-works/pi-agent-core':
         specifier: 0.85.1
         version: 0.85.1(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(ws@8.21.3)(zod@3.25.76)
@@ -340,6 +340,9 @@ importers:
       '@ai-todo/plugin-editor-office':
         specifier: workspace:*
         version: link:../plugin-editor-office
+      '@ai-todo/plugin-management':
+        specifier: workspace:*
+        version: link:../plugin-management
       '@ai-todo/plugin-pet':
         specifier: workspace:*
         version: link:../plugin-pet
@@ -505,9 +508,12 @@ importers:
       '@ai-todo/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ai-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@bitclub.ai/opendesk-office':
         specifier: 0.3.9
-        version: 0.3.9(patch_hash=af7fd3147353bb9a65595f8cd315e64429d4371bd0f70c972035bc2568da9b8e)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
+        version: 0.3.9(patch_hash=a850e56569392f9c679a8b10ee02c6f630bd3287c770ff37826383665b4a8849)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@3.25.76)
@@ -525,11 +531,16 @@ importers:
         specifier: ^44.10.1
         version: 44.10.1
 
-  packages/plugin-github:
-    devDependencies:
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
+  packages/plugin-github: {}
+
+  packages/plugin-management:
+    dependencies:
+      '@ai-todo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
 
   packages/plugin-pet:
     dependencies:
@@ -7134,7 +7145,7 @@ snapshots:
 
   '@bcoe/v8-coverage@0.2.3': {}
 
-  '@bitclub.ai/opendesk-office@0.3.9(patch_hash=af7fd3147353bb9a65595f8cd315e64429d4371bd0f70c972035bc2568da9b8e)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)':
+  '@bitclub.ai/opendesk-office@0.3.9(patch_hash=a850e56569392f9c679a8b10ee02c6f630bd3287c770ff37826383665b4a8849)(@floating-ui/dom@1.8.0)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(electron@44.10.1)(rxjs@7.8.2)':
     dependencies:
       '@fluentui/react-icons': 2.0.316(react@19.3.1)
       '@ironcalc/wasm': 0.8.4

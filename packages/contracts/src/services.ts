@@ -12,6 +12,7 @@ import type { DocumentImportService } from './document-import.js';
 import type { DocumentEditorBackendService } from './document-editors.js';
 import type { PetHostService } from './pet.js';
 import type { PluginCapabilityRuntimeService } from './plugin-packages.js';
+import type { PluginPackageResourceService } from './plugin-packages.js';
 
 export interface ExtensionServiceRegistryService {
   register(id: string, value: unknown): () => void;
@@ -60,6 +61,7 @@ export interface AppServiceMap {
   'documents.importers': DocumentImportService;
   'documents.editors': DocumentEditorBackendService;
   'plugin.capabilities': PluginCapabilityRuntimeService;
+  'plugin.packages': PluginPackageResourceService;
   'automation.scheduler': AutomationSchedulerService;
   'pet.host': PetHostService;
 }
@@ -81,6 +83,7 @@ export const APP_SERVICE_KEYS = {
   documentImporters: 'documents.importers',
   documentEditors: 'documents.editors',
   pluginCapabilities: 'plugin.capabilities',
+  pluginPackages: 'plugin.packages',
   automationScheduler: 'automation.scheduler',
   petHost: 'pet.host',
 } as const satisfies Record<string, AppServiceKey>;

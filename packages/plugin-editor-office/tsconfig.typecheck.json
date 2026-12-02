@@ -1,12 +1,20 @@
 {
   "extends": "../../tsconfig.package.main.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
   "include": [
     "src/ai-bridge.ts",
     "src/ai-capabilities.ts",
     "src/embed-document.ts",
     "src/host.ts",
+    "src/main/index.ts",
+    "src/main/runtime-plugin.ts",
     "src/mcp-server.ts",
     "src/open-document.ts",
+    "src/word-annotation-preload.ts",
+    "src/sheets-annotation-preload.ts",
+    "src/slides-annotation-preload.ts",
     "src/powerpoint-deck.ts",
     "src/*.d.ts"
   ],

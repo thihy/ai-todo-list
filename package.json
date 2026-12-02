@@ -1,6 +1,6 @@
 {
   "name": "todo-list",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "private": true,
   "description": "AI-native Electron TODO list with Markdown content and Excalidraw drawings, powered by Pi SDK",
   "appId": "com.todolist.app",
@@ -12,9 +12,9 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm build && electron-vite preview --skipBuild",
-    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build && node scripts/stage-document-plugins.mjs --thin",
+    "build": "pnpm build:packages && pnpm manifests:generate && electron-vite build && node scripts/stage-plugin-packages.mjs --thin",
     "build:packages": "pnpm -r --filter \"./packages/*\" run build",
-    "build:document-plugins": "pnpm build",
+    "build:plugins": "pnpm build",
     "build:release": "pnpm build",
     "manifests:generate": "node scripts/generate-renderer-manifests.mjs",
     "manifests:check": "node scripts/generate-renderer-manifests.mjs --check",
@@ -164,8 +164,8 @@
     ],
     "extraResources": [
       {
-        "from": "out/document-plugins",
-        "to": "document-plugins"
+        "from": "out/plugin-packages",
+        "to": "plugin-packages"
       },
       {
         "from": "node_modules/@bitclub.ai/opendesk-office",
@@ -210,11 +210,12 @@
       "artifactName": "ai-todo-list-Setup-${version}.${ext}"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "runAfterFinish": true,
       "shortcutName": "AI待办",
       "deleteAppDataOnUninstall": true
     },

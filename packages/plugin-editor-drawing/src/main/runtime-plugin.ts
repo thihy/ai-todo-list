@@ -45,6 +45,13 @@ export interface DrawingCanvasPorts {
 
 export interface DrawingRuntimePluginOptions {
   readonly availability: DrawingPluginAvailability;
+  /**
+   * Resolve files owned by this plugin package. The document package store is
+   * only a locator; this Cordis plugin still owns the AI contributions.
+   */
+  readonly resolveResource?: (
+    relativePath: string,
+  ) => string | null | undefined;
   readonly storage: {
     readonly resolveTaskDir: (id: ULID) => string;
     readonly files: TaskFileIndex;
@@ -132,10 +139,14 @@ function createInstalledDrawingPlugin(
         options.storage.files,
       );
       const host = createDrawingCanvasHost(options.canvas);
+      const skillFilePath = options.resolveResource?.(
+        'skills/drawing-mcp/SKILL.md',
+      );
       const dependencies: DrawingAICapabilityDependencies = {
         drawings,
         host,
         focus: options.focus,
+        ...(skillFilePath ? { skillFilePath } : {}),
       };
       const pack = createDrawingAICapabilityPack(dependencies);
 

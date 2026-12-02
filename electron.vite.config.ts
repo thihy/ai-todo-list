@@ -20,21 +20,24 @@ const workspacePackages = [
   '@ai-todo/plugin-pet',
   '@ai-todo/plugin-editor-drawing',
   '@ai-todo/plugin-editor-mindmap',
+  '@ai-todo/plugin-management',
   'pet-agent',
 ];
 
 interface PackageManifest {
   readonly name?: string;
   readonly todoPackage?: {
-    readonly documentPlugin?: {
-      readonly rendererEntry: string;
-      readonly sourceEntry: string;
+    readonly plugin?: {
+      readonly renderer?: {
+        readonly entry: string;
+        readonly source: string;
+      };
     };
   };
 }
 
 const packagesRoot = resolve('packages');
-const documentPluginInputs = Object.fromEntries(
+const pluginPackageInputs = Object.fromEntries(
   readdirSync(packagesRoot, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .flatMap(entry => {
@@ -45,11 +48,11 @@ const documentPluginInputs = Object.fromEntries(
       } catch {
         return [];
       }
-      const documentPlugin = manifest.todoPackage?.documentPlugin;
-      if (!documentPlugin) return [];
+      const renderer = manifest.todoPackage?.plugin?.renderer;
+      if (!renderer) return [];
       return [[
-        documentPlugin.rendererEntry,
-        resolve(packagesRoot, entry.name, documentPlugin.sourceEntry),
+        renderer.entry,
+        resolve(packagesRoot, entry.name, renderer.source),
       ]];
     }),
 );
@@ -63,6 +66,9 @@ export default defineConfig({
         ...officeAliases,
         '@shared': resolve('packages/desktop/app/shared'),
         '@main': resolve('packages/desktop/app/main'),
+        '@ai-todo/plugin-management': resolve(
+          'packages/plugin-management/src/index.ts',
+        ),
       },
     },
     build: {
@@ -148,7 +154,7 @@ export default defineConfig({
           index: resolve('packages/desktop/app/renderer/index.html'),
           screenshot: resolve('packages/desktop/app/renderer/screenshot.html'),
           pet: resolve('packages/desktop/app/renderer/pet.html'),
-          ...documentPluginInputs,
+          ...pluginPackageInputs,
           ...officePages,
         },
       },

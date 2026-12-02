@@ -16,6 +16,8 @@ import {
 } from '@ai-todo/kernel';
 import { startDesktopCorePlugins, startDesktopOptionalPlugins } from '@ai-todo/desktop';
 import type { DocumentEditorRuntime } from '@ai-todo/desktop';
+import { documentFileTypesFromCapabilities } from '@ai-todo/documents';
+import { PluginPackageManager } from '@ai-todo/plugin-management';
 import {
   APP_SERVICE_KEYS,
   DRAWING_EXTENSION_SERVICE_ID,
@@ -29,7 +31,7 @@ import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
 import { createAutomationRuntimePlugin } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { installRouter, okResult, failResult, register } from './ipc/router';
 import {
@@ -38,16 +40,15 @@ import {
 } from './ipc/router';
 import { createCoreHandlerBatch } from './ipc/core-handlers';
 import { broadcastDataChanged } from './ipc/broadcast';
-import { DocumentPluginStore } from './document-plugin-store';
 import { getFocus } from './app-context';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
 import { officeFileTypes } from './files/office-templates';
-import { registerDocumentPluginHandlers } from './ipc/document-plugin-handlers';
 import { registerPluginCapabilityHandlers } from './ipc/plugin-capability-handlers';
 import { createPluginCapabilityRuntime } from './plugin-capabilities/provider';
 import { createPluginOAuthService, settingsPluginCredentialPersistence } from './plugin-capabilities/oauth';
+import { registerPluginPackageHandlers } from './ipc/plugin-package-handlers';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
 import { registerHealthHandlers } from './ipc/health-handler';
 import { registerUpdaterHandlers } from './ipc/updater-handler';
@@ -88,6 +89,8 @@ import { TaskFileIndex } from './files/task-files';
 import { InboxStore } from './files/inbox';
 import * as composerInbox from './ai/composer-inbox';
 import { startCoreServices, type CoreServicesRuntime } from './cordis/core-services';
+import { createPluginPackageResourcePlugin } from './cordis/plugin-package-service';
+import { createOfficeRuntimePlugin } from '@ai-todo/plugin-editor-office/main';
 import { TrayController } from './tray/tray';
 import { ClipboardWatcher } from './clipboard/watcher';
 import { installAppMenu } from './menu';
@@ -259,19 +262,40 @@ function bootstrap(userDataDir: string): void {
       // so the same code path works for both disk files (prod) and dev server.
       // Cheap (just installs a handler); not timing-meaningful.
       const rendererRoot = join(__dirname, '../renderer');
-      const inventoryPath = join(rendererRoot, 'document-plugin-inventory.json');
-      const plugins = new DocumentPluginStore(
-        join(app.getPath('userData'), 'document-plugins'),
+      const inventoryPath = join(rendererRoot, 'plugin-package-inventory.json');
+      const pluginPackagesDir = join(app.getPath('userData'), 'plugin-packages');
+      const legacyPluginPackagesDir = join(
+        app.getPath('userData'),
+        'document-plugins',
+      );
+      if (
+        !existsSync(pluginPackagesDir) &&
+        existsSync(legacyPluginPackagesDir)
+      ) {
+        try {
+          renameSync(legacyPluginPackagesDir, pluginPackagesDir);
+        } catch (error) {
+          logger.warn(
+            `plugin package directory migration failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+      const pluginPackages = new PluginPackageManager(
+        pluginPackagesDir,
         JSON.parse(readFileSync(inventoryPath, 'utf8')),
       );
       const stagedPlugins = app.isPackaged
-        ? join(process.resourcesPath, 'document-plugins')
-        : join(rendererRoot, '../document-plugins');
+        ? join(process.resourcesPath, 'plugin-packages')
+        : join(rendererRoot, '../plugin-packages');
       const defaultPluginSource = existsSync(stagedPlugins) ? stagedPlugins : undefined;
-      await plugins.initialize(defaultPluginSource, stagedPlugins);
-      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins, defaultPluginSource));
+      await pluginPackages.initialize(defaultPluginSource, stagedPlugins);
+      coreHandlers.capture(() =>
+        registerPluginPackageHandlers(pluginPackages, defaultPluginSource)
+      );
       const pluginCapabilityRuntime = createPluginCapabilityRuntime({
-        catalog: plugins,
+        catalog: pluginPackages,
         oauth: createPluginOAuthService({
           persistence: settingsPluginCredentialPersistence(settings),
           openExternal: url => void shell.openExternal(url),
@@ -287,7 +311,8 @@ function bootstrap(userDataDir: string): void {
       );
       const rendererAssets = {
         rendererRoot,
-        resolveAsset: (relativePath: string) => plugins.asset(relativePath),
+        resolveAsset: (relativePath: string) =>
+          pluginPackages.asset(relativePath),
         fetchFile: (path: string) => net.fetch(pathToFileURL(path).href),
       };
       type OfficeOpener = {
@@ -303,12 +328,20 @@ function bootstrap(userDataDir: string): void {
         officeOpener ??= import(
           pathToFileURL(join(__dirname, 'office-host.js')).href
         ).then(module => {
+          const packageResources = coreRuntime.application.ctx.get(
+            APP_SERVICE_KEYS.pluginPackages,
+          );
+          if (!packageResources) throw new Error('plugin.packages is unavailable');
           const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
             main,
             __dirname,
             (editorSession: Electron.Session) =>
               installApplicationProtocol(editorSession.protocol, rendererAssets),
-            { focusedPath: () => focusedOfficePath() },
+            {
+              focusedPath: () => focusedOfficePath(),
+              resolveResource: (relativePath: string) =>
+                packageResources.packageFile('office', relativePath) ?? undefined,
+            },
           );
           officeAttachReady = true;
           return embedder;
@@ -424,8 +457,12 @@ function bootstrap(userDataDir: string): void {
       if (!documentImporters) {
         throw new Error('documents.importers is unavailable');
       }
-      for (const fileType of plugins.catalogFileTypes()) {
-        documentEditors.registerCatalog(fileType);
+      for (const id of pluginPackages.ids()) {
+        for (const fileType of documentFileTypesFromCapabilities(
+          pluginPackages.capabilities(id),
+        )) {
+          documentEditors.registerCatalog(fileType);
+        }
       }
       for (const fileType of officeFileTypes) {
         documentEditors.registerCatalog(fileType);
@@ -456,38 +493,6 @@ function bootstrap(userDataDir: string): void {
 
       const aiTools = coreRuntime.application.ctx.get(APP_SERVICE_KEYS.aiTools);
       if (!aiTools) throw new Error('ai.tools is unavailable');
-      let disposeOfficeAIPack: (() => void | Promise<void>) | undefined;
-      let officeCapabilitySync = Promise.resolve();
-      let officeCapabilitiesShuttingDown = false;
-      const syncOfficeCapabilities = (): Promise<void> => {
-        officeCapabilitySync = officeCapabilitySync.then(async () => {
-          if (officeCapabilitiesShuttingDown) return;
-          if (!plugins.available('office')) {
-            const dispose = disposeOfficeAIPack;
-            disposeOfficeAIPack = undefined;
-            await dispose?.();
-            return;
-          }
-          if (disposeOfficeAIPack) return;
-          const opener = await loadOfficeOpener();
-          if (officeCapabilitiesShuttingDown) return;
-          const pack = opener.createAICapabilityPack();
-          if (!pack) throw new Error('Office AI 能力包不可用');
-          disposeOfficeAIPack = aiTools.registerPack(pack);
-        }).catch(error => {
-          logger.warn(
-            `editor-office AI capabilities: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-        });
-        return officeCapabilitySync;
-      };
-      const unsubscribeOfficeCapabilities = plugins.subscribe(() => {
-        void syncOfficeCapabilities();
-      });
-      await syncOfficeCapabilities();
-
       let disposePluginCapabilityPack: (() => void | Promise<void>) | undefined;
       let pluginCapabilitySync = Promise.resolve();
       let pluginCapabilitiesShuttingDown = false;
@@ -510,7 +515,6 @@ function bootstrap(userDataDir: string): void {
         void syncPluginCapabilities();
       });
       await syncPluginCapabilities();
-
       const repo = new TodoRepo((names) => tags.activateUsedNames(names), {
         store: taskMeta,
         progressLog,
@@ -670,7 +674,7 @@ function bootstrap(userDataDir: string): void {
           taskMeta,
           documentImporters,
           documentEditors,
-          () => plugins.available('office'),
+          () => pluginPackages.available('office'),
           openOffice,
           closeOffice,
         );
@@ -783,6 +787,7 @@ function bootstrap(userDataDir: string): void {
               collectIpcHandlerContributions(registerUpdaterHandlers),
             ),
           ),
+          pluginPackages: createPluginPackageResourcePlugin(pluginPackages),
         },
       );
       if (coreBackgroundPlugins.startup.state === 'failed') {
@@ -807,7 +812,7 @@ function bootstrap(userDataDir: string): void {
         ? join(__dirname, '../../resources/tray.png')
         : join(process.resourcesPath, 'tray.png');
 
-      const editorAvailability = plugins;
+      const editorAvailability = pluginPackages;
       const editorPlugins: DocumentEditorRuntime[] = [{
         id: 'editor-drawing',
         plugin: createAvailabilityGatePlugin(
@@ -821,6 +826,8 @@ function bootstrap(userDataDir: string): void {
               );
               return createDrawingRuntimePlugin({
                 availability: editorAvailability,
+                resolveResource: relativePath =>
+                  editorAvailability.packageFile('drawing', relativePath),
                 storage: {
                   resolveTaskDir,
                   files: taskFiles,
@@ -908,6 +915,19 @@ function bootstrap(userDataDir: string): void {
           APP_SERVICE_KEYS.aiCompletion,
           APP_SERVICE_KEYS.documentImporters,
           APP_SERVICE_KEYS.documentEditors,
+        ],
+      }, {
+        id: 'editor-office',
+        plugin: createOfficeRuntimePlugin({
+          availability: pluginPackages,
+          loadPack: async () => (await loadOfficeOpener()).createAICapabilityPack(),
+          onError: error => logger.warn(
+            `editor-office AI capabilities: ${error.message}`,
+          ),
+        }),
+        requiredServices: [
+          APP_SERVICE_KEYS.aiTools,
+          APP_SERVICE_KEYS.pluginPackages,
         ],
       }];
       optionalPluginsStart = startDesktopOptionalPlugins(
@@ -1159,11 +1179,6 @@ function bootstrap(userDataDir: string): void {
             return false;
           }
           try {
-            officeCapabilitiesShuttingDown = true;
-            unsubscribeOfficeCapabilities();
-            await officeCapabilitySync;
-            await disposeOfficeAIPack?.();
-            disposeOfficeAIPack = undefined;
             pluginCapabilitiesShuttingDown = true;
             unsubscribePluginCapabilities();
             await pluginCapabilitySync;

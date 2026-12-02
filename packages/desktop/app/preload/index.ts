@@ -64,6 +64,7 @@ const api: TodoListApi = {
   skill: {
     list: () => invoke('skill.list', undefined),
     install: (source) => invoke('skill.install', { source }),
+    installBundled: (name) => invoke('skill.installBundled', { name }),
     commands: (conversationId) => invoke('ai.commands', { conversationId }),
   },
   automation: {
@@ -197,7 +198,7 @@ const api: TodoListApi = {
     chooseDataDir: () => invoke('settings.chooseDataDir', undefined as never),
   },
   app: {
-    documentPlugins: request => invoke('app.documentPlugins', request),
+    pluginPackages: request => invoke('app.pluginPackages', request),
     pluginCapabilities: request => invoke('plugin.capabilities', request),
     compact: (enabled, todoId) => invoke('app.compact', { enabled, todoId }),
     compactSize: (count) => invoke('app.compactSize', { count }),

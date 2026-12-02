@@ -237,9 +237,6 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
     ]
   },
   {
-    "pluginId": "github"
-  },
-  {
     "pluginId": "optional-automation",
     "assistantCapabilities": [
       {

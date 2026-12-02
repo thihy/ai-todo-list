@@ -3,6 +3,8 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
-    "paths": {}
+    "paths": {
+      "@ai-todo/plugin-management": ["packages/plugin-management/src/index.ts"]
+    }
   }
 }

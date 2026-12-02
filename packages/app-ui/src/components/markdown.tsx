@@ -256,7 +256,12 @@ export const MarkdownText = memo(function MarkdownText({
             {children}
           </ol>
         ) : (
-          <ul key={key}>{children}</ul>
+          <ul
+            key={key}
+            className={(node.children ?? []).some(child => child.checked != null) ? 'ai-task-list' : undefined}
+          >
+            {children}
+          </ul>
         );
       case 'listItem':
         return (

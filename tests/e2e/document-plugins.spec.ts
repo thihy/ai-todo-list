@@ -10,9 +10,9 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
   test.setTimeout(120_000);
   const { app, win, dataDir } = await launchApp({ compactWindow: { enabled: false } });
   const action = (action: 'status' | 'install' | 'remove') =>
-    win.evaluate(request => window.todoList.app.documentPlugins(request), { action, id: 'office' as const });
+    win.evaluate(request => window.todoList.app.pluginPackages(request), { action, id: 'office' as const });
   try {
-    const installed = resolve(dirname(dataDir), 'document-plugins', 'office');
+    const installed = resolve(dirname(dataDir), 'plugin-packages', 'office');
     const { packaged, resourcesPath } = await app.evaluate(({ app }) => ({
       packaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
@@ -62,6 +62,11 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
     expect(existsSync(pptMasterLicense)).toBe(true);
     expect(readFileSync(pptMasterLicense, 'utf8')).toContain(
       'Copyright (c) 2025-2026 Hugo He',
+    );
+    const pptMasterSkill = resolve(installed, 'skills/office_ppt_master/SKILL.md');
+    expect(existsSync(pptMasterSkill)).toBe(true);
+    expect(readFileSync(pptMasterSkill, 'utf8')).toContain(
+      'upstream_version: "6.10.1"',
     );
     try {
       await win.evaluate(async () => {
@@ -157,7 +162,7 @@ test('loads independently installed editors and preserves documents on removal',
   test.setTimeout(90_000);
   const { app, win, dataDir } = await launchApp({ compactWindow: { enabled: false } });
   const action = (action: 'status' | 'install' | 'remove', id?: 'drawing' | 'mindmap') =>
-    win.evaluate(request => window.todoList.app.documentPlugins(request), { action, id });
+    win.evaluate(request => window.todoList.app.pluginPackages(request), { action, id });
   const refreshPluginStatus = async () => {
     const taskHash = await win.evaluate(() => {
       const hash = location.hash;
@@ -211,7 +216,7 @@ test('loads independently installed editors and preserves documents on removal',
       await refreshPluginStatus();
       await tab.click();
       await expect(win.locator(canvas)).toHaveCount(0);
-      expect(existsSync(resolve(dirname(dataDir), 'document-plugins', id))).toBe(false);
+      expect(existsSync(resolve(dirname(dataDir), 'plugin-packages', id))).toBe(false);
       await win.locator('.docs-workspace__editor').getByRole('button', { name: '安装' + label + '插件' }).click();
       await expect(win.locator(canvas)).toBeVisible();
     }
@@ -471,7 +476,7 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
       });
     }, archive);
     const action = (value: 'status' | 'install') =>
-      win.evaluate(request => window.todoList.app.documentPlugins(request), {
+      win.evaluate(request => window.todoList.app.pluginPackages(request), {
         action: value,
         id: 'office' as const,
       });

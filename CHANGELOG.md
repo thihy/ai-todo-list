@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.7] - 2026-12-01
+
+### Changed
+
+- Windows 安装程序改为可见的安装向导，支持确认安装选项、选择安装目录，并在完成后直接启动应用。
+- Office 二进制文档改为每小时最多自动提交一次，避免与 JSON、Markdown 等文本文件一样产生高频且难以比较的 Git 历史。
+
 ## [2.0.6] - 2026-11-30
 
 ### Added

@@ -1,3 +1,5 @@
+import type { RendererContributionManifest } from './renderer-contributions.js';
+
 export type PluginPackageId = string;
 
 export type PluginCapabilityPermissionTier = 'auto' | 'notify-undo' | 'block';
@@ -91,7 +93,7 @@ export interface PluginPackageMetadata {
   readonly name: string;
   readonly description: string;
   readonly icon: string;
-  readonly contribution?: unknown;
+  readonly contribution?: RendererContributionManifest;
 }
 
 export interface PluginPackageState {

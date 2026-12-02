@@ -4,6 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { loadSkillsFromDir } from '@earendil-works/pi-coding-agent';
 import { standardSkillRoot } from '../ai/file-access';
 
+export const BUNDLED_SKILL_NAMES = ['plugin-development'] as const;
+export type BundledSkillName = typeof BUNDLED_SKILL_NAMES[number];
+
+export function isBundledSkillName(value: unknown): value is BundledSkillName {
+  return typeof value === 'string'
+    && (BUNDLED_SKILL_NAMES as readonly string[]).includes(value);
+}
+
 export async function installLocalSkill(source: string, destinationRoot = standardSkillRoot()): Promise<{ name: string; path: string }> {
   if (typeof source !== 'string' || !isAbsolute(source)) throw new Error('请选择 Skill 文件夹的绝对路径');
   const directory = realpathSync(source);
@@ -35,4 +43,15 @@ export async function installLocalSkill(source: string, destinationRoot = standa
     renameSync(temporary, destination);
   } finally { rmSync(temporary, { recursive: true, force: true }); }
   return { name, path: destination };
+}
+
+export function installBundledSkill(
+  name: unknown,
+  bundledRoot: string,
+  destinationRoot = standardSkillRoot(),
+): Promise<{ name: string; path: string }> {
+  if (!isBundledSkillName(name)) {
+    return Promise.reject(new Error('未知的随应用技能'));
+  }
+  return installLocalSkill(join(bundledRoot, name), destinationRoot);
 }
