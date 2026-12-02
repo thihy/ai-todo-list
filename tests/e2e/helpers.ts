@@ -80,10 +80,10 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
     // Chromium. Software rendering keeps UI assertions deterministic without
     // changing production hardware acceleration.
     args: [
-      ...(launchesRepositoryEntry ? ['.'] : []),
       `--user-data-dir=${userDataDir}`,
       '--disable-gpu',
       '--no-sandbox',
+      ...(launchesRepositoryEntry ? ['.'] : []),
     ],
     env,
   });
