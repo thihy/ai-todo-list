@@ -319,6 +319,8 @@ export const MarkdownEditor: React.FC<{
   const closeFind = useCallback((): void => {
     setSearchOpen(false);
     textareaRef.current?.focus();
+  }, []);
+
   const syncScroll = useCallback((
     source: 'editor' | 'preview',
     from: HTMLElement | null,
@@ -332,6 +334,8 @@ export const MarkdownEditor: React.FC<{
     to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
     scrollSyncSourceRef.current = source;
     requestAnimationFrame(() => { scrollSyncSourceRef.current = null; });
+  }, []);
+
   const onTaskToggle = useCallback((item: { checked: boolean; sourceOffset: number }): void => {
     setMd(current => {
       const next = toggleTaskCheckbox(current, item.sourceOffset, item.checked);
@@ -861,8 +865,8 @@ export const MarkdownEditor: React.FC<{
             markdown={md}
             scrollRef={previewRef}
             onScroll={event => syncScroll('preview', event.currentTarget, textareaRef.current)}
+            onTaskToggle={onTaskToggle}
           />
-          <Preview markdown={md} onTaskToggle={onTaskToggle} />
         )}
       </div>
 
@@ -1000,11 +1004,6 @@ const PREVIEW_LABELS: MarkdownLabels = {
   footnotes: '脚注',
 };
 
-const Preview: React.FC<{
-  markdown: string;
-  scrollRef?: React.RefObject<HTMLDivElement>;
-  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
-}> = ({ markdown, scrollRef, onScroll }) => {
 function toggleTaskCheckbox(
   markdown: string,
   sourceOffset: number,
@@ -1024,8 +1023,10 @@ function toggleTaskCheckbox(
 
 const Preview: React.FC<{
   markdown: string;
+  scrollRef?: React.RefObject<HTMLDivElement>;
+  onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
-}> = ({ markdown, onTaskToggle }) => {
+}> = ({ markdown, scrollRef, onScroll, onTaskToggle }) => {
   const [image, setImage] = useState<{ src: string; alt: string }>();
   // MarkdownText does GFM + KaTeX + Shiki highlighting out of the box, with
   // mermaid support added by the caller via a custom plugin if needed. We
