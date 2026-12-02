@@ -33,6 +33,13 @@ export interface MarkdownFileMentions {
     | undefined;
 }
 
+export interface MarkdownOutlineItem {
+  id: string;
+  text: string;
+  depth: number;
+  line: number;
+}
+
 const defaults: MarkdownLabels = {
   code: { copyLabel: '复制', copiedLabel: '已复制' },
   footnotes: '脚注',
@@ -163,9 +170,37 @@ interface MarkdownNode {
   start?: number;
   checked?: boolean | null;
   align?: Array<'left' | 'right' | 'center' | null>;
+  id?: string;
   position?: {
-    start?: { offset?: number };
+    start?: { offset?: number; line?: number };
   };
+}
+
+function headingText(node: MarkdownNode): string {
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value ?? '';
+  return (node.children ?? []).map(headingText).join('');
+}
+
+export function extractMarkdownOutline(
+  text: string,
+  idPrefix = 'md-heading',
+): MarkdownOutlineItem[] {
+  const tree = fromMarkdown(text, {
+    extensions: [gfm(), math()],
+    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+  }) as unknown as MarkdownNode;
+  const headings: MarkdownNode[] = [];
+  const collect = (node: MarkdownNode): void => {
+    if (node.type === 'heading') headings.push(node);
+    node.children?.forEach(collect);
+  };
+  collect(tree);
+  return headings.map((node, index) => ({
+    id: `${idPrefix}-${index}`,
+    text: headingText(node).trim() || '(未命名标题)',
+    depth: node.depth ?? 1,
+    line: node.position?.start?.line ?? 1,
+  }));
 }
 
 function MathText({ value, display }: { value: string; display: boolean }) {
@@ -194,6 +229,7 @@ export const MarkdownText = memo(function MarkdownText({
   fileMentions,
   pathImages,
   onTaskToggle,
+  headingAnchorPrefix,
 }: {
   text: string;
   streaming?: boolean;
@@ -201,6 +237,7 @@ export const MarkdownText = memo(function MarkdownText({
   fileMentions?: MarkdownFileMentions;
   pathImages?: MarkdownPathImages;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
+  headingAnchorPrefix?: string;
 }) {
   const tree = useMemo(
     () =>
@@ -220,6 +257,14 @@ export const MarkdownText = memo(function MarkdownText({
     node.children?.forEach(collect);
   };
   collect(tree);
+  let headingIndex = 0;
+  const assignHeadingIds = (node: MarkdownNode): void => {
+    if (headingAnchorPrefix && node.type === 'heading') {
+      node.id = `${headingAnchorPrefix}-${headingIndex++}`;
+    }
+    node.children?.forEach(assignHeadingIds);
+  };
+  assignHeadingIds(tree);
   const safeLink = (url: string) => /^(https?:\/\/|mailto:)/i.test(url);
   const render = (node: MarkdownNode, key: string): ReactNode => {
     const children = node.children?.map((child, index) => render(child, `${key}-${index}`));
@@ -233,7 +278,7 @@ export const MarkdownText = memo(function MarkdownText({
         return <p key={key}>{children}</p>;
       case 'heading': {
         const Tag = `h${Math.min(6, Math.max(1, node.depth ?? 1))}` as 'h1';
-        return <Tag key={key}>{children}</Tag>;
+        return <Tag key={key} id={node.id}>{children}</Tag>;
       }
       case 'strong':
         return <strong key={key}>{children}</strong>;
