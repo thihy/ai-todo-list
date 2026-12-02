@@ -470,12 +470,19 @@ export interface SettingsGetRes extends AISettings {
   /** AI 助手「对话列表」容量上限。0 = 不限。默认 100。
    *  See PersistedSettings#maxConversations. */
   maxConversations: number;
+  /** Selected PowerPoint template. A future .pptx document copies this file. */
+  pptTemplatePath: string | null;
+  pptTemplateName: string | null;
   /** Effective directory shared by AI file tools and composer attachments. */
   aiWorkspaceDir: string;
 }
 export interface SettingsChooseDataDirRes {
   /** Chosen path, or null if the user cancelled the dialog. */
   path: string | null;
+}
+export interface SettingsPptTemplateRes {
+  path: string | null;
+  fileName: string | null;
 }
 
 // ----- tag catalog (config-file backed since v35) -----
@@ -736,6 +743,8 @@ export interface IpcRegistry {
   // delivered via the renderer-side `useAppEvent` hook.)
 
   'settings.get': IpcChannel<SettingsGetReq, IpcResult<SettingsGetRes>>;
+  'settings.choosePptTemplate': IpcChannel<undefined, IpcResult<SettingsPptTemplateRes>>;
+  'settings.clearPptTemplate': IpcChannel<undefined, IpcResult<SettingsPptTemplateRes>>;
   'settings.checkSandbox': IpcChannel<undefined, IpcResult<SandboxDiagnostic>>;
   'settings.pickSandboxDirectories': IpcChannel<undefined, IpcResult<string[]>>;
   'settings.set': IpcChannel<SettingsSetReq, IpcResult<SettingsGetRes>>;

@@ -29,6 +29,8 @@ it('publishes the PPT Master workflow as a skill backed by the GenOffice MCP', (
   const skill = pack.skills?.[0];
   expect(skill?.instructions).toBeUndefined();
   expect(pack.prompts?.[0]?.content).toContain('加载 office_ppt_master 技能');
+  expect(pack.prompts?.[0]?.content).toContain('当前 PPT 已有母版和版式时，它们是默认设计源');
+  expect(pack.prompts?.[0]?.content).toContain('deck.layouts()');
 
   expect(pack.mcpServers?.[0]).toMatchObject({
     id: 'editor-office-mcp',
@@ -51,5 +53,6 @@ it('keeps an inline fallback when the installed skill resource is unavailable', 
     source: 'plugin:office',
     instructions: expect.stringContaining('PPT Master 6.10.1'),
   });
+  expect(pack.skills?.[0]?.instructions).toContain('当前 PPT 已有母版时');
   expect(pack.skills?.[0]?.filePath).toBeUndefined();
 });

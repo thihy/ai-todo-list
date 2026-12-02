@@ -283,6 +283,92 @@ const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => (
   </div>
 );
 
+const PptTemplatePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
+  const [busy, setBusy] = useState<'choose' | 'clear' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeError, setNoticeError] = useState(false);
+
+  const choose = async (): Promise<void> => {
+    setBusy('choose');
+    setNotice(null);
+    setNoticeError(false);
+    try {
+      const result = await window.todoList.settings.choosePptTemplate();
+      if (!result.ok) throw new Error(result.message ?? '选择 PPT 模板失败');
+      if (result.data.fileName) setNotice(`已选择「${result.data.fileName}」。`);
+    } catch (error) {
+      setNoticeError(true);
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const clear = async (): Promise<void> => {
+    setBusy('clear');
+    setNotice(null);
+    setNoticeError(false);
+    try {
+      const result = await window.todoList.settings.clearPptTemplate();
+      if (!result.ok) throw new Error(result.message ?? '移除 PPT 模板失败');
+      setNotice('已恢复使用空白演示文稿。');
+    } catch (error) {
+      setNoticeError(true);
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="settings-pane">
+      <Field
+        label="PowerPoint 模板"
+        hint="选择一个 .pptx 文件。之后从任意任务新建 PowerPoint 文档时，都会复制此模板作为起点。模板中的现有幻灯片、母版和主题都会保留。"
+      >
+        <div className="row">
+          <input
+            className="input mono"
+            value={data.pptTemplatePath ?? ''}
+            placeholder="未选择，使用空白演示文稿"
+            readOnly
+            aria-label="当前 PowerPoint 模板"
+          />
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null}
+            onClick={() => void choose()}
+          >
+            <IconFolder size={16} />
+            {busy === 'choose' ? '选择中…' : '选择模板…'}
+          </button>
+          {data.pptTemplatePath && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={busy !== null}
+              aria-label="移除 PowerPoint 模板"
+              onClick={() => void clear()}
+            >
+              <IconTrash size={16} /> 移除
+            </button>
+          )}
+        </div>
+      </Field>
+      <p className="muted">模板只影响之后新建的文档，不会改动已经创建的文件。</p>
+      {notice && (
+        <div
+          className={`notice${noticeError ? ' notice--error' : ''}`}
+          role={noticeError ? 'alert' : 'status'}
+        >
+          {notice}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
   const toast = useToastBus();
   const [apiKey, setApiKey] = useState('');
@@ -1587,6 +1673,7 @@ const SETTINGS_SECTION_ADAPTERS: Readonly<
   'current/settings-tags': () => <TagManagementPane />,
   'current/settings-links': () => <LinkSettingsPane />,
   'current/settings-document-plugins': () => <DocumentPluginsPane />,
+  'current/settings-ppt-template': ({ data }) => <PptTemplatePane data={data} />,
   'current/settings-reminder': ({ data, patchWithToast }) => (
     <ReminderPane data={data} patch={patchWithToast} />
   ),

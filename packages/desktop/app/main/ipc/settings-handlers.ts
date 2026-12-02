@@ -1,13 +1,49 @@
 import { cpSync, mkdirSync, readdirSync } from 'node:fs';
+import { basename } from 'node:path';
 import { app as electronApp, BrowserWindow, dialog } from 'electron';
 import type { SettingsStore } from '../settings/store';
 import { validateCalendarDate, validateCalendarMark } from '../settings/calendar';
+import { readPptxTemplate } from '../files/office-templates';
 import { logger } from '../logger';
 import { pickDirectory } from './pick-directory';
 import { failResult, okResult, register } from './router';
 
 export function registerSettingsHandlers(store: SettingsStore, oldRootDir: string): void {
   register('settings.get', () => Promise.resolve(okResult(store.publicView())));
+  register('settings.choosePptTemplate', async (event) => {
+    try {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: '选择 PowerPoint 模板',
+        properties: ['openFile'] as Array<'openFile'>,
+        filters: [{ name: 'PowerPoint 演示文稿', extensions: ['pptx'] }],
+      };
+      const selected = owner
+        ? await dialog.showOpenDialog(owner, options)
+        : await dialog.showOpenDialog(options);
+      if (selected.canceled || !selected.filePaths[0]) {
+        return okResult({ path: null, fileName: null });
+      }
+      const path = selected.filePaths[0];
+      if (!path.toLowerCase().endsWith('.pptx')) {
+        return failResult('ppt_template_invalid', '请选择 .pptx 文件作为 PowerPoint 模板。');
+      }
+      await readPptxTemplate(path);
+      store.patch({ pptTemplatePath: path });
+      emitSettingsChanged();
+      return okResult({ path, fileName: basename(path) });
+    } catch (error) {
+      return failResult(
+        'ppt_template_invalid',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  });
+  register('settings.clearPptTemplate', () => {
+    store.patch({ pptTemplatePath: null });
+    emitSettingsChanged();
+    return okResult({ path: null, fileName: null });
+  });
   register('settings.pickSandboxDirectories', async (event) => {
     try {
       const owner = BrowserWindow.fromWebContents(event.sender);

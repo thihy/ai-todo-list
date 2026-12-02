@@ -193,6 +193,8 @@ const api: TodoListApi = {
   },
   settings: {
     get: () => invoke('settings.get', undefined as never),
+    choosePptTemplate: () => invoke('settings.choosePptTemplate', undefined as never),
+    clearPptTemplate: () => invoke('settings.clearPptTemplate', undefined as never),
     checkSandbox: () => invoke('settings.checkSandbox', undefined as never),
     pickSandboxDirectories: () => invoke('settings.pickSandboxDirectories', undefined as never),
     set: (patch: SettingsPatchArgs) => invoke('settings.set', patch),

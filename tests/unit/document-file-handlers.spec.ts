@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
-import { officeFileTypes } from '../../packages/desktop/app/main/files/office-templates';
+import {
+  createOfficeTemplate,
+  officeFileTypes,
+} from '../../packages/desktop/app/main/files/office-templates';
 import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
 import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import {
@@ -51,6 +54,7 @@ vi.mock('../../packages/desktop/app/main/logger', () => ({ logger: { info: vi.fn
 describe('local document and link IPC', () => {
   let root: string; let taskId: string; let taskDir: string; let links: LinkStore;
   let taskMeta: TaskMetaStore;
+  let pptTemplatePath: string | null;
   const describeVersion = vi.fn();
   const officeAvailable = vi.fn(() => true);
   const call = (name: string, req: any) => harness.handlers.get(name)!({ sender: {} }, req);
@@ -65,6 +69,7 @@ describe('local document and link IPC', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     harness.baseline = null;
+    pptTemplatePath = null;
     root = mkdtempSync(join(tmpdir(), 'document-ipc-'));
     const todosDir = join(root, 'todos');
     taskMeta = new TaskMetaStore(todosDir);
@@ -110,6 +115,9 @@ describe('local document and link IPC', () => {
       importers,
       documentEditors,
       officeAvailable,
+      undefined,
+      undefined,
+      () => pptTemplatePath,
     );
   });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
@@ -142,6 +150,33 @@ describe('local document and link IPC', () => {
     const files = readdirSync(taskDir);
     expect(await call('document.create', { todoId: taskId, kind: 'docx' })).toMatchObject({ ok: false });
     expect(readdirSync(taskDir)).toEqual(files);
+  });
+  it('copies the selected PowerPoint template when creating a PPTX document', async () => {
+    const templatePath = join(root, '品牌模板.pptx');
+    const template = await JSZip.loadAsync(await createOfficeTemplate('pptx'));
+    const presentationPath = 'ppt/presentation.xml';
+    const presentation = await template.file(presentationPath)!.async('string');
+    template.file(
+      presentationPath,
+      presentation.replace('</p:presentation>', '<!-- custom-template --></p:presentation>'),
+    );
+    const templateBytes = await template.generateAsync({ type: 'nodebuffer' });
+    writeFileSync(templatePath, templateBytes);
+    pptTemplatePath = templatePath;
+
+    const created = await call('document.create', { todoId: taskId, kind: 'pptx' });
+    expect(created).toMatchObject({ ok: true });
+    const createdPath = join(taskDir, created.data.fileName);
+    expect(readFileSync(createdPath).equals(templateBytes)).toBe(true);
+    const pack = await JSZip.loadAsync(readFileSync(createdPath));
+    expect(await pack.file(presentationPath)!.async('string')).toContain('custom-template');
+
+    pptTemplatePath = join(root, 'missing.pptx');
+    const before = readdirSync(taskDir);
+    const failed = await call('document.create', { todoId: taskId, kind: 'pptx' });
+    expect(failed).toMatchObject({ ok: false, code: 'document_create_failed' });
+    expect(failed.message).toContain('PPT 模板不存在');
+    expect(readdirSync(taskDir)).toEqual(before);
   });
   it('keeps the mind map UUID through a rename and rejects online version descriptions', async () => {
     const created = await call('document.create', { todoId: taskId, kind: 'mindmap' });

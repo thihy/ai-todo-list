@@ -267,7 +267,10 @@ export async function startOfficeMcpServer(
       {
         title: '编辑当前 PPT 演示文稿',
         description:
-          '通过 GenOffice presentation/v1 受限程序事务修改当前可见 PPT。必须传入 slides_read_presentation 返回的 revision；程序运行期间若文稿变化，GenOffice 会拒绝覆盖。成功后结果已写回当前文件并返回新 revision。',
+          '通过 GenOffice presentation/v1 受限程序事务修改当前可见 PPT。复用已有母版时优先使用 deck.layouts() 返回的版式路径，'
+          + '并通过 deck.duplicateSlide() 或 deck.addSlide({ layout }) 沿用现有版式。'
+          + '必须传入 slides_read_presentation 返回的 revision；程序运行期间若文稿变化，GenOffice 会拒绝覆盖。'
+          + '成功后结果已写回当前文件并返回新 revision。',
         inputSchema: {
           session: z.string().min(1).describe('office_inspect 返回的会话 ID'),
           revision: z.string().min(1).describe('slides_read_presentation 返回的 revision'),
@@ -295,6 +298,8 @@ export async function startOfficeMcpServer(
           + '指标、原生图表、原生表格、引言和结束页，并自动应用 PPT Master 的层级、'
           + '留白、字体角色和主次色规则。必须传入 slides_read_presentation 返回的 revision；'
           + 'mode=replace 会重建当前演示文稿，mode=append 会追加页面。'
+          + '当前文档已有母版/版式时，优先沿用现有视觉系统并保留第 1 页作为母版锚点；'
+          + '除非用户明确要求，不要用内置主题覆盖已有母版。'
           + '返回值包含 GenOffice 的结构与排版 validation，发现高风险问题时应修正演示文稿计划后重试。',
         inputSchema: {
           session: z.string().min(1).describe('office_inspect 返回的会话 ID'),

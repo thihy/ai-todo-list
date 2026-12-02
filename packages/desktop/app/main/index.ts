@@ -649,6 +649,7 @@ function bootstrap(userDataDir: string): void {
           () => pluginPackages.available('office'),
           openOffice,
           closeOffice,
+          () => settings.get().pptTemplatePath,
         );
         registerAppLinkHandlers(appLinks, links);
         registerLinkHandlers();
