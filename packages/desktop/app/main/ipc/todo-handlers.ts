@@ -189,9 +189,12 @@ export function registerTodoHandlers(
     }
   });
 
-  register('todo.search', (_e, req) => {
+  register('todo.search', async (_e, req) => {
     try {
-      return Promise.resolve(okResult(repo.search(req.query, req.limit ?? 50)));
+      const result = await repo.searchDetailed(req.query, req.limit ?? 50, {
+        filters: req.filters,
+      });
+      return okResult(result);
     } catch (err) {
       return Promise.resolve(failResult('search_failed', (err as Error).message));
     }

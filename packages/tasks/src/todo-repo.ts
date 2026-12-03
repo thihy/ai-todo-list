@@ -10,6 +10,7 @@ export class TodoRepo extends TaskRepo {
       store: TaskMetaStore;
       progressLog?: TaskRepoDeps['progressLog'];
       documentFileTypes?: TaskRepoDeps['documentFileTypes'];
+      rgPath?: TaskRepoDeps['rgPath'];
     },
   ) {
     if (!deps?.store) {
@@ -19,6 +20,7 @@ export class TodoRepo extends TaskRepo {
       store: deps.store,
       progressLog: deps.progressLog,
       documentFileTypes: deps.documentFileTypes,
+      rgPath: deps.rgPath,
       onTagsAttached,
     });
   }

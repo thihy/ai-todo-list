@@ -18,7 +18,11 @@ describe('SDK business tools', () => {
   async function fixture(allowed = true, withAutomation = true) {
     let row: unknown;
     const create = vi.fn((args: unknown) => { row = { id: 'fixture-task-id', ...args as object }; return row; });
-    const search = vi.fn(() => []);
+    const searchDetailed = vi.fn(async () => ({
+      hits: [],
+      facets: { status: [], priority: [], tags: [], scope: [] },
+      total: 0,
+    }));
     const authorize = vi.fn(async () => allowed);
     const automation = {
       available: true,
@@ -28,7 +32,7 @@ describe('SDK business tools', () => {
       startRun: vi.fn(),
     };
     const deps = {
-      repo: { create, search, get: () => row },
+      repo: { create, searchDetailed, get: () => row },
       settings: {},
       conversations: {},
       drawings: {},
@@ -61,7 +65,7 @@ describe('SDK business tools', () => {
       async blocks => blocks as never,
       services,
     );
-    return { tools, runtime, create, search, authorize, automation };
+    return { tools, runtime, create, searchDetailed, authorize, automation };
   }
   it('keeps required and optional business parameters in SDK schemas', () => {
     const schema = businessParameterSchema({ title: { type: 'string', required: true }, priority: { type: 'string' } });
@@ -107,10 +111,13 @@ describe('SDK business tools', () => {
     await expect(tool.execute('call', { title: '测试' }, new AbortController().signal, undefined, {} as never))
       .rejects.toThrow('is not active');
   });
-  it('includes metadata when searching from the AI tool', async () => {
-    const { tools, search } = await fixture();
+  it('includes metadata and archived scope when searching from the AI tool', async () => {
+    const { tools, searchDetailed } = await fixture();
     await tools.find(tool => tool.name === 'todo_search')!.execute('call', { query: 'ACME-42' }, new AbortController().signal, undefined, {} as never);
-    expect(search).toHaveBeenCalledWith('ACME-42', 20, { includeMetadata: true });
+    expect(searchDetailed).toHaveBeenCalledWith('ACME-42', 20, {
+      includeMetadata: true,
+      filters: { scope: 'all' },
+    });
   });
 
   it('uses the task-directory relative path for Markdown document history', async () => {

@@ -84,7 +84,7 @@ const api: TodoListApi = {
     restore: (id) => invoke('todo.restore', { id }),
     move: (id, parentId, beforeId) => invoke('todo.move', { id, parentId, beforeId }),
     batchUpdate: (ids, patch) => invoke('todo.batchUpdate', { ids, patch }),
-    search: (q, limit) => invoke('todo.search', { query: q, limit }),
+    search: (q, limit, filters) => invoke('todo.search', { query: q, limit, filters }),
     stats: (windowDays) => invoke('todo.stats', { windowDays }),
     setSelectedDoc: (todoId, tabId) => invoke('todo.setSelectedDoc', { todoId, tabId }),
   },

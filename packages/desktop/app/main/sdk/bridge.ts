@@ -222,7 +222,11 @@ export class JsonRpcBridge {
       case 'todo.update': return this.sdk.todo.update(args.id as string, args.patch as never);
       case 'todo.delete': this.sdk.todo.delete(args.id as string); return { ok: true };
       case 'todo.restore': this.sdk.todo.restore(args.id as string); return { ok: true };
-      case 'todo.search': return this.sdk.todo.search(args.query as string, args.limit as number | undefined);
+      case 'todo.search': return this.sdk.todo.search(
+        args.query as string,
+        args.limit as number | undefined,
+        args.filters as never,
+      );
       case 'todo.stats': return this.sdk.todo.stats(args.windowDays as number | undefined);
       case 'content.readBody': return this.sdk.content.readBody(args.id as string);
       case 'content.writeBody': return this.sdk.content.writeBody(args.id as string, args.markdown as string, args.expectVersion as number | undefined);

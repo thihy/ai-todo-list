@@ -27,6 +27,7 @@ import {
 import { TaskWorkService } from './files/task-work-service';
 import { officeMediaSchemes } from '../shared/network-policy';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
 import { createAutomationRuntimePlugin } from './automation/service';
@@ -142,6 +143,18 @@ if (!app.isPackaged && process.env['ELECTRON_REMOTE_DEBUG'] !== '0') {
 const allowMulti = process.env['ELECTRON_ALLOW_MULTI_INSTANCE'] === '1';
 let toggleFloatingWindow: (() => void) | undefined;
 let pendingFloatingToggle = process.argv.includes('--toggle-floating');
+
+function resolveRipgrepPath(): string | undefined {
+  if (process.platform !== 'win32' || process.arch !== 'x64') return undefined;
+  try {
+    const require = createRequire(import.meta.url);
+    const packagePath = require.resolve('@vscode/ripgrep-win32-x64/package.json');
+    const rgPath = join(packagePath, '..', 'bin', 'rg.exe');
+    return existsSync(rgPath) ? rgPath : undefined;
+  } catch {
+    return undefined;
+  }
+}
 if (allowMulti) {
   logger.warn('ELECTRON_ALLOW_MULTI_INSTANCE=1 — 单实例锁已禁用,可启动多个窗口');
 }
@@ -476,6 +489,7 @@ function bootstrap(userDataDir: string): void {
         store: taskMeta,
         progressLog,
         documentFileTypes: () => documentEditors.catalogFileTypes(),
+        rgPath: resolveRipgrepPath(),
       });
 
       const work = new TaskWorkService(taskMeta, () => broadcastDataChanged('todos'));

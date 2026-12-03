@@ -280,6 +280,16 @@ export const DocumentsView: React.FC<{
     if (tabs.length === 0) return;
     if (!effectiveSelected) { setSelected(tabId(tabs[0]!)); return; }
     if (tabs.some(t => tabId(t) === effectiveSelected)) return;
+    const requestedFileName = effectiveSelected.startsWith('d:')
+      ? effectiveSelected.slice(2)
+      : null;
+    const requestedTab = requestedFileName
+      ? tabs.find(tab => tab.fileName === requestedFileName)
+      : undefined;
+    if (requestedTab) {
+      setSelected(tabId(requestedTab));
+      return;
+    }
     const remapped = selectedFileName.current
       ? tabs.find(tab => tab.fileName === selectedFileName.current)
       : undefined;

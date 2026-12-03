@@ -152,4 +152,18 @@ describe('Cordis platform services', () => {
     logging.info('persisted after console failure');
     expect(readFileSync(join(directory, 'todo-list.log'), 'utf8')).toContain('persisted after console failure');
   });
+
+  it('keeps file logging alive when the default console sink throws', () => {
+    const directory = temporaryDirectory();
+    const logging = new PrivacySafeLoggingService({
+      logDirectory: directory,
+      logFileName: 'todo-list.log',
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {
+      throw new Error('EPIPE: broken pipe, write');
+    });
+
+    expect(() => logging.info('persisted')).not.toThrow();
+    expect(readFileSync(join(directory, 'todo-list.log'), 'utf8')).toContain('persisted');
+  });
 });
