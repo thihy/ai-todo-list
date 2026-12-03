@@ -89,8 +89,7 @@
   },
   "optionalDependencies": {
     "@img/sharp-win32-x64": "0.35.4",
-    "@koromix/koffi-win32-x64": "3.2.1",
-    "@vscode/ripgrep-win32-x64": "1.18.0"
+    "@koromix/koffi-win32-x64": "3.2.1"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -155,11 +154,7 @@
       "!**/node_modules/@img/sharp-webcontainers-wasm32/**",
       "!**/node_modules/@img/sharp-freebsd-*/**",
       "!**/node_modules/@img/sharp-win32-ia32/**",
-      "!**/node_modules/@img/sharp-win32-arm64/**",
-      "!**/node_modules/@vscode/ripgrep-darwin-*/**",
-      "!**/node_modules/@vscode/ripgrep-linux-*/**",
-      "!**/node_modules/@vscode/ripgrep-win32-arm64/**",
-      "!**/node_modules/@vscode/ripgrep-win32-ia32/**"
+      "!**/node_modules/@img/sharp-win32-arm64/**"
     ],
     "extraResources": [
       {
@@ -182,6 +177,10 @@
       {
         "from": "resources/ai",
         "to": "ai"
+      },
+      {
+        "from": "OPEN_SOURCE.md",
+        "to": "licenses/OPEN_SOURCE.md"
       },
       {
         "from": "resources/tray.png",
