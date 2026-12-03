@@ -1,8 +1,8 @@
 # 开源软件清单 / Open-source software inventory
 
-清单涵盖应用的直接运行时依赖、可选平台包，以及随应用构建交付的 Electron、Simple Mind Map 和基于 PPT Master 修改的 GenOffice 演示文稿工作流。包版本来自 pnpm 锁文件，许可证表达式来自对应版本的包元数据；PPT Master 使用固定到 GenOffice 集成基线的上游版本。
+清单涵盖应用的直接运行时依赖、可选平台包、预置搜索二进制，以及随应用构建交付的 Electron、Simple Mind Map 和基于 PPT Master 修改的 GenOffice 演示文稿工作流。包版本来自 pnpm 锁文件，许可证表达式来自对应版本的包元数据；预置搜索二进制使用固定的上游发行版本，PPT Master 使用固定到 GenOffice 集成基线的上游版本。
 
-This inventory covers direct runtime dependencies, optional platform packages, and Electron, Simple Mind Map, and the GenOffice presentation workflow adapted from PPT Master that ship with the application. Package versions follow the pnpm lockfile and license expressions follow the resolved package metadata. PPT Master is pinned to the upstream release used by the GenOffice integration baseline.
+This inventory covers direct runtime dependencies, optional platform packages, bundled search binaries, and Electron, Simple Mind Map, and the GenOffice presentation workflow adapted from PPT Master that ship with the application. Package versions follow the pnpm lockfile and license expressions follow the resolved package metadata. Bundled search binaries use fixed upstream releases, and PPT Master is pinned to the upstream release used by the GenOffice integration baseline.
 
 | 软件包 / Package | 版本 / Version | 许可证 / License |
 | --- | --- | --- |
@@ -16,7 +16,6 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 | `@microsoft/mxc-sdk` | `1.0.1` | `MIT` |
 | `@modelcontextprotocol/sdk` | `1.32.2` | `MIT` |
 | `@shikijs/langs` | `4.4.3` | `MIT` |
-| `@vscode/ripgrep-win32-x64` | `1.18.0` | `MIT` |
 | `@xmldom/xmldom` | `0.8.15` | `MIT` |
 | `anser` | `2.3.5` | `MIT` |
 | `clsx` | `2.1.1` | `MIT` |
@@ -25,6 +24,7 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 | `dompurify` | `3.4.15` | `(MPL-2.0 OR Apache-2.0)` |
 | `electron` | `44.10.1` | `MIT` |
 | `elkjs` | `0.12.1` | `EPL-2.0 OR GPL-3.0-or-later` |
+| `fd` | `10.5.2` | `MIT OR Apache-2.0` |
 | `gray-matter` | `4.0.3` | `MIT` |
 | `jszip` | `3.10.2` | `(MIT OR GPL-3.0-or-later)` |
 | `katex` | `0.16.47` | `MIT` |
@@ -48,11 +48,31 @@ This inventory covers direct runtime dependencies, optional platform packages, a
 | `re2js` | `2.9.1` | `MIT` |
 | `react` | `18.3.1` | `MIT` |
 | `react-dom` | `18.3.1` | `MIT` |
+| `ripgrep` | `15.0.0` | `MIT OR Unlicense` |
 | `shiki` | `4.4.3` | `MIT` |
 | `simple-mind-map` | `0.14.0-fix.3` | `MIT` |
 | `ulid` | `2.4.0` | `MIT` |
 | `zod` | `3.25.76` | `MIT` |
 | `zustand` | `5.0.15` | `MIT` |
+
+## 预置 AI 搜索二进制 / Bundled AI search binaries
+
+`fd.exe` 和 `rg.exe` 是未经修改的官方 Windows x64 发行二进制，源代码树中固定存放在 `resources/ai/bin/`，并通过 `resources/ai` 资源目录随安装包交付。AI 工具优先使用这些文件，不再在运行时从网络下载搜索工具。
+
+`fd.exe` and `rg.exe` are unmodified official Windows x64 release binaries. They are pinned in `resources/ai/bin/` and shipped with the installer through the `resources/ai` resource directory. AI tools prefer these files and do not download search tools at runtime.
+
+本清单与上述许可证文本随安装包交付；清单位于 `resources/licenses/OPEN_SOURCE.md`，搜索工具许可证位于 `resources/ai/licenses/`。
+
+| 二进制 / Binary | 版本 / Version | 许可证 / License | 来源 / Source | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `fd.exe` | `10.5.2` | `MIT OR Apache-2.0` | https://github.com/sharkdp/fd/releases/tag/v10.5.2 | `2FE8ED92C57E0D1B3A84B66CF69EC8FAC15330D0012147A64B4BE521BBDDFA83` |
+| `rg.exe` | `15.0.0` | `MIT OR Unlicense` | https://github.com/BurntSushi/ripgrep/releases/tag/15.0.0 | `A286EA6F4D0D8C1C6C2234728CF2D96AFCF371C550086C11E1EA28730DCFB418` |
+
+- [fd MIT license](./resources/ai/licenses/fd-MIT.txt)
+- [fd Apache-2.0 license](./resources/ai/licenses/fd-APACHE-2.0.txt)
+- [ripgrep MIT license](./resources/ai/licenses/ripgrep-MIT.txt)
+- [ripgrep Unlicense](./resources/ai/licenses/ripgrep-UNLICENSE.txt)
+- [ripgrep dual-license notice](./resources/ai/licenses/ripgrep-COPYING.txt)
 
 - [Simple Mind Map license](./packages/desktop/app/renderer/public/licenses/simple-mind-map.txt)
 - [GenOffice](https://gitcode.com/IntelliOS/GenOffice) © 2026 Mainfunc, Inc.。OpenDesk Office 集成包 © 2026 BitClub。许可证与上游声明随发行包提供，位于 `licenses/opendesk-office/LICENSE` 和 `licenses/opendesk-office/NOTICE`。
