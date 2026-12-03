@@ -42,6 +42,7 @@ export function normalizeAssistantBlocks(
         kind: 'tool-call',
         callId: block.callId,
         name: block.name,
+        ...(block.toolTitle ? { toolTitle: block.toolTitle } : {}),
         args: block.args,
         argsKnown: block.argsKnown,
         result: block.result,

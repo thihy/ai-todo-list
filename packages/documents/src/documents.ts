@@ -37,7 +37,7 @@ export interface ImportedDocument {
   content: string;
 }
 
-export function fileVersion(content: string): number {
+export function fileVersion(content: string | Uint8Array): number {
   return parseInt(createHash('sha256').update(content).digest('hex').slice(0, 12), 16);
 }
 
@@ -114,6 +114,7 @@ export class DocumentStore {
     dir: string,
     kind: string,
     title?: string | null,
+    initialBytes?: Uint8Array,
   ): TaskFileEntry {
     const descriptor = this.files.fileTypeByKind(kind);
     if (!descriptor) throw new Error(`文档类型 ${kind} 未注册`);
@@ -123,10 +124,10 @@ export class DocumentStore {
     return this.createFile(
       dir,
       noteFileName(label).replace(/\.md$/i, extension),
-      descriptor.initialContent?.(label) ?? '',
+      initialBytes ?? descriptor.initialContent?.(label) ?? '',
     );
   }
-  private createFile(dir: string, requestedName: string, content: string): TaskFileEntry {
+  private createFile(dir: string, requestedName: string, content: string | Uint8Array): TaskFileEntry {
     const name = allocateFileName(dir, requestedName, this.takenNames(dir));
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, name), content, { encoding: 'utf8', flag: 'wx' });
@@ -211,7 +212,7 @@ export class DocumentStore {
     // 版本记录块在文件内部，改名 = 搬文件，记录自己跟着走，不用另搬。
     return target;
   }
-  writeToFile(dir: string, name: string, content: string): void {
+  writeToFile(dir: string, name: string, content: string | Uint8Array): void {
     this.assertName(name);
     mkdirSync(dir, { recursive: true });
     const target = join(dir, name);
@@ -235,6 +236,27 @@ export class DocumentStore {
       this.files.invalidate(dir);
     }
   }
+  listTaskFiles(id: ULID): TaskFileEntry[] {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    this.ensureDefaultDocs(id, directory);
+    return this.listFiles(directory);
+  }
+  taskDirFor(id: ULID): string {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    return directory;
+  }
+  createNoteForTask(id: ULID, title?: string | null): TaskFileEntry {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    return this.createNoteFile(directory, title);
+  }
+  removeTaskFile(id: ULID, name: string): void {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    this.removeFile(directory, name);
+  }
   read(id: ULID, name: string, dir?: string): { content: string; version: number } {
     this.assertName(name);
     const codec = this.codecFor(name);
@@ -244,6 +266,18 @@ export class DocumentStore {
     // 版本记录块是文件自己的一部分，对上层只暴露正文。
     const { body } = splitVersions(raw, codec);
     return { content: body, version: fileVersion(body) };
+  }
+  readBinary(dir: string, name: string): { bytes: Buffer; version: number } {
+    this.assertName(name);
+    const bytes = readFileSync(join(dir, name));
+    return { bytes, version: fileVersion(bytes) };
+  }
+  saveBinary(dir: string, name: string, bytes: Uint8Array, expected: number): { version: number; updatedAt: number } {
+    const current = this.readBinary(dir, name).version;
+    // 在同一次主进程操作中检查磁盘版本并写回，避免覆盖其他编辑会话的修改。
+    if (expected !== current) throw new Error(`version_conflict: expected ${expected}, current ${current}`);
+    this.writeToFile(dir, name, bytes);
+    return { version: fileVersion(bytes), updatedAt: Date.now() };
   }
   saveContent(dir: string, _id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
     this.assertName(name);
@@ -260,6 +294,11 @@ export class DocumentStore {
     this.writeToFile(dir, name, joinVersions(body, versions, codec));
     const updatedAt = Date.now();
     return { version: fileVersion(body), updatedAt };
+  }
+  saveTaskContent(id: ULID, name: string, content: string, expected?: number): { version: number; updatedAt: number } {
+    const directory = this.resolveTaskDir?.(id);
+    if (!directory) throw new Error('task_directory_required');
+    return this.saveContent(directory, id, name, content, expected);
   }
 }
 

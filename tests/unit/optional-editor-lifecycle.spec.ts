@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolve } from 'node:path';
 import {
   APP_SERVICE_KEYS,
   type AICapabilityPack,
@@ -99,6 +100,10 @@ describe('optional editor lifecycle', () => {
                 return () => listeners.delete(listener);
               },
             },
+            resolveResource: relativePath =>
+              installed
+                ? resolve('packages/plugin-editor-drawing', relativePath)
+                : null,
             storage: {
               resolveTaskDir: () => 'unused',
               files: new TaskFileIndex(
@@ -138,6 +143,17 @@ describe('optional editor lifecycle', () => {
       expect(editors.isAvailable('drawing')).toBe(true);
       expect(activePack?.mcpServers?.map(server => server.id))
         .toEqual(['editor-drawing-mcp']);
+      expect(activePack?.skills?.map(skill => ({
+        name: skill.name,
+        source: skill.source,
+        filePath: skill.filePath,
+      }))).toEqual([{
+        name: 'drawing-mcp',
+        source: 'plugin:drawing',
+        filePath: resolve(
+          'packages/plugin-editor-drawing/skills/drawing-mcp/SKILL.md',
+        ),
+      }]);
       expect(ipcHandlers.has('drawing.read')).toBe(true);
     });
 

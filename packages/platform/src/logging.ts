@@ -16,6 +16,26 @@ const LEVELS: Record<AppLogLevel, number> = {
 
 const MAX_LOG_MESSAGE_LENGTH = 4_000;
 
+let stdoutPipeGuardInstalled = false;
+
+function defaultConsoleSink(line: string): void {
+  const stdout = process.stdout;
+  if (stdout && typeof stdout.on === 'function' && !stdoutPipeGuardInstalled) {
+    stdout.on('error', (error: NodeJS.ErrnoException) => {
+      // Detached terminals and redirected launchers can close stdout while the
+      // Electron process is still logging. The file sink remains authoritative.
+      if (error.code === 'EPIPE') return;
+      throw error;
+    });
+    stdoutPipeGuardInstalled = true;
+  }
+  try {
+    console.log(line);
+  } catch {
+    // Logging must never take down the application.
+  }
+}
+
 /**
  * Redact user-identifying paths, credentials, email addresses and opaque
  * blobs before a line reaches either the console or the persistent log.
@@ -61,7 +81,7 @@ export class PrivacySafeLoggingService implements AppLoggingService {
       ? null
       : join(options.logDirectory, options.logFileName);
     this.now = options.now ?? (() => new Date());
-    this.consoleSink = options.consoleSink ?? (line => console.log(line));
+    this.consoleSink = options.consoleSink ?? defaultConsoleSink;
   }
 
   setThreshold(level: AppLogLevel): void {
@@ -87,7 +107,11 @@ export class PrivacySafeLoggingService implements AppLoggingService {
   private write(level: AppLogLevel, message: string): void {
     if (LEVELS[level] < LEVELS[this.threshold]) return;
     const line = `${this.now().toISOString()} [${level.toUpperCase()}] ${redactSensitiveText(message)}`;
-    this.consoleSink(line);
+    try {
+      this.consoleSink(line);
+    } catch {
+      // Logging must never take down the application.
+    }
     if (!this.logFilePath) return;
     try {
       mkdirSync(dirname(this.logFilePath), { recursive: true });

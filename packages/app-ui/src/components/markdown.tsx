@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
@@ -31,6 +31,13 @@ export interface MarkdownFileMentions {
         title: string;
       }
     | undefined;
+}
+
+export interface MarkdownOutlineItem {
+  id: string;
+  text: string;
+  depth: number;
+  line: number;
 }
 
 const defaults: MarkdownLabels = {
@@ -97,6 +104,58 @@ export function CodeBlock({
   );
 }
 
+function MermaidBlock({ code }: { code: string }) {
+  const rawId = useId();
+  const [svg, setSvg] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSvg('');
+    setError(null);
+    void (async () => {
+      try {
+        const mermaid = (await import('mermaid')).default;
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'strict',
+          fontFamily: 'inherit',
+        });
+        const rendered = await mermaid.render(
+          `ai-mermaid-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+          code,
+        );
+        if (!cancelled) setSvg(rendered.svg);
+      } catch (renderError) {
+        if (!cancelled) {
+          setError(renderError instanceof Error
+            ? renderError.message
+            : String(renderError));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [code, rawId]);
+
+  if (error) {
+    return (
+      <div className="ai-mermaid ai-mermaid--error">
+        <CodeBlock code={code} lang="mermaid" />
+        <small>{error}</small>
+      </div>
+    );
+  }
+  return (
+    <div className="ai-mermaid">
+      {svg
+        ? <div dangerouslySetInnerHTML={{ __html: svg }} />
+        : <pre><code>{code}</code></pre>}
+    </div>
+  );
+}
+
 interface MarkdownNode {
   type: string;
   value?: string;
@@ -111,6 +170,37 @@ interface MarkdownNode {
   start?: number;
   checked?: boolean | null;
   align?: Array<'left' | 'right' | 'center' | null>;
+  id?: string;
+  position?: {
+    start?: { offset?: number; line?: number };
+  };
+}
+
+function headingText(node: MarkdownNode): string {
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value ?? '';
+  return (node.children ?? []).map(headingText).join('');
+}
+
+export function extractMarkdownOutline(
+  text: string,
+  idPrefix = 'md-heading',
+): MarkdownOutlineItem[] {
+  const tree = fromMarkdown(text, {
+    extensions: [gfm(), math()],
+    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+  }) as unknown as MarkdownNode;
+  const headings: MarkdownNode[] = [];
+  const collect = (node: MarkdownNode): void => {
+    if (node.type === 'heading') headings.push(node);
+    node.children?.forEach(collect);
+  };
+  collect(tree);
+  return headings.map((node, index) => ({
+    id: `${idPrefix}-${index}`,
+    text: headingText(node).trim() || '(未命名标题)',
+    depth: node.depth ?? 1,
+    line: node.position?.start?.line ?? 1,
+  }));
 }
 
 function MathText({ value, display }: { value: string; display: boolean }) {
@@ -138,12 +228,16 @@ export const MarkdownText = memo(function MarkdownText({
   labels = defaults,
   fileMentions,
   pathImages,
+  onTaskToggle,
+  headingAnchorPrefix,
 }: {
   text: string;
   streaming?: boolean;
   labels?: MarkdownLabels;
   fileMentions?: MarkdownFileMentions;
   pathImages?: MarkdownPathImages;
+  onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
+  headingAnchorPrefix?: string;
 }) {
   const tree = useMemo(
     () =>
@@ -163,6 +257,14 @@ export const MarkdownText = memo(function MarkdownText({
     node.children?.forEach(collect);
   };
   collect(tree);
+  let headingIndex = 0;
+  const assignHeadingIds = (node: MarkdownNode): void => {
+    if (headingAnchorPrefix && node.type === 'heading') {
+      node.id = `${headingAnchorPrefix}-${headingIndex++}`;
+    }
+    node.children?.forEach(assignHeadingIds);
+  };
+  assignHeadingIds(tree);
   const safeLink = (url: string) => /^(https?:\/\/|mailto:)/i.test(url);
   const render = (node: MarkdownNode, key: string): ReactNode => {
     const children = node.children?.map((child, index) => render(child, `${key}-${index}`));
@@ -176,7 +278,7 @@ export const MarkdownText = memo(function MarkdownText({
         return <p key={key}>{children}</p>;
       case 'heading': {
         const Tag = `h${Math.min(6, Math.max(1, node.depth ?? 1))}` as 'h1';
-        return <Tag key={key}>{children}</Tag>;
+        return <Tag key={key} id={node.id}>{children}</Tag>;
       }
       case 'strong':
         return <strong key={key}>{children}</strong>;
@@ -195,6 +297,8 @@ export const MarkdownText = memo(function MarkdownText({
       case 'code':
         return node.lang === 'math' ? (
           <MathText key={key} value={value} display />
+        ) : node.lang?.toLowerCase() === 'mermaid' ? (
+          <MermaidBlock key={key} code={value} />
         ) : (
           <CodeBlock key={key} code={value} lang={node.lang} {...labels.code} />
         );
@@ -256,12 +360,27 @@ export const MarkdownText = memo(function MarkdownText({
             {children}
           </ol>
         ) : (
-          <ul key={key}>{children}</ul>
+          <ul
+            key={key}
+            className={(node.children ?? []).some(child => child.checked != null) ? 'ai-task-list' : undefined}
+          >
+            {children}
+          </ul>
         );
       case 'listItem':
         return (
           <li key={key}>
-            {node.checked != null && <input type="checkbox" checked={node.checked} readOnly disabled />}
+            {node.checked != null && (
+              <input
+                type="checkbox"
+                checked={node.checked}
+                disabled={!onTaskToggle}
+                onChange={onTaskToggle ? () => onTaskToggle({
+                  checked: !node.checked,
+                  sourceOffset: node.position?.start?.offset ?? -1,
+                }) : undefined}
+              />
+            )}
             {children}
           </li>
         );

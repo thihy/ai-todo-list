@@ -27,7 +27,19 @@ import type {
   UserApprovalRequest,
   UserApprovalAnswer,
 } from './ai-types.js';
-import type { Todo, TodoCreate, TodoPatch, TodoFilter, SearchHit, TodoStats } from './index.js';
+import type {
+  SearchFilters,
+  SearchHit,
+  SearchResultGroup,
+  SearchResultKind,
+  SearchScope,
+  TaskSearchResult,
+  Todo,
+  TodoCreate,
+  TodoFilter,
+  TodoPatch,
+  TodoStats,
+} from './index.js';
 import type { ProgressLogEntry } from './index.js';
 import type { TaskFileEntry, TodoLink } from './index.js';
 import type { DrawingMeta, DrawingScene } from './index.js';
@@ -93,13 +105,6 @@ export interface AppEventMap {
   'ai:user-approval-cancelled': { reqId: string };
 }
 
-// Renderer-side arg shapes. Match the IPC channel request types but with
-// string ids (renderer never sees ULID branded strings as a distinct type).
-export interface CaptureSubmitArgs {
-  title: string;
-  markdown?: string;
-}
-
 export interface InboxAttachArgs {
   id: string;
   filePath: string;
@@ -126,12 +131,10 @@ export interface InboxRemoveArgs { id: string }
 export interface InboxRenameArgs { id: string; title: string }
 
 export interface SettingsPatchArgs {
+  calendarDay?: { date: string; mark: import('./renderer-api.js').CalendarDayMark | null };
   shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
-  externalFileAccess?: 'deny' | 'ask';
-  externalReadDirs?: string[];
-  sandboxReadDirs?: string[];
   sandboxWriteDirs?: string[];
   sandboxNetworkMode?: SandboxNetworkMode;
   skillDirs?: string[];
@@ -139,7 +142,6 @@ export interface SettingsPatchArgs {
   apiKey?: string;
   model?: AIModel;
   streaming?: boolean;
-  captureHotkey?: string;
   dataDir?: string;
   customProviders?: CustomProviderInput[];
   customProviderId?: string | null;
@@ -184,6 +186,7 @@ export interface TodoListApi {
   skill: {
     list(): Promise<IpcResponse<'skill.list'>>;
     install(source?: string): Promise<IpcResponse<'skill.install'>>;
+    installBundled(name: string): Promise<IpcResponse<'skill.installBundled'>>;
     commands(conversationId?: string): Promise<IpcResponse<'ai.commands'>>;
   };
   automation: {
@@ -201,8 +204,9 @@ export interface TodoListApi {
     work(id: string, command: import('./index.js').TaskWorkCommand): Promise<IpcResponse<'todo.work.command'>>;
     delete(id: string): Promise<IpcResponse<'todo.delete'>>;
     restore(id: string): Promise<IpcResponse<'todo.restore'>>;
+    move(id: string, parentId: string | null, beforeId?: string | null): Promise<IpcResponse<'todo.move'>>;
     batchUpdate(ids: string[], patch: TodoPatch): Promise<IpcResponse<'todo.batchUpdate'>>;
-    search(q: string, limit?: number): Promise<IpcResponse<'todo.search'>>;
+    search(q: string, limit?: number, filters?: SearchFilters): Promise<IpcResponse<'todo.search'>>;
     stats(windowDays?: number): Promise<IpcResponse<'todo.stats'>>;
     /** Persist the task's currently-selected document tab so it survives
      *  app restart. `tabId` is the renderer's composite id (`d:<docId>` /
@@ -262,6 +266,8 @@ export interface TodoListApi {
     refresh(todoId: string): Promise<IpcResponse<'document.refresh'>>;
     /** Read the current local file with a content fingerprint for optimistic concurrency. */
     read(todoId: string, fileName: string): Promise<IpcResponse<'document.read'>>;
+    openOffice(todoId: string, fileName: string): Promise<IpcResponse<'document.openOffice'>>;
+    closeOffice(): Promise<IpcResponse<'document.closeOffice'>>;
     write(
       todoId: string,
       fileName: string,
@@ -347,7 +353,7 @@ export interface TodoListApi {
     chooseDataDir(): Promise<IpcResponse<'settings.chooseDataDir'>>;
   };
   app: {
-    documentPlugins(request: IpcRequest<'app.documentPlugins'>): Promise<IpcResponse<'app.documentPlugins'>>;
+    pluginPackages(request: IpcRequest<'app.pluginPackages'>): Promise<IpcResponse<'app.pluginPackages'>>;
     compact(enabled: boolean, todoId?: string): Promise<IpcResponse<'app.compact'>>;
     compactSize(count: number): Promise<IpcResponse<'app.compactSize'>>;
     compactConfigure(patch: { enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }): Promise<IpcResponse<'app.compactConfigure'>>;
@@ -454,9 +460,6 @@ export interface TodoListApi {
     updaterCheck(): Promise<IpcResponse<'app.updater.check'>>;
     updaterInstall(): Promise<IpcResponse<'app.updater.install'>>;
   };
-  capture: {
-    submit(args: CaptureSubmitArgs): Promise<IpcResponse<'capture.submit'>>;
-  };
   ai: {
     steer(req: { conversationId: string; invocationId: string; prompt: string }): Promise<IpcResponse<'ai.steer'>>;
     health(): Promise<IpcResponse<'ai.health'>>;
@@ -480,8 +483,6 @@ export interface TodoListApi {
        *  as a normal chat turn. See src/shared/task-creation.ts. */
       intent?: 'chat' | 'create-task';
     }): Promise<IpcResponse<'ai.ask'>>;
-    /** Rule-based NL capture preview (works offline; returns structured fields). */
-    parseCapturePreview(text: string): Promise<IpcResponse<'ai.parseCapturePreview'>>;
     /** Fire-and-forget tag recommendation for the TagInput popover. Advisory
      *  only — failure paths collapse to `{tags: []}` so the popover is never
      *  blocked on the AI. See ai-handlers.ts / src/main/ipc/ai-handlers.ts
@@ -581,7 +582,7 @@ export interface AppFocus {
 }
 
 // Re-exports for renderer convenience.
-export type { Todo, TodoCreate, TodoPatch, TodoFilter, SearchHit, TodoStats };
+export type { SearchFilters, SearchHit, SearchResultGroup, SearchResultKind, SearchScope, TaskSearchResult, Todo, TodoCreate, TodoPatch, TodoFilter, TodoStats };
 export type { ProgressLogEntry };
 export type { TaskFileEntry, TodoLink };
 export type { DrawingMeta, DrawingScene };

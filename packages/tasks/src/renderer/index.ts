@@ -24,5 +24,6 @@ export * from './components/app-links/LinkMenuPopup.js';
 export * from './components/app-links/LinkSettingsPane.js';
 export * from './panes/ArchiveVisibility.js';
 export * from './panes/StatsPane.js';
+export * from './panes/TaskCalendarPane.js';
 export * from './panes/TodoEditorPane.js';
 export * from './panes/TodoListPane.js';

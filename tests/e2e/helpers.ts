@@ -8,13 +8,15 @@
 import type { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
 import { expect } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 export interface AppHandle {
   app: ElectronApplication;
   win: Page;
+  /** Isolated Electron profile. */
+  userDataDir: string;
   /** Isolated data root the app booted with (see launchApp). Node-side tests
    *  assert on the on-disk projection through it. */
   dataDir: string;
@@ -33,7 +35,7 @@ export const TEXT_PROMPT = '用一句话回答：1+1等于几？不要调用任�
  *  before we abort. Keep it non-trivial so cancel has a window to land. */
 export const LONG_PROMPT = '写一段 200 字左右的中文短文，介绍光的作用。不要调用工具。';
 
-export async function launchApp(seed: { compactWindow?: Partial<import('../../packages/desktop/app/shared/compact-preferences').CompactPreferences>; aiConfigPath?: string; settings?: { aiWorkspaceDir: string; externalFileAccess: 'ask' | 'deny'; skillDirs: string[] } } = {}, prepareData?: (dataDir: string) => Promise<void>): Promise<AppHandle> {
+export async function launchApp(seed: { compactWindow?: Partial<import('../../packages/desktop/app/shared/compact-preferences').CompactPreferences>; aiConfigPath?: string; settings?: { aiWorkspaceDir: string; skillDirs: string[] } } = {}, prepareData?: (dataDir: string) => Promise<void>): Promise<AppHandle> {
   // Test runners in this repository use Electron itself as the Node runtime.
   // Do not leak that switch into the child process: Playwright needs to start
   // the binary in normal Electron mode, otherwise Chromium flags are rejected
@@ -48,6 +50,15 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   // running app. Seed the dataDir and its config directory too: config now
   // travels with the selected data root instead of living in userData.
   const userDataDir = mkdtempSync(join(tmpdir(), 'ai-todo-e2e-'));
+  // Keep standard user skill roots inside the test profile as well.
+  const appDataDir = join(userDataDir, 'AppData', 'Roaming');
+  const localAppDataDir = join(userDataDir, 'AppData', 'Local');
+  mkdirSync(appDataDir, { recursive: true });
+  mkdirSync(localAppDataDir, { recursive: true });
+  env.HOME = userDataDir;
+  env.USERPROFILE = userDataDir;
+  env.APPDATA = appDataDir;
+  env.LOCALAPPDATA = localAppDataDir;
   // Explicit opt-in real-provider tests copy connection settings only, never the
   // user's task data, automation catalog, or global permission grants.
   const configPath = seed.aiConfigPath ?? process.env.TODO_E2E_REAL_AI_CONFIG;
@@ -62,12 +73,19 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
     'utf8',
   );
   const executablePath = process.env.TODO_LIST_E2E_EXECUTABLE ?? process.env.TODO_E2E_EXECUTABLE_PATH;
+  const launchesRepositoryEntry =
+    !executablePath || /^electron(?:\.exe)?$/i.test(basename(executablePath));
   const app = await electron.launch({
     executablePath,
     // CI/sandbox Windows images may not provide the GPU runtime DLLs used by
     // Chromium. Software rendering keeps UI assertions deterministic without
     // changing production hardware acceleration.
-    args: [`--user-data-dir=${userDataDir}`, '--disable-gpu', '--no-sandbox', ...(executablePath ? [] : ['.'])],
+    args: [
+      `--user-data-dir=${userDataDir}`,
+      '--disable-gpu',
+      '--no-sandbox',
+      ...(launchesRepositoryEntry ? ['.'] : []),
+    ],
     env,
   });
   const processOutput: string[] = [];
@@ -88,7 +106,7 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
     app.on('close', () => {
       rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     });
-    return { app, win, dataDir: join(userDataDir, 'data') };
+    return { app, win, userDataDir, dataDir: join(userDataDir, 'data') };
   } catch (error) {
     const logPath = join(userDataDir, 'todo-list.log');
     const appLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
@@ -124,9 +142,9 @@ export async function installDocumentPlugin(
 ): Promise<void> {
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, resolve('out/document-plugins', id));
+  }, resolve('out/plugin-packages', id));
   const result = await win.evaluate(async pluginId =>
-    window.todoList.app.documentPlugins({ action: 'install', id: pluginId }), id);
+    window.todoList.app.pluginPackages({ action: 'install', id: pluginId }), id);
   if (!result.ok) throw new Error(result.message);
 }
 

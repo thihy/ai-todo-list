@@ -2,15 +2,6 @@
 //
 // 各视图下任务列表显示哪些 section —— 回归测试。
 //
-// 背景：Sidebar 提供 今日 / 非今日 / 全部 三个切换入口。最初「全部」
-// 视图下三个 section（今日待办 / 后续待办 / 全部待办）会同时出现，于是
-// 同一条任务在「今日待办」或「后续待办」里出现过一次，又在「全部待办」
-// 里再出现一次 —— 完整列表被按今日/非今日拆开重复呈现，计数也对不上
-// （实测 17 个根任务被拆成 2 + 15）。用户要求「全部」只显示「全部待办」。
-//
-// 这里锁死每个视图的 section 组合，锁的是"恰好一个 section"这个契约：
-// 多渲染任何一个 section 都会让断言失败，避免以后又被改回三段式。
-
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,13 +26,19 @@ const TODOS = [
   { id: 's1', title: '子任务', parentId: 'n1', plannedFor: null, createdAt: 6, updatedAt: 6 },
 ];
 
+// 没有任何任务被安排到今日 —— 统一视图的「今日任务」半区为空。
+const NO_TODAY_TODOS = TODOS.filter((t) => t.plannedFor !== TODAY);
+
+// mock 的 useTodos 读这个可变列表，需要空/无今日数据的用例自行替换。
+let todos = TODOS;
+
 // 覆盖 useTodos：TodoListPane 走的是 repoFilter（这里各视图都返回 {}），
 // 所以统一喂同一份数据，让 section 之间的差异纯粹来自渲染条件。
 vi.mock('@ai-todo/app-ui', async importOriginal => {
   const actual = await importOriginal<typeof import('@ai-todo/app-ui')>();
   return {
     ...actual,
-    useTodos: () => ({ data: TODOS, loading: false, refresh: () => Promise.resolve() }),
+    useTodos: () => ({ data: todos, loading: false, refresh: () => Promise.resolve() }),
     useSettings: () => ({ data: {} }),
   };
 });
@@ -51,6 +48,7 @@ let root: Root | null = null;
 let toastBus: ToastBus;
 
 beforeEach(() => {
+  todos = TODOS;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   container = document.createElement('div');
   document.body.append(container);
@@ -93,17 +91,17 @@ const sectionTitles = () =>
   )].map((e) => e.textContent);
 
 describe('TodoListPane 视图 → section 组合', () => {
-  it('「全部」只显示「全部待办」，不显示今日/后续分组', () => {
+  it('「任务」同时显示今日任务和完整任务树', () => {
     renderWith({ kind: 'all' });
-    expect(sectionTitles()).toEqual(['全部待办']);
+    expect(sectionTitles()).toEqual(['今日任务', '全部任务']);
   });
 
-  it('「全部」下每个根任务只出现一次（不再被拆成 2 + 3 重复）', () => {
+  it('完整任务树保留所有根任务，今日任务在上区也可见', () => {
     renderWith({ kind: 'all' });
     // 5 个根任务（t1/t2/n1/n2/n3），子任务 s1 嵌在 n1 下，不占根位。
     const roots = container.querySelectorAll('.other-section__list > li');
     expect(roots).toHaveLength(5);
-    expect(container.querySelector('.planned-section')).toBeNull();
+    expect(container.querySelectorAll('.planned-section__list > li')).toHaveLength(2);
     expect(container.querySelector('.non-today-section')).toBeNull();
   });
 
@@ -119,8 +117,8 @@ describe('TodoListPane 视图 → section 组合', () => {
     expect(sectionTitles()).toEqual(['后续待办']);
   });
 
-  it('任一视图都恰好渲染一个 section', () => {
-    for (const kind of ['all', 'today', 'non-today'] as const) {
+  it('旧筛选仍显示各自的单独区域', () => {
+    for (const kind of ['today', 'non-today'] as const) {
       renderWith({ kind } as ListFilter);
       expect(container.querySelectorAll('.planned-section, .non-today-section, .other-section')).toHaveLength(1);
     }
@@ -131,5 +129,26 @@ describe('TodoListPane 视图 → section 组合', () => {
     // s1 挂在 n1 下 → 出现在 n1 的子列表里，而不是顶层。
     const nested = container.querySelectorAll('.other-section__list ul li');
     expect(nested.length).toBeGreaterThan(0);
+  });
+
+  it('「今日任务」为空时收起为自然高度，不渲染拖拽把手', () => {
+    todos = NO_TODAY_TODOS;
+    renderWith({ kind: 'all' });
+    const planned = container.querySelector('.planned-section')!;
+    expect(planned.className).toContain('planned-section--empty');
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    const hint = container.querySelector('.task-list__section-empty');
+    expect(hint?.textContent).toContain('今天还没有安排任务');
+    // 下半区仍然有标题和行，不因上半区为空而失去名字。
+    expect(container.querySelector('.other-section__header')).not.toBeNull();
+    expect(container.querySelectorAll('.other-section__list > li').length).toBeGreaterThan(0);
+  });
+
+  it('「全部」整体为空时只渲染一个空态', () => {
+    todos = [];
+    renderWith({ kind: 'all' });
+    expect(container.querySelectorAll('.planned-section, .other-section')).toHaveLength(0);
+    expect(container.querySelector('.task-list__empty--fill')).not.toBeNull();
+    expect(container.querySelector('[role="separator"]')).toBeNull();
   });
 });

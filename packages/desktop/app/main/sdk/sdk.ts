@@ -12,7 +12,8 @@ import type {
   DrawingMeta,
   GitHistoryEntry,
   DrawingScene,
-  SearchHit,
+  SearchFilters,
+  TaskSearchResult,
   Todo,
   TodoCreate,
   TodoFilter,
@@ -29,7 +30,7 @@ export interface TodoListSdk {
     update(id: string, patch: TodoPatch): Todo;
     delete(id: string): void;
     restore(id: string): void;
-    search(query: string, limit?: number): SearchHit[];
+    search(query: string, limit?: number, filters?: SearchFilters): Promise<TaskSearchResult>;
     stats(windowDays?: number): TodoStats;
   };
   content: {
@@ -71,7 +72,7 @@ export function createSdk(deps: {
       update: (id, patch) => deps.repo.update(id, patch),
       delete: (id) => deps.repo.delete(id),
       restore: (id) => deps.repo.restore(id),
-      search: (query, limit) => deps.repo.search(query, limit ?? 50),
+      search: (query, limit, filters) => deps.repo.searchDetailed(query, limit ?? 50, { filters }),
       stats: (windowDays) => deps.repo.stats(windowDays ?? 7),
     },
     content: {

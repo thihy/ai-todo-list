@@ -44,7 +44,7 @@
    * light gray keeps AA contrast untouched. */
   --chrome-bg: #D5D8DE;
   --chrome-hover: rgba(0, 0, 0, 0.06);
-  --chrome-border: rgba(0, 0, 0, 0.08);
+  --chrome-border: #B8BEC8;
 
   /* Foreground — computed AA on canvas/surface */
   --fg-primary: #1A1D21; /* 16.9:1 on canvas */
@@ -269,6 +269,7 @@ a:hover {
   display: flex;
   min-height: 0;
   overflow: hidden;
+  border-top: 1px solid var(--chrome-border);
 }
 
 .app-main {
@@ -295,12 +296,11 @@ a:hover {
   /* Chrome band — a soft graphite gray, deliberately only a few shades
    * darker than the task-list body (`--bg-surface: #F6F7F9`). The native
    * Window Controls Overlay (caption buttons) is drawn by Chromium at
-   * the same band, so its `titleBarOverlay.color` in main/index.ts must
+   * the same band, so `MAIN_TITLEBAR_OVERLAY.color` in the platform package must
    * match --chrome-bg exactly; otherwise a brighter/darker strip bleeds
    * above the topbar and breaks the "fused chrome" seam.
-   * No bottom border — the sidebar header underneath sits flush. */
+   * The border on .app-body runs below both the topbar and native buttons. */
   background: var(--chrome-bg);
-  border-bottom: 0;
   -webkit-app-region: drag;
   /* Reserve space for native caption buttons (Window Controls Overlay).
    * When WCO is active, env(titlebar-area-*) describe the drawable region;
@@ -704,7 +704,7 @@ a:hover {
   flex-direction: column;
   height: 100%;
   background: var(--bg-surface);
-  border-right: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-strong);
   overflow: hidden;
 }
 
@@ -775,7 +775,7 @@ a:hover {
   flex: none;
   height: 100%;
   background: var(--bg-surface);
-  border-left: 1px solid var(--border-default);
+  border-left: 1px solid var(--border-strong);
   position: relative;
   /* Default open width; overridden by the persisted inline width set on the
    * aside in AIPanel. When collapsed (rail) the aside shrinks via the rail
@@ -1002,6 +1002,7 @@ a:hover {
 .aipane .ai-markdown > :first-child { margin-top: 0; }
 .aipane .ai-markdown > :last-child { margin-bottom: 0; }
 .aipane .ai-markdown :is(ul, ol) { padding-left: 1.5em; margin: .6em 0; }
+.ai-markdown ul.ai-task-list { list-style: none; padding-left: 1.2em; }
 .aipane .ai-markdown li + li { margin-top: .3em; }
 
 .aipane__title-spacer {
@@ -2748,6 +2749,63 @@ a:hover {
   font-size: var(--font-sm);
   color: var(--fg-secondary);
 }
+.settings-plugin-manager {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.settings-plugin-manager__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.settings-plugin-manager :is(h3, h4, p) {
+  margin: 0;
+}
+
+.settings-plugin-manager__search {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.settings-plugin-manager__list {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+}
+
+.settings-plugin-manager__list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.settings-plugin-manager__list li + li {
+  border-top: 1px solid var(--border-default);
+}
+
+.settings-plugin-manager__icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
 .field-hint {
   color: var(--fg-muted);
   font-size: var(--font-xs);
@@ -2799,6 +2857,7 @@ a:hover {
 /* ===== Master-detail main area ===== */
 
 .app-main.is-master {
+  display: block;
   overflow: hidden;
 }
 .master-detail {
@@ -4317,7 +4376,7 @@ a:hover {
   transition: transform .12s;
 }
 
-/* ===== Composer (center capture surface) ===== */
+/* ===== Composer (center creation surface) ===== */
 
 .task-detail--compose {
   padding: 0;
@@ -6757,6 +6816,7 @@ a:hover {
 /* --- markdown editor + preview --- */
 
 .md-editor {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -6908,6 +6968,155 @@ a:hover {
   margin: 0 4px;
   background: var(--border-default);
 }
+.md-editor__find {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface-elev, var(--bg-surface));
+}
+.md-editor__find-input {
+  height: 28px;
+  min-width: 0;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: var(--font-sm);
+}
+.md-editor__find-input:first-child { width: min(220px, 42vw); }
+.md-editor__find-input:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+.md-editor__find-option,
+.md-editor__find-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-secondary);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+.md-editor__find-count {
+  min-width: 44px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.md-editor__find-btn {
+  height: 28px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: var(--font-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.md-editor__find-btn:hover:not(:disabled),
+.md-editor__find-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+.md-editor__find-btn:disabled { color: var(--fg-muted); cursor: default; }
+.md-editor__find-btn--icon {
+  width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.md-editor__outline {
+  position: absolute;
+  top: 44px;
+  right: var(--space-sm);
+  width: min(320px, calc(100% - 2 * var(--space-sm)));
+  max-height: min(420px, 60vh);
+  overflow: auto;
+  z-index: 30;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.md-editor__outline-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface-elev, var(--bg-surface));
+  font-weight: 600;
+  font-size: var(--font-sm);
+}
+.md-editor__outline-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+.md-editor__outline-close:hover {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+.md-editor__outline-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+.md-editor__outline-empty {
+  margin: 0;
+  padding: var(--space-md);
+  color: var(--fg-muted);
+  font-size: var(--font-sm);
+  text-align: center;
+}
+.md-editor__outline-item {
+  width: 100%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: var(--font-sm);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.md-editor__outline-item:hover,
+.md-editor__outline-item:focus-visible {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+  outline: none;
+}
+.md-editor__outline-item--h1 { font-weight: 700; padding-left: 6px; }
+.md-editor__outline-item--h2 { font-weight: 600; padding-left: 18px; }
+.md-editor__outline-item--h3 { padding-left: 30px; }
+.md-editor__outline-item--h4 { padding-left: 42px; }
+.md-editor__outline-item--h5 { padding-left: 54px; }
+.md-editor__outline-item--h6 { padding-left: 66px; }
 .md-editor__body {
   flex: 1 1 0;
   display: block;
@@ -7046,12 +7255,15 @@ a:hover {
 .md-preview h2 { font-size: 1.3em; font-weight: 700; margin: 0.6em 0 0.3em; }
 .md-preview h3 { font-size: 1.12em; font-weight: 600; margin: 0.6em 0 0.3em; }
 .md-preview h4 { font-size: 1em; font-weight: 600; margin: 0.6em 0 0.3em; }
+.md-preview :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: var(--space-md); }
 .md-preview p { margin: 0.4em 0; }
 .md-preview ul, .md-preview ol { margin: 0.4em 0; padding-left: 1.6em; }
 .md-preview ul { list-style: disc; }
+.md-preview ul.ai-task-list { list-style: none; padding-left: 0.9em; }
 .md-preview ol { list-style: decimal; }
 .md-preview li { margin: 0.15em 0; }
 .md-preview li input[type="checkbox"] { margin-right: 0.4em; }
+.md-preview li input[type="checkbox"]:not(:disabled) { cursor: pointer; }
 .md-preview blockquote {
   margin: 0.5em 0;
   padding: 0.2em 0 var(--space-sm);
@@ -7104,6 +7316,28 @@ a:hover {
   justify-content: center;
   margin: var(--space-md) 0;
   text-align: center;
+}
+.ai-mermaid {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  margin: 0.5em 0;
+  text-align: center;
+}
+.ai-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+.ai-mermaid--error {
+  display: block;
+  text-align: left;
+}
+.ai-mermaid--error small {
+  display: block;
+  margin-top: 0.4em;
+  color: var(--accent-danger);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
 }
 .md-preview .mermaid--error {
   font-family: var(--font-mono);
@@ -7450,3 +7684,128 @@ a:hover {
 .task-load-error { padding: 10px 12px; margin: 8px; border: 1px solid var(--accent-danger); border-radius: 6px; display: flex; gap: 12px; align-items: center; color: var(--accent-danger); font-size: var(--font-sm); }
 .task-load-error span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .task-load-error button { flex: none; color: var(--accent-primary); cursor: pointer; }
+
+.task-list__body--combined {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* 「今日任务 / 全部任务」各自是一块带边框的 Panel（对齐 VSCode 侧栏的
+   分区面板）：面板头是浅色条 + 底边细线，内容区留 6px 内衬，卡片不贴
+   面板边框。 */
+.task-list__body--combined :is(.planned-section, .other-section) {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+/* 空的「今日任务」不能占据可拖拽的半屏：没有任何行时收起为
+   "标题 + 空态提示"的自然高度，剩余空间让给「全部任务」。 */
+.task-list__body--combined .planned-section--empty {
+  flex: 0 0 auto;
+}
+.task-list__body--combined section:has(.task-list__section-toggle[aria-expanded="false"]) {
+  flex: 0 0 auto;
+}
+.task-list__body--combined .section-collapse {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 6px;
+}
+.task-list__body--combined .section-collapse[hidden] {
+  display: none;
+}
+/* 面板头：单视图列表隐藏 .other-section__header，统一视图两半都要有标题
+   与工具；多写两级选择器保证优先于同名 display:none（与加载顺序无关）。 */
+.task-list .task-list__body--combined :is(.planned-section__header, .other-section__header) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 3px 6px 3px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-soft);
+}
+.task-list__section-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+/* 统一视图整体为空时，空态在整列里垂直居中。 */
+.task-list__body--combined .task-list__empty--fill {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+}
+.task-list__section-toggle {
+  /* 面板头内的折叠开关：占据标题区，右侧让位给工具（归档）。 */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.task-list__section-toggle:hover {
+  background: var(--bg-hover);
+}
+.task-list__section-toggle > svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+.task-list__section-divider {
+  flex: none;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-muted);
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+.task-list__section-divider.is-idle {
+  cursor: default;
+  pointer-events: none;
+}
+.task-list__section-divider:not(.is-idle):hover {
+  color: var(--fg-secondary);
+  background: var(--bg-hover);
+}
+.task-list__section-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  /* 与面板头里的标题（面板内衬 + 开关 padding）左缘对齐。 */
+  padding: 2px var(--space-sm) var(--space-sm);
+  color: var(--fg-muted);
+  font-size: var(--font-sm);
+}
+.task-list__section-empty button {
+  border: 0;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-primary);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+.task-list__section-empty button:hover {
+  background: var(--bg-hover);
+}
+.task-list__section-empty button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}

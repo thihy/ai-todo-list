@@ -26,8 +26,8 @@ test('new documents open their own editor and reveal the selected tab', async ()
     if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-    }, resolve('out/document-plugins/drawing'));
-    const pluginStatus = await win.evaluate(() => window.todoList.app.documentPlugins({ action: 'status' }));
+    }, resolve('out/plugin-packages/drawing'));
+    const pluginStatus = await win.evaluate(() => window.todoList.app.pluginPackages({ action: 'status' }));
     if (pluginStatus.ok && pluginStatus.data.managed) {
       await win.evaluate(() => { location.hash = '/settings'; });
       const settings = win.getByRole('dialog', { name: '设置', exact: true });

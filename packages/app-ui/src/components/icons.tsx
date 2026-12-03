@@ -13,6 +13,18 @@ export const IconMore: React.FC<IconProps> = (p) => (
   <Svg {...p}><circle cx="3" cy="8" r=".7" /><circle cx="8" cy="8" r=".7" /><circle cx="13" cy="8" r=".7" /></Svg>
 );
 
+/** Grip — draggable row affordance. */
+export const IconGripVertical: React.FC<IconProps> = (p) => (
+  <Svg {...p} fill="currentColor" stroke="none">
+    <circle cx="6" cy="4" r=".8" />
+    <circle cx="10" cy="4" r=".8" />
+    <circle cx="6" cy="8" r=".8" />
+    <circle cx="10" cy="8" r=".8" />
+    <circle cx="6" cy="12" r=".8" />
+    <circle cx="10" cy="12" r=".8" />
+  </Svg>
+);
+
 export const IconCopy: React.FC<IconProps> = (p) => (
   <Svg {...p}>
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.4" />
@@ -42,10 +54,6 @@ export const IconSettings: React.FC<IconProps> = (p) => (
 
 export const IconImport: React.FC<IconProps> = (p) => (
   <Svg {...p}><path d="M8 1.8v7.5m-3-3 3 3 3-3M2.5 10v3a.8.8 0 0 0 .8.8h9.4a.8.8 0 0 0 .8-.8v-3" /></Svg>
-);
-
-export const IconCompact: React.FC<IconProps> = (p) => (
-  <Svg {...p}><rect x="2" y="2" width="12" height="12" rx="2" /><path d="M2 6h12M5 9h6M5 12h4" /></Svg>
 );
 
 const Svg: React.FC<IconProps & { children: React.ReactNode }> = ({

@@ -16,19 +16,23 @@ import {
 } from '@ai-todo/kernel';
 import { startDesktopCorePlugins, startDesktopOptionalPlugins } from '@ai-todo/desktop';
 import type { DocumentEditorRuntime } from '@ai-todo/desktop';
+import { documentFileTypesFromCapabilities } from '@ai-todo/documents';
+import { PluginPackageManager } from '@ai-todo/plugin-management';
 import {
   APP_SERVICE_KEYS,
   DRAWING_EXTENSION_SERVICE_ID,
+  type AICapabilityPack,
   type DrawingExtensionService,
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
-import { installOfflineNetworkPolicy } from './security/offline-network';
+import { officeMediaSchemes } from '../shared/network-policy';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
 import { createAutomationRuntimePlugin } from './automation/service';
 import { registerSkillHandlers } from './skills/service';
-import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { installRouter, okResult, failResult, register } from './ipc/router';
 import {
@@ -37,12 +41,12 @@ import {
 } from './ipc/router';
 import { createCoreHandlerBatch } from './ipc/core-handlers';
 import { broadcastDataChanged } from './ipc/broadcast';
-import { DocumentPluginStore } from './document-plugin-store';
 import { getFocus } from './app-context';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
-import { registerDocumentPluginHandlers } from './ipc/document-plugin-handlers';
+import { officeFileTypes } from './files/office-templates';
+import { registerPluginPackageHandlers } from './ipc/plugin-package-handlers';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
 import { registerHealthHandlers } from './ipc/health-handler';
 import { registerUpdaterHandlers } from './ipc/updater-handler';
@@ -50,9 +54,7 @@ import { registerBackupHandlers } from './ipc/backup-handler';
 import { registerLinkHandlers } from './ipc/link-handlers';
 import { registerAppLinkHandlers } from './ipc/app-link-handlers';
 import { LinkAppStore } from './settings/link-app-store';
-import { registerCapturePreviewHandler } from './ipc/capture-preview-handler';
 import { registerStartupHandler } from './ipc/startup-handler';
-import { registerCaptureHandlers } from './ipc/capture-handlers';
 import { registerSettingsHandlers } from './ipc/settings-handlers';
 import { registerAppShellHandlers } from './ipc/app-shell-handlers';
 import { registerInboxHandlers } from './ipc/inbox-handlers';
@@ -85,7 +87,8 @@ import { TaskFileIndex } from './files/task-files';
 import { InboxStore } from './files/inbox';
 import * as composerInbox from './ai/composer-inbox';
 import { startCoreServices, type CoreServicesRuntime } from './cordis/core-services';
-import { CaptureController } from './shortcuts/capture';
+import { createPluginPackageResourcePlugin } from './cordis/plugin-package-service';
+import { createOfficeRuntimePlugin } from '@ai-todo/plugin-editor-office/main';
 import { TrayController } from './tray/tray';
 import { ClipboardWatcher } from './clipboard/watcher';
 import { installAppMenu } from './menu';
@@ -94,8 +97,6 @@ import { startWorkReminderMonitor } from './notification/work-reminder';
 import { APP_PRODUCT_NAME, APP_USER_MODEL_ID } from '../shared/constants';
 import type { ULID } from '../shared/todo-types';
 import { drawingWorkspaceHash } from '@ai-todo/contracts';
-
-installOfflineNetworkPolicy();
 
 // Headless/CI Windows images do not always ship the GPU runtime DLLs Chromium
 // probes at startup. Disable acceleration only for E2E so the real application
@@ -142,6 +143,18 @@ if (!app.isPackaged && process.env['ELECTRON_REMOTE_DEBUG'] !== '0') {
 const allowMulti = process.env['ELECTRON_ALLOW_MULTI_INSTANCE'] === '1';
 let toggleFloatingWindow: (() => void) | undefined;
 let pendingFloatingToggle = process.argv.includes('--toggle-floating');
+
+function resolveRipgrepPath(): string | undefined {
+  if (process.platform !== 'win32' || process.arch !== 'x64') return undefined;
+  try {
+    const require = createRequire(import.meta.url);
+    const packagePath = require.resolve('@vscode/ripgrep-win32-x64/package.json');
+    const rgPath = join(packagePath, '..', 'bin', 'rg.exe');
+    return existsSync(rgPath) ? rgPath : undefined;
+  } catch {
+    return undefined;
+  }
+}
 if (allowMulti) {
   logger.warn('ELECTRON_ALLOW_MULTI_INSTANCE=1 — 单实例锁已禁用,可启动多个窗口');
 }
@@ -216,7 +229,16 @@ let optionalPluginsStart: Promise<PluginManifestRuntime | undefined> | undefined
 // app.ready so the scheme is recognised by all subsequent load calls.
 // Attachment URLs are also privileged so documents can embed attachment bytes
 // without exposing main-process absolute paths.
-registerPrivilegedApplicationSchemes(protocol);
+registerPrivilegedApplicationSchemes(protocol, officeMediaSchemes.map(scheme => ({
+  scheme,
+  privileges: {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
+    stream: true,
+  },
+})));
 
 function bootstrap(userDataDir: string): void {
   const coreServicesStart = startCoreServices({
@@ -250,21 +272,85 @@ function bootstrap(userDataDir: string): void {
       // so the same code path works for both disk files (prod) and dev server.
       // Cheap (just installs a handler); not timing-meaningful.
       const rendererRoot = join(__dirname, '../renderer');
-      const inventoryPath = join(rendererRoot, 'document-plugin-inventory.json');
-      const plugins = existsSync(inventoryPath)
-        ? new DocumentPluginStore(
-            join(app.getPath('userData'), 'document-plugins'),
-            JSON.parse(readFileSync(inventoryPath, 'utf8')),
-          )
-        : null;
-      await plugins?.initialize();
-      coreHandlers.capture(() => registerDocumentPluginHandlers(plugins));
-      if (!process.env['ELECTRON_RENDERER_URL']) {
-        installApplicationProtocol(protocol, {
-          rendererRoot,
-          resolveAsset: (relativePath) => plugins?.asset(relativePath),
-          fetchFile: (path) => net.fetch(pathToFileURL(path).href),
+      const inventoryPath = join(rendererRoot, 'plugin-package-inventory.json');
+      const pluginPackagesDir = join(app.getPath('userData'), 'plugin-packages');
+      const legacyPluginPackagesDir = join(
+        app.getPath('userData'),
+        'document-plugins',
+      );
+      if (
+        !existsSync(pluginPackagesDir) &&
+        existsSync(legacyPluginPackagesDir)
+      ) {
+        try {
+          renameSync(legacyPluginPackagesDir, pluginPackagesDir);
+        } catch (error) {
+          logger.warn(
+            `plugin package directory migration failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+      const pluginPackages = new PluginPackageManager(
+        pluginPackagesDir,
+        JSON.parse(readFileSync(inventoryPath, 'utf8')),
+      );
+      const stagedPlugins = app.isPackaged
+        ? join(process.resourcesPath, 'plugin-packages')
+        : join(rendererRoot, '../plugin-packages');
+      const defaultPluginSource = existsSync(stagedPlugins) ? stagedPlugins : undefined;
+      await pluginPackages.initialize(defaultPluginSource, stagedPlugins);
+      coreHandlers.capture(() =>
+        registerPluginPackageHandlers(pluginPackages, defaultPluginSource)
+      );
+      const rendererAssets = {
+        rendererRoot,
+        resolveAsset: (relativePath: string) =>
+          pluginPackages.asset(relativePath),
+        fetchFile: (path: string) => net.fetch(pathToFileURL(path).href),
+      };
+      type OfficeOpener = {
+        prepare(path: string): Promise<{ src: string; partition: string }>;
+        closeAll(): Promise<boolean>;
+        createAICapabilityPack(): AICapabilityPack | undefined;
+        dispose(): void;
+      };
+      let officeOpener: Promise<OfficeOpener> | undefined;
+      let officeAttachReady = false;
+      let focusedOfficePath: () => string | undefined = () => undefined;
+      const loadOfficeOpener = () => {
+        officeOpener ??= import(
+          pathToFileURL(join(__dirname, 'office-host.js')).href
+        ).then(module => {
+          const packageResources =
+            coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
+          if (!packageResources) throw new Error('plugin.packages is unavailable');
+          const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
+            main,
+            __dirname,
+            (editorSession: Electron.Session) =>
+              installApplicationProtocol(editorSession.protocol, rendererAssets),
+            {
+              focusedPath: () => focusedOfficePath(),
+              resolveResource: (relativePath: string) =>
+                packageResources.packageFile('office', relativePath) ?? undefined,
+            },
+          );
+          officeAttachReady = true;
+          return embedder;
         });
+        return officeOpener;
+      };
+      const openOffice = async (path: string, senderId: number) => {
+        if (senderId !== main.webContents.id) throw new Error('Office 编辑器只能在主窗口打开');
+        return (await loadOfficeOpener()).prepare(path);
+      };
+      const closeOffice = async (senderId: number) =>
+        senderId === main.webContents.id &&
+        (!officeOpener || await (await officeOpener).closeAll());
+      if (!process.env['ELECTRON_RENDERER_URL']) {
+        installApplicationProtocol(protocol, rendererAssets);
       }
 
       // Phase: window-ready comes very early so the renderer's static splash
@@ -282,6 +368,9 @@ function bootstrap(userDataDir: string): void {
           : join(process.resourcesPath, iconName),
         isDevelopment: isDevWindow,
         rendererUrl: process.env['ELECTRON_RENDERER_URL'],
+      });
+      main.webContents.on('will-attach-webview', event => {
+        if (!officeAttachReady) event.preventDefault();
       });
       main.once('ready-to-show', () => {
         logger.info(`startup[core]: window shown @ ${Date.now() - bootStart}ms`);
@@ -362,7 +451,14 @@ function bootstrap(userDataDir: string): void {
       if (!documentImporters) {
         throw new Error('documents.importers is unavailable');
       }
-      for (const fileType of plugins?.catalogFileTypes() ?? []) {
+      for (const id of pluginPackages.ids()) {
+        for (const fileType of documentFileTypesFromCapabilities(
+          pluginPackages.capabilities(id),
+        )) {
+          documentEditors.registerCatalog(fileType);
+        }
+      }
+      for (const fileType of officeFileTypes) {
         documentEditors.registerCatalog(fileType);
       }
 
@@ -377,11 +473,23 @@ function bootstrap(userDataDir: string): void {
       const { TaskDirectoryStore } = await import('./files/task-directories');
       const taskDirectories = new TaskDirectoryStore(todosDir, taskMeta);
       const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
+      focusedOfficePath = () => {
+        const focus = getFocus();
+        if (
+          focus?.kind !== 'document' ||
+          !focus.documentFileName ||
+          !['docx', 'xlsx', 'pptx'].includes(focus.documentKind)
+        ) {
+          return undefined;
+        }
+        return join(resolveTaskDir(focus.todoId), focus.documentFileName);
+      };
 
       const repo = new TodoRepo((names) => tags.activateUsedNames(names), {
         store: taskMeta,
         progressLog,
         documentFileTypes: () => documentEditors.catalogFileTypes(),
+        rgPath: resolveRipgrepPath(),
       });
 
       const work = new TaskWorkService(taskMeta, () => broadcastDataChanged('todos'));
@@ -466,6 +574,7 @@ function bootstrap(userDataDir: string): void {
         getEndpoint: () => resolveEndpoint(settings.get()),
         repo,
         md,
+        documents: docs,
         conversations,
         dataDir: rootDir,
         inbox,
@@ -537,6 +646,9 @@ function bootstrap(userDataDir: string): void {
           taskMeta,
           documentImporters,
           documentEditors,
+          () => pluginPackages.available('office'),
+          openOffice,
+          closeOffice,
         );
         registerAppLinkHandlers(appLinks, links);
         registerLinkHandlers();
@@ -625,9 +737,6 @@ function bootstrap(userDataDir: string): void {
             isQuitting = true;
           },
         });
-        registerCaptureHandlers(repo, md);
-        registerCapturePreviewHandler();
-
         // AI-context: focus pointer (renderer→main "what's open") + open task dir.
         // Tasks are stored as flat .md files under <rootDir>/todos/; there is no
         // per-task directory. The openTaskDir handler resolves to the file and
@@ -650,6 +759,7 @@ function bootstrap(userDataDir: string): void {
               collectIpcHandlerContributions(registerUpdaterHandlers),
             ),
           ),
+          pluginPackages: createPluginPackageResourcePlugin(pluginPackages),
         },
       );
       if (coreBackgroundPlugins.startup.state === 'failed') {
@@ -674,10 +784,7 @@ function bootstrap(userDataDir: string): void {
         ? join(__dirname, '../../resources/tray.png')
         : join(process.resourcesPath, 'tray.png');
 
-      const editorAvailability = plugins ?? {
-        available: () => true,
-        subscribe: () => () => undefined,
-      };
+      const editorAvailability = pluginPackages;
       const editorPlugins: DocumentEditorRuntime[] = [{
         id: 'editor-drawing',
         plugin: createAvailabilityGatePlugin(
@@ -691,6 +798,8 @@ function bootstrap(userDataDir: string): void {
               );
               return createDrawingRuntimePlugin({
                 availability: editorAvailability,
+                resolveResource: relativePath =>
+                  editorAvailability.packageFile('drawing', relativePath),
                 storage: {
                   resolveTaskDir,
                   files: taskFiles,
@@ -779,6 +888,19 @@ function bootstrap(userDataDir: string): void {
           APP_SERVICE_KEYS.documentImporters,
           APP_SERVICE_KEYS.documentEditors,
         ],
+      }, {
+        id: 'editor-office',
+        plugin: createOfficeRuntimePlugin({
+          availability: pluginPackages,
+          loadPack: async () => (await loadOfficeOpener()).createAICapabilityPack(),
+          onError: error => logger.warn(
+            `editor-office AI capabilities: ${error.message}`,
+          ),
+        }),
+        requiredServices: [
+          APP_SERVICE_KEYS.aiTools,
+          APP_SERVICE_KEYS.pluginPackages,
+        ],
       }];
       optionalPluginsStart = startDesktopOptionalPlugins(
         coreRuntime.application.ctx,
@@ -823,9 +945,6 @@ function bootstrap(userDataDir: string): void {
           }),
           documentEditors: editorPlugins,
           desktopShell: createDesktopShellPlugin({
-            readCaptureHotkey: settingsService =>
-              settingsService.read<{ captureHotkey: string }>().captureHotkey,
-            createCapture: () => new CaptureController(),
             createTray: () => new TrayController(trayIconPath),
             createClipboard: () => new ClipboardWatcher(),
             configureClipboard: clipboard => {
@@ -1027,9 +1146,14 @@ function bootstrap(userDataDir: string): void {
         if (shutdownComplete) return;
         event.preventDefault();
         shutdown ??= (async () => {
+          if (officeOpener && !await (await officeOpener).closeAll()) {
+            shutdown = undefined;
+            return false;
+          }
           try {
             const plugins = await optionalPluginsStart;
             await (plugins ?? optionalPlugins)?.dispose();
+            if (officeOpener) (await officeOpener).dispose();
             await coreBackgroundPlugins?.dispose();
             await aiRuntimeHost.dispose();
           } finally {
@@ -1041,9 +1165,14 @@ function bootstrap(userDataDir: string): void {
             compact.destroy();
             await coreServices?.dispose();
           }
+          return true;
         })()
-          .catch((error) => logger.warn(`shutdown cleanup failed: ${(error as Error).message}`))
-          .finally(() => {
+          .catch((error) => {
+            logger.warn(`shutdown cleanup failed: ${(error as Error).message}`);
+            return true;
+          })
+          .then((closed) => {
+            if (!closed) return;
             shutdownComplete = true;
             app.quit();
           });

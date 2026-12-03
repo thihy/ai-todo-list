@@ -6,7 +6,7 @@
 
 ## English
 
-> An AI-native desktop TODO list built on top of the Pi coding-agent SDK — the agent runtime is the real `@earendil-works/pi-coding-agent` stack running in-process in the Electron main process, not a shim. Capture fast, organize freely, write Markdown notes, sketch on Excalidraw, and ask the assistant directly — all inside one Electron app.
+> An AI-native desktop TODO list built on top of the Pi coding-agent SDK — the agent runtime is the real `@earendil-works/pi-coding-agent` stack running in-process in the Electron main process, not a shim. Create tasks quickly, organize freely, write Markdown notes, sketch on Excalidraw, and ask the assistant directly — all inside one Electron app.
 
 ![status](https://img.shields.io/badge/status-RC_1.0.0--rc7-yellow)
 ![electron](https://img.shields.io/badge/electron-33-47848F)
@@ -14,7 +14,6 @@
 
 ### Highlights
 
-- **Quick capture** — global hotkey `Ctrl+Shift+T` opens a small always-on-top composer. Drop a line, press `Ctrl+Enter`, back to whatever you were doing.
 - **Markdown per TODO** — each TODO carries a full Markdown body with up to 20 historical versions, one-click restore. Every task lives in its own on-disk directory, so attachments, drawings and notes stay co-located.
 - **Excalidraw sketches** — attach drawings to any TODO; thumbnails show up in the editor and open in a dedicated pane. Fonts are bundled locally.
 - **Subtasks & Today view** — break a TODO into inline subtasks; the Today view splits planned vs. overdue and offers an AI guide for what to do next.
@@ -155,7 +154,7 @@ external-script side of the same gate.
 
 - `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false` everywhere.
 - Preload exposes only the typed `window.todoList.*` facade; the raw `ipcRenderer` is never reachable from page code.
-- CSP set in both `index.html` and `capture.html`.
+- CSP set in both `index.html` and `screenshot.html`.
 - API key is persisted under the OS userData dir and never re-sent to the renderer in cleartext — `publicView()` returns only a redacted version.
 - JSON-RPC bridge is disabled by default and guarded with access protection.
 
@@ -184,7 +183,7 @@ See the [open-source software inventory](./OPEN_SOURCE.md) for third-party depen
 ## 中文
 
 > 一个 AI 原生的桌面待办应用，构建于 Pi coding-agent SDK 之上——agent 运行时就是真正的 `@earendil-works/pi-coding-agent`，直接跑在 Electron 主进程内，没有 shim、没有外部容器、没有 stdio 桥。
-> 快速捕获、自由组织、写 Markdown 笔记、在 Excalidraw 上手绘、直接向助手提问——全部在同一个 Electron 应用内完成。
+> 快速建任务、自由组织、写 Markdown 笔记、在 Excalidraw 上手绘、直接向助手提问——全部在同一个 Electron 应用内完成。
 
 ![status](https://img.shields.io/badge/status-RC_1.0.0--rc7-yellow)
 ![electron](https://img.shields.io/badge/electron-33-47848F)
@@ -192,7 +191,6 @@ See the [open-source software inventory](./OPEN_SOURCE.md) for third-party depen
 
 ### 特性亮点
 
-- **快速捕获**——全局快捷键 `Ctrl+Shift+T` 弹出常驻顶层的小输入框。丢一句进去，`Ctrl+Enter` 提交，回到你刚才在做的事。
 - **每个待办自带 Markdown**——每个 TODO 携带完整 Markdown 正文，最多保留 20 个历史版本，一键回滚。每个任务有独立的磁盘目录，附件、手绘、笔记同处一处。
 - **Excalidraw 手绘**——任意待办可挂手绘；缩略图出现在编辑器中，点击进入专属画板。字体本地打包。
 - **子任务与今日待办**——把 TODO 拆成内联子任务；今日待办视图分「计划内 / 已逾期」两段，并提供 AI 行动建议。
@@ -322,7 +320,7 @@ agent 运行时就是真正的 `@earendil-works/pi-coding-agent`（`0.85.1`，
 
 - 全程 `contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`。
 - preload 仅暴露类型化的 `window.todoList.*` 门面；页面代码无法触达原始 `ipcRenderer`。
-- `index.html` 与 `capture.html` 均设置 CSP。
+- `index.html` 与 `screenshot.html` 均设置 CSP。
 - API key 持久化在 OS userData 目录，绝不明文回传渲染进程——`publicView()` 只返回脱敏版本。
 - JSON-RPC 桥默认关闭并带访问保护。
 

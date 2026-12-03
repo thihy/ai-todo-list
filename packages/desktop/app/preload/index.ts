@@ -14,7 +14,6 @@ import type {
   AppEvent,
   AppEventMap,
   TodoListApi,
-  CaptureSubmitArgs,
   InboxAttachArgs,
   InboxAttachBlobArgs,
   InboxListArgs,
@@ -65,6 +64,7 @@ const api: TodoListApi = {
   skill: {
     list: () => invoke('skill.list', undefined),
     install: (source) => invoke('skill.install', { source }),
+    installBundled: (name) => invoke('skill.installBundled', { name }),
     commands: (conversationId) => invoke('ai.commands', { conversationId }),
   },
   automation: {
@@ -82,8 +82,9 @@ const api: TodoListApi = {
     work: (id, command) => invoke('todo.work.command', { id, command }),
     delete: (id) => invoke('todo.delete', { id }),
     restore: (id) => invoke('todo.restore', { id }),
+    move: (id, parentId, beforeId) => invoke('todo.move', { id, parentId, beforeId }),
     batchUpdate: (ids, patch) => invoke('todo.batchUpdate', { ids, patch }),
-    search: (q, limit) => invoke('todo.search', { query: q, limit }),
+    search: (q, limit, filters) => invoke('todo.search', { query: q, limit, filters }),
     stats: (windowDays) => invoke('todo.stats', { windowDays }),
     setSelectedDoc: (todoId, tabId) => invoke('todo.setSelectedDoc', { todoId, tabId }),
   },
@@ -124,6 +125,8 @@ const api: TodoListApi = {
     create: (req) => invoke('document.create', req),
     refresh: (todoId) => invoke('document.refresh', { todoId }),
     read: (todoId, fileName) => invoke('document.read', { todoId, fileName }),
+    openOffice: (todoId, fileName) => invoke('document.openOffice', { todoId, fileName }),
+    closeOffice: () => invoke('document.closeOffice', undefined),
     write: (todoId, fileName, content, expectVersion) =>
       invoke('document.write', { todoId, fileName, content, expectVersion }),
     rename: (todoId, fileName, title) => invoke('document.rename', { todoId, fileName, title }),
@@ -196,7 +199,7 @@ const api: TodoListApi = {
     chooseDataDir: () => invoke('settings.chooseDataDir', undefined as never),
   },
   app: {
-    documentPlugins: request => invoke('app.documentPlugins', request),
+    pluginPackages: request => invoke('app.pluginPackages', request),
     compact: (enabled, todoId) => invoke('app.compact', { enabled, todoId }),
     compactSize: (count) => invoke('app.compactSize', { count }),
     compactConfigure: (patch) => invoke('app.compactConfigure', patch),
@@ -265,9 +268,6 @@ const api: TodoListApi = {
     updaterCheck: () => invoke('app.updater.check', undefined as never),
     updaterInstall: () => invoke('app.updater.install', undefined as never),
   },
-  capture: {
-    submit: (args: CaptureSubmitArgs) => invoke('capture.submit', args),
-  },
   ai: {
     // AI uses streaming via app events rather than invoke; main pushes to ai:stream.
     // These methods are reserved for non-streaming admin ops.
@@ -279,7 +279,6 @@ const api: TodoListApi = {
     ask: (req) => invoke('ai.ask', req),
     execution: (conversationId) => invoke('ai.execution', { conversationId }),
     steer: (req) => invoke('ai.steer', req),
-    parseCapturePreview: (text) => invoke('ai.parseCapturePreview', { text }),
     suggestTags: (req) => invoke('ai.suggestTags', req),
   },
   conversation: {

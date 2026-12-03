@@ -1,15 +1,16 @@
 import { drawingWorkspaceHash } from '@ai-todo/contracts';
 
-export type SortKey = 'alpha' | 'created' | 'due' | 'priority';
-export const SORT_KEYS: readonly SortKey[] = ['alpha', 'created', 'due', 'priority'];
-export const DEFAULT_SORT: SortKey = 'alpha';
+export type SortKey = 'manual' | 'alpha' | 'created' | 'due' | 'priority';
+export const SORT_KEYS: readonly SortKey[] = ['manual', 'alpha', 'created', 'due', 'priority'];
+export const DEFAULT_SORT: SortKey = 'manual';
 
 export type Route =
   | { name: 'home' }
   | { name: 'list'; filter: ListFilter; sort: SortKey }
-  | { name: 'todo'; id: string; drawingId?: string }
+  | { name: 'todo'; id: string; drawingId?: string; documentName?: string }
   | { name: 'settings' }
   | { name: 'stats' }
+  | { name: 'calendar' }
   | { name: 'ai' };
 
 export type ListFilter =
@@ -42,9 +43,18 @@ export function parseHash(hash: string): Route {
       if (sub === 'drawing') {
         return subId ? { name: 'todo', id, drawingId: subId } : { name: 'todo', id };
       }
-      const drawingId = new URLSearchParams(queryPart).get('drawing');
-      return drawingId ? { name: 'todo', id, drawingId } : { name: 'todo', id };
+      const params = new URLSearchParams(queryPart);
+      const drawingId = params.get('drawing');
+      const documentName = params.get('doc');
+      return {
+        name: 'todo',
+        id,
+        ...(drawingId ? { drawingId } : {}),
+        ...(documentName ? { documentName } : {}),
+      };
     }
+    case 'calendar':
+      return { name: 'calendar' };
     case 'settings':
       return { name: 'settings' };
     case 'stats':
@@ -64,8 +74,14 @@ export function routeToHash(route: Route): string {
       const base = `#/list/${filterToPath(route.filter)}`;
       return route.sort === DEFAULT_SORT ? base : `${base}?sort=${route.sort}`;
     }
-    case 'todo':
-      return drawingWorkspaceHash(route.id, route.drawingId);
+    case 'todo': {
+      const base = drawingWorkspaceHash(route.id, route.drawingId);
+      return route.documentName
+        ? `${base}${base.includes('?') ? '&' : '?'}doc=${encodeURIComponent(route.documentName)}`
+        : base;
+    }
+    case 'calendar':
+      return '#/calendar';
     case 'settings':
       return '#/settings';
     case 'stats':

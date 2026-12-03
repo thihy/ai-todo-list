@@ -1,0 +1,65 @@
+{
+  "name": "@ai-todo/plugin-editor-office",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist", "skills"],
+  "todoPackage": {
+    "plugin": {
+      "id": "office",
+      "display": {
+        "name": "Office",
+        "description": "编辑文档、电子表格和演示文稿。",
+        "icon": "O"
+      },
+      "renderer": {
+        "entry": "document-plugin-office",
+        "source": "src/renderer/payload.tsx",
+        "manifestExport": "officeManifest",
+        "pages": [
+          "office-word.html",
+          "office-sheets.html",
+          "office-slides.html"
+        ],
+        "publicFiles": ["licenses/ppt-master.txt"]
+      }
+    },
+    "rendererSource": "src/renderer",
+    "surfaces": {
+      "./manifest": "renderer",
+      "./payload": "renderer",
+      "./main": "main"
+    }
+  },
+  "dependencies": {
+    "@bitclub.ai/opendesk-office": "0.3.9",
+    "@ai-todo/app-ui": "workspace:*",
+    "@ai-todo/contracts": "workspace:*",
+    "@ai-todo/kernel": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "electron": "^44.10.1"
+  },
+  "exports": {
+    "./manifest": {
+      "types": "./dist/renderer/manifest.d.ts",
+      "import": "./dist/renderer/manifest.js"
+    },
+    "./payload": {
+      "types": "./dist/renderer/payload.d.ts",
+      "import": "./dist/renderer/payload.js"
+    },
+    "./main": {
+      "types": "./dist/main/index.d.ts",
+      "import": "./dist/main/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.main.build.json && tsc -p tsconfig.renderer.json && node ../../scripts/copy-package-renderer-css.mjs renderer",
+    "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.typecheck.json"
+  }
+}

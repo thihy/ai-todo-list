@@ -3,7 +3,7 @@ import { launchApp } from './helpers';
 
 const row = (page: Page, title: string) => page.locator('.task-row').filter({ has: page.locator('.task-row__title').getByText(title, { exact: true }) });
 
-test('directory styling distinguishes three levels from priority tasks in both list modes', async () => {
+test('directory styling distinguishes three levels from priority tasks in compact rows', async () => {
   const { app, win } = await launchApp({ compactWindow: { enabled: false } });
   try {
     await win.evaluate(async () => {
@@ -26,12 +26,6 @@ test('directory styling distinguishes three levels from priority tasks in both l
       const expand = group.getByRole('button', { name: '展开子任务' });
       if (await expand.count()) await expand.click();
     }
-    await win.getByRole('button', { name: '卡片', exact: true }).click();
-    for (const group of groups) {
-      await expect(group.locator('.task-row__title')).toHaveCSS('font-size', '15px');
-      await expect(group.locator('.task-row__title')).toHaveCSS('font-weight', '700');
-    }
-    await win.getByRole('button', { name: '紧凑', exact: true }).click();
     for (const group of groups) {
       await expect(group).toHaveCSS('height', '30px');
       await expect(group.locator('.task-row__title')).toHaveCSS('font-weight', '700');
@@ -52,7 +46,7 @@ test('directory styling distinguishes three levels from priority tasks in both l
     await groups[0]!.getByRole('button', { name: '新增子分组' }).click();
     const subgroupInput = win.getByPlaceholder('添加子分组…（回车创建，Esc 取消）');
     await subgroupInput.fill('未保存的目录');
-    await win.getByRole('button', { name: '紧凑', exact: true }).click();
+    await subgroupInput.press('Escape');
     await expect(subgroupInput).toHaveCount(0);
     await expect(row(win, '未保存的目录')).toHaveCount(0);
 
@@ -89,7 +83,6 @@ async function setup() {
   await h.win.reload();
   const guide = h.win.getByRole('dialog', { name: '今日待办', exact: true });
   if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
-  await h.win.getByRole('button', { name: '紧凑', exact: true }).click();
   for (const title of ['已有分支', '子级分支']) {
     const expand = row(h.win, title).getByRole('button', { name: '展开子任务', exact: true });
     if (await expand.count()) await expand.click();
@@ -127,7 +120,6 @@ test('compact subtask action stays inside the row and creates real children with
     await h.win.getByRole('option', { name: '进行中', exact: true }).click();
     await expect(leaf.locator('.task-row__status')).toHaveClass(/is-doing/);
     await h.win.locator('.task-list').screenshot({ path: test.info().outputPath('compact-subtasks.png') });
-    await h.win.getByRole('button', { name: '卡片', exact: true }).click();
     await expect(row(h.win, '紧凑子任务一')).toBeVisible();
     await expect(leaf.getByRole('button', { name: '添加子任务', exact: true })).toBeVisible();
     await h.win.reload();

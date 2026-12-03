@@ -114,6 +114,25 @@ it('toggles input and output JSON views independently', () => {
   expect(output.getAttribute('aria-pressed')).toBe('true');
 });
 
+it('shows the registered MCP title instead of the raw Office tool name', () => {
+  act(() => root.render(
+    <DomainToolRow
+      callId="office-1"
+      toolName="mcp__office__slides_edit_presentation"
+      toolTitle="编辑当前 PPT 演示文稿"
+      args={{ session: 'ppt-1' }}
+      argsKnown
+      result={{ ok: true }}
+      resultKnown
+      ok
+      state="done"
+    />,
+  ));
+
+  expect(element.textContent).toContain('编辑当前 PPT 演示文稿');
+  expect(element.textContent).not.toContain('mcp__office__slides_edit_presentation');
+});
+
 it.each([
   ['pwsh', { command: 'Get-ChildItem' }, 'listed-file.txt\n[exit code: 2]', 'listed-file.txt'],
   ['read', { file_path: 'a' }, '<content>\n1: file contents\n</content>', 'file contents'],

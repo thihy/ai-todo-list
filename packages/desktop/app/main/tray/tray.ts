@@ -1,11 +1,10 @@
-// System tray with capture / inbox / pause watcher / quit.
+// System tray with inbox / pause watcher / quit.
 
 import { Menu, Tray, app, BrowserWindow } from 'electron';
 import { logger } from '../logger';
 
 export class TrayController {
   private tray: Tray | null = null;
-  private onCapture: () => void = () => {};
   private onPauseClipboard: () => void = () => {};
   private clipboardPaused = false;
   private onCompact: () => void = () => {};
@@ -19,8 +18,7 @@ export class TrayController {
 
   constructor(private iconPath: string) {}
 
-  setHandlers(onCapture: () => void, onPauseClipboard: () => void): void {
-    this.onCapture = onCapture;
+  setHandlers(onPauseClipboard: () => void): void {
     this.onPauseClipboard = onPauseClipboard;
     this.refreshMenu();
   }
@@ -34,8 +32,6 @@ export class TrayController {
     if (!this.tray) return false;
     const menu = Menu.buildFromTemplate([
       { label: 'AI待办', enabled: false },
-      { type: 'separator' },
-      { label: '快速捕获  Ctrl+Shift+T', click: () => this.onCapture() },
       { type: 'separator' },
       { label: '显示主窗口', click: () => this.focusInbox() },
       { label: this.compactVisible() ? '隐藏悬浮窗' : '显示悬浮窗', click: () => this.onCompact() },
@@ -72,10 +68,8 @@ export class TrayController {
       this.tray = new Tray(this.iconPath);
       this.refreshMenu();
       this.tray.setToolTip('AI待办');
-      // Clicking the tray icon shows the main window — it must NOT trigger quick
-      // capture, because the user expects the tray icon to behave like every
-      // other app's tray icon (show/restore the app). Quick capture stays
-      // reachable via the context menu item and the global hotkey.
+      // Clicking the tray icon shows the main window, matching the usual
+      // show/restore behavior users expect from tray applications.
       this.tray.on('click', () => this.focusInbox());
       logger.info('tray installed');
     } catch (err) {

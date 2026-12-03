@@ -1,6 +1,5 @@
 import { logger } from '../logger';
 import type { AIProvider, AICustomProtocol, CustomProviderConfig } from '../../shared/ai-types';
-import { withModelEndpoint } from '../security/model-network';
 import { resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
 
 /** Built-in provider → default endpoint. */
@@ -69,17 +68,17 @@ export async function healthCheck(ep: ResolvedEndpoint): Promise<{ ok: boolean; 
   const start = Date.now();
   try {
     const signal = AbortSignal.timeout(15000);
-    const res = await withModelEndpoint(ep.baseUrl, () => {
-      if (ep.protocol === 'anthropic') {
-        return fetch(`${ep.baseUrl}/v1/models`, {
-          headers: { 'x-api-key': ep.apiKey, 'anthropic-version': '2023-06-01' },
-          signal,
-        });
-      }
+    let res: Response;
+    if (ep.protocol === 'anthropic') {
+      res = await fetch(`${ep.baseUrl}/v1/models`, {
+        headers: { 'x-api-key': ep.apiKey, 'anthropic-version': '2023-06-01' },
+        signal,
+      });
+    } else {
       const headers: Record<string, string> = {};
       if (ep.apiKey) headers.Authorization = `Bearer ${ep.apiKey}`;
-      return fetch(`${ep.baseUrl}/models`, { headers, signal });
-    });
+      res = await fetch(`${ep.baseUrl}/models`, { headers, signal });
+    }
     if (!res.ok) return { ok: false, latencyMs: Date.now() - start, error: `HTTP ${res.status}` };
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err) {

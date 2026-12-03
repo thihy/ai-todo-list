@@ -13,6 +13,65 @@ interface PreparedMcpArguments {
   readonly converted?: readonly string[];
 }
 
+const CALL_DESCRIPTION_PROPERTY = 'description';
+const CALL_DESCRIPTION_SCHEMA = {
+  type: 'string',
+  description:
+    '一句简洁、面向用户的中文说明，描述这次调用的具体动作和对象，例如“读取 a.txt”或“把第 2 页标题改为季度目标”。仅用于界面展示，不会传给 MCP 服务。',
+};
+
+interface McpInputSchema {
+  readonly schema: Record<string, unknown>;
+  readonly injectsCallDescription: boolean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mcpInputSchema(inputSchema: Record<string, unknown>): McpInputSchema {
+  const properties = isRecord(inputSchema.properties)
+    ? inputSchema.properties
+    : {};
+  if (Object.hasOwn(properties, CALL_DESCRIPTION_PROPERTY)) {
+    return { schema: inputSchema, injectsCallDescription: false };
+  }
+  return {
+    schema: {
+      ...inputSchema,
+      type: inputSchema.type ?? 'object',
+      properties: {
+        [CALL_DESCRIPTION_PROPERTY]: CALL_DESCRIPTION_SCHEMA,
+        ...properties,
+      },
+    },
+    injectsCallDescription: true,
+  };
+}
+
+function callDescription(args: unknown): string | undefined {
+  if (!isRecord(args)) return undefined;
+  const value = args[CALL_DESCRIPTION_PROPERTY];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function withoutCallDescription(
+  args: unknown,
+  injectsCallDescription: boolean,
+): unknown {
+  if (!injectsCallDescription || !isRecord(args)) return args;
+  const { [CALL_DESCRIPTION_PROPERTY]: _description, ...serverArgs } = args;
+  return serverArgs;
+}
+
+function withCallDescription(
+  args: unknown,
+  description: string | undefined,
+): unknown {
+  if (!description || !isRecord(args)) return args;
+  return { ...args, [CALL_DESCRIPTION_PROPERTY]: description };
+}
+
 function preparedArguments(value: unknown): PreparedMcpArguments {
   if (
     value &&
@@ -63,28 +122,41 @@ export async function connectMcpTools(
       canReadImages: () => boolean,
     ): ToolDefinition[] => definitions.map(definition => {
       const name = `${prefix}${definition.name}`;
+      const inputSchema = mcpInputSchema(definition.inputSchema);
+      const prepareArguments = contribution.prepareArguments
+        ? (input: unknown) => {
+            const description = callDescription(input);
+            const prepared = contribution.prepareArguments!(
+              definition.name,
+              withoutCallDescription(input, inputSchema.injectsCallDescription),
+            );
+            return inputSchema.injectsCallDescription
+              ? withCallDescription(prepared, description)
+              : prepared;
+          }
+        : undefined;
       return {
         name,
         label: definition.title ?? definition.name,
         description: definition.description ?? definition.name,
-        parameters: Type.Unsafe<Record<string, unknown>>(definition.inputSchema),
-        prepareArguments: contribution.prepareArguments
-          ? (input: unknown) => (
-              contribution.prepareArguments!(definition.name, input)
-            )
-          : undefined,
+        parameters: Type.Unsafe<Record<string, unknown>>(inputSchema.schema),
+        prepareArguments,
         async execute(_callId, args, signal) {
           const cancellation = signal ?? new AbortController().signal;
           cancellation.throwIfAborted();
+          const serverArgs = withoutCallDescription(
+            args,
+            inputSchema.injectsCallDescription,
+          );
           const permissionTier = contribution.permissionTier?.(
             definition.name,
-            args,
+            serverArgs,
           );
           if (
             permissionTier !== 'auto' &&
             !await approve(
               name,
-              args,
+              serverArgs,
               cancellation,
               permissionTier,
             )
@@ -96,8 +168,8 @@ export async function connectMcpTools(
           }
           const prepared = preparedArguments(
             contribution.prepareArguments
-              ? await contribution.prepareArguments(definition.name, args)
-              : args,
+              ? await contribution.prepareArguments(definition.name, serverArgs)
+              : serverArgs,
           );
           const result = CallToolResultSchema.parse(await client.callTool(
             {
@@ -105,7 +177,10 @@ export async function connectMcpTools(
               arguments: prepared.arguments as Record<string, unknown>,
             },
             undefined,
-            { signal: cancellation, timeout: 20_000 },
+            {
+              signal: cancellation,
+              timeout: contribution.timeoutMs ?? 20_000,
+            },
           ));
           if (result.isError) {
             throw new Error(

@@ -1,14 +1,27 @@
+import type { CalendarDayMark } from '@ai-todo/contracts';
+import { validateCalendarDate, validateCalendarMark } from '../settings/calendar';
+import { emitSettingsChanged } from '../ipc/settings-handlers';
 import { logger } from '../logger';
 import * as gitHistory from '../git-history';
+import { join, relative, sep } from 'node:path';
 import { resolveEndpoint, healthCheck } from './endpoints';
 import { getFocus } from '../app-context';
 import { assistantToolDefinitions } from '../automation/tools';
 import { appLinkToolDefinitions } from './app-link-tools';
 import { TODO_STATUSES, PRIORITIES } from '../../shared/todo-types';
-import type { TodoFilter, TodoStatus, TodoCreate, TodoPatch, Priority, ULID } from '../../shared/todo-types';
+import type {
+  SearchScope,
+  TodoFilter,
+  TodoStatus,
+  TodoCreate,
+  TodoPatch,
+  Priority,
+  ULID,
+} from '../../shared/todo-types';
 import { presentToolCall, presentToolResult } from '../../shared/tool-presentation';
 import type { DomainToolDeps, DomainToolExecution, ToolServices } from './domain-types';
 import type { AutomationSchedulerService } from '../../shared/automation-types';
+import { PROGRESS_FILE_NAME, markdownVersionCodec } from '@ai-todo/documents';
 type SkillRegistry = { list(options: { cwd?: string }): Promise<Array<{ name: string; description: string; source: string; invocation: { userInvocable: boolean } }>> };
 
 export function registerDomainTools(
@@ -19,8 +32,30 @@ export function registerDomainTools(
   ctx: ToolServices,
 ): () => void {
   const disposers: Array<() => void> = [];
-  const { repo, md, conversations, inbox, settings } = deps;
+  const { repo, md, documents, conversations, inbox, settings } = deps;
   const reg = (def: unknown) => disposers.push(tools.register(def));
+
+  const documentRelPath = (todoId: string, fileName: string): string => {
+    const taskDir = documents.taskDirFor(todoId as never);
+    return relative(md.todosDirPath, join(taskDir, fileName))
+      .split(sep)
+      .join('/');
+  };
+
+  const readMarkdownVersion = async (
+    todoId: string,
+    fileName: string,
+    sha: string,
+  ): Promise<{ markdown: string; sha: string }> => {
+    const raw = await gitHistory.getFileAtSha(
+      md.todosDirPath,
+      documentRelPath(todoId, fileName),
+      sha,
+    );
+    if (raw === null) throw new Error(`git history unavailable for ${sha}`);
+    const { body } = markdownVersionCodec.split(raw);
+    return { markdown: body, sha };
+  };
 
   const renderJson = (_args: unknown, value: unknown): { type: 'text'; text: string }[] => [
     { type: 'text', text: value === undefined ? '(no result)' : JSON.stringify(value, null, 2) },
@@ -30,6 +65,144 @@ export function registerDomainTools(
     render: renderJson,
     presentationMeta: (_args: unknown, value: unknown): unknown => value,
   };
+  const dateRange = {
+    start: { type: 'string', required: true, description: 'Inclusive start, YYYY-MM-DD' },
+    end: { type: 'string', required: true, description: 'Inclusive end, YYYY-MM-DD' },
+  };
+  function calendarRange(start: string, end: string): string[] {
+    validateCalendarDate(start);
+    validateCalendarDate(end);
+    const first = Date.parse(start);
+    const count = (Date.parse(end) - first) / 86_400_000 + 1;
+    if (count < 1 || count > 366) throw new Error('日期范围须为 1 到 366 天');
+    return Array.from({ length: count }, (_, index) =>
+      new Date(first + index * 86_400_000).toISOString().slice(0, 10));
+  }
+
+  reg(defineTool({
+    name: 'calendar_listDays',
+    description: 'Read calendar workday settings and notes for an inclusive date range. Pass modifiedOnly to return only dates with explicit stored settings, including holiday imports.',
+    parameters: { ...dateRange, modifiedOnly: { type: 'boolean' } },
+    output: jsonOutput,
+    execute: async ({ start, end, modifiedOnly }: { start: string; end: string; modifiedOnly?: boolean }) => {
+      const marks = settings.get().calendarDays ?? {};
+      return calendarRange(start, end).filter(date => !modifiedOnly || Object.hasOwn(marks, date)).map(date => {
+        const mark = marks[date];
+        return { date, working: mark?.working ?? ![0, 6].includes(new Date(date).getUTCDay()),
+          label: mark?.label ?? null, modified: Boolean(mark), source: mark?.source ?? null };
+      });
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_setDay',
+    description: 'Edit one date configuration as explicitly requested. Optionally set working or label, leaving omitted fields intact. Use an empty label to clear the note, or reset=true to restore weekday defaults and remove the note.',
+    parameters: {
+      date: { type: 'string', required: true },
+      working: { type: 'boolean' },
+      label: { type: 'string', description: 'Zero to four characters, or empty to clear' },
+      reset: { type: 'boolean' },
+    },
+    output: jsonOutput,
+    execute: async ({ date, working, label, reset }: { date: string; working?: boolean; label?: string; reset?: boolean }) => {
+      validateCalendarDate(date);
+      if (!reset && working === undefined && label === undefined) throw new Error('请提供要修改的日期属性');
+      const calendarDays = { ...settings.get().calendarDays };
+      if (reset) delete calendarDays[date];
+      else {
+        const previous = calendarDays[date];
+        calendarDays[date] = validateCalendarMark({
+          working: working ?? previous?.working ?? ![0, 6].includes(new Date(date).getUTCDay()),
+          label: label ?? previous?.label,
+        });
+      }
+      settings.patch({ calendarDays });
+      emitSettingsChanged();
+      return { date, mark: calendarDays[date] ?? null };
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_listTasks',
+    description: 'List active calendar tasks by plannedFor (activation date) in an inclusive date range. Includes scheduled subtasks. Excludes groups, archived and deleted tasks.',
+    parameters: dateRange,
+    output: jsonOutput,
+    execute: async ({ start, end }: { start: string; end: string }) => {
+      const dates = new Set(calendarRange(start, end));
+      return repo.list({}).filter(task => task.kind !== 'group' && task.plannedFor && dates.has(task.plannedFor))
+        .sort((a, b) => (a.plannedFor ?? '').localeCompare(b.plannedFor ?? ''))
+        .map(({ id, title, status, parentId, plannedFor }) => ({ id, title, status, parentId, plannedFor }));
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_scheduleTask',
+    description: 'Schedule or reschedule a real active task by updating only plannedFor, its activation date. Resolve the task via todo_search, todo_list, or calendar_listTasks first. Pass an empty date to remove it from the calendar.',
+    parameters: { id: { type: 'string', required: true }, date: { type: 'string', required: true } },
+    output: jsonOutput,
+    execute: async ({ id, date }: { id: string; date: string }) => {
+      if (date !== '') validateCalendarDate(date);
+      const task = repo.get(id);
+      if (!task || task.kind === 'group' || task.archivedAt || task.deletedAt) throw new Error('找不到可安排的任务');
+      return repo.update(id, { plannedFor: date || null });
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_lookupHolidays',
+    description: 'Fetch nationwide public holidays online for a country and year. Coverage varies by country. This source does not establish make-up workdays. For official regional schedules or make-up workdays, read the relevant public government source using web_fetch.',
+    parameters: {
+      country: { type: 'string', required: true },
+      year: { type: 'number', required: true },
+    },
+    output: jsonOutput,
+    execute: async ({ country, year }: { country: string; year: number }) => {
+      if (!/^[A-Za-z]{2}$/.test(country) || !Number.isInteger(year) || year < 1900 || year > 2100) {
+        throw new Error('请输入两位国家代码和有效年份');
+      }
+      const source = 'https://date.nager.at/api/v3/PublicHolidays/' + year + '/' + country.toUpperCase();
+      const response = await fetch(source, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
+      if (!response.ok) throw new Error('无法查询该国家和年份的节假日');
+      const holidays = await response.json() as Array<{ date: string; localName: string; global: boolean; types: string[] }>;
+      return { source, holidays: holidays.filter(day => day.global && day.types.includes('Public'))
+        .map(({ date, localName }) => ({ date, localName, working: false })) };
+    },
+  }));
+  reg(defineTool({
+    name: 'calendar_importHolidays',
+    description: 'Write verified holiday schedule entries only when the user asks to import them. First consult calendar_lookupHolidays or a public government schedule via web_fetch. Include the source URL and entriesJson, an array of {date, working, label}. Use YYYY-MM-DD and one optional short label of two to four characters per day. Include make-up workdays only when the source explicitly lists them. Existing manual settings are preserved.',
+    parameters: {
+      source: { type: 'string', required: true },
+      entriesJson: { type: 'string', required: true },
+    },
+    output: jsonOutput,
+    execute: async ({ source, entriesJson }: { source: string; entriesJson: string }) => {
+      const url = new URL(source);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('请提供公开 HTTPS 来源');
+      const entries: unknown = JSON.parse(entriesJson);
+      if (!Array.isArray(entries) || entries.length === 0 || entries.length > 366) {
+        throw new Error('每次导入须包含 1 到 366 个日期');
+      }
+      const marks = new Map<string, CalendarDayMark>();
+      for (const entry of entries) {
+        validateCalendarDate(entry?.date);
+        if (marks.has(entry.date)) throw new Error('导入包含重复日期：' + entry.date);
+        marks.set(entry.date, { ...validateCalendarMark(entry), source: url.href });
+      }
+      const calendarDays = { ...settings.get().calendarDays };
+      const skipped: string[] = [];
+      const updated: string[] = [];
+      for (const [date, mark] of marks) {
+        if (calendarDays[date] && !calendarDays[date].source) {
+          skipped.push(date);
+          continue;
+        }
+        calendarDays[date] = mark;
+        updated.push(date);
+      }
+      if (updated.length) {
+        settings.patch({ calendarDays });
+        emitSettingsChanged();
+      }
+      return { source: url.href, updated, skipped };
+    },
+  }));
   for (const definition of assistantToolDefinitions(
     ctx.get('automation') as AutomationSchedulerService | undefined,
   )) {
@@ -284,10 +457,20 @@ export function registerDomainTools(
   reg(defineTool({
     name: 'todo_search',
     ...wire('todo_search'),
-    description: 'Search TODO titles and markdown bodies (FTS5), plus literal substring matches in metadata field names and values. Returns hits with a short snippet and score. This is the first step when matching a report to an existing task (e.g. "上次那个搞定了") — search before concluding there is nothing to update, and when several rows match, list the candidates with ask_user_question instead of guessing.',
-    parameters: { description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' }, query: { type: 'string', required: true, description: 'Title or body keywords, or a metadata field name or value such as 客户 or ACME-42' }, limit: { type: 'number', description: 'Max hits (default 20)' } },
+    description: 'Search in-memory TODO metadata (titles, tags, literal metadata keys/values) plus document content in Markdown, Excalidraw and Mindmap files. Content scanning is on-demand and does not need a separate search index. Returns hits, facets and a total. Include archived tasks by default. This is the first step when matching a report to an existing task (e.g. "上次那个搞定了") — search before concluding there is nothing to update, and when several rows match, list the candidates with ask_user_question instead of guessing.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      query: { type: 'string', required: true, description: 'Title, tag, metadata field/value, or document-content keywords such as 客户 or ACME-42' },
+      limit: { type: 'number', description: 'Max hits (default 20)' },
+      scope: { type: 'string', description: 'active, archived, or all (default all)' },
+    },
     output: jsonOutput,
-    async execute(args: { query: string; limit?: number }) { return repo.search(args.query, args.limit ?? 20, { includeMetadata: true }); },
+    async execute(args: { query: string; limit?: number; scope?: SearchScope }) {
+      return repo.searchDetailed(args.query, args.limit ?? 20, {
+        includeMetadata: true,
+        filters: { scope: args.scope ?? 'all' },
+      });
+    },
   }));
 
   reg(defineTool({
@@ -363,6 +546,259 @@ export function registerDomainTools(
       const restored = await gitHistory.restoreFileAtSha(md.todosDirPath, md.relPathFor(args.id as never), args.sha);
       if (!restored) throw new Error(`git restore failed for ${args.sha}`);
       return { ok: true };
+    },
+  }));
+
+  // ---------------------------------------------------------------------------
+  // progress_doc_* / md_doc_* — task-directory Markdown documents. Drawings
+  // and binary formats have plugin-owned tools and stay outside these tools.
+  // ---------------------------------------------------------------------------
+
+  reg(defineTool({
+    name: 'progress_doc_read',
+    ...wire('progress_doc_read'),
+    description: 'Read the current Markdown body of the task progress document (progress.md).',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string }) {
+      documents.listTaskFiles(args.todoId as never);
+      return documents.read(args.todoId as never, PROGRESS_FILE_NAME);
+    },
+  }));
+
+  reg(defineTool({
+    name: 'progress_doc_write',
+    ...wire('progress_doc_write'),
+    description: 'Replace the task progress document (progress.md) with full Markdown. Read it first and include the returned version as expectedVersion to avoid clobbering concurrent edits.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      markdown: { type: 'string', required: true, description: 'New Markdown content' },
+      expectedVersion: { type: 'number', description: 'Version returned by progress_doc_read' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; markdown: string; expectedVersion?: number }) {
+      documents.listTaskFiles(args.todoId as never);
+      let oldText = '';
+      try {
+        oldText = documents.read(args.todoId as never, PROGRESS_FILE_NAME).content ?? '';
+      } catch {
+        /* first write, or unreadable file — diff against empty */
+      }
+      const result = documents.saveTaskContent(
+        args.todoId as never,
+        PROGRESS_FILE_NAME,
+        args.markdown,
+        args.expectedVersion,
+      );
+      return { ...result, __oldText: oldText };
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_list',
+    ...wire('md_doc_list'),
+    description: 'List task note_md Markdown documents. Progress.md is excluded; use progress_doc_read/write for it. Drawings and binary editor files are not in this list.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      id: { type: 'string', required: true, description: 'Task id from todo_list / todo_search / app_currentContext' },
+    },
+    output: jsonOutput,
+    async execute(args: { id: string }) {
+      const files = documents.listTaskFiles(args.id as never)
+        .filter(file => file.kind === 'note_md');
+      for (const file of files) {
+        deps.taskMeta.ensureDocumentId(args.id as never, file.fileName, file.kind);
+      }
+      return files;
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_read',
+    ...wire('md_doc_read'),
+    description: 'Read the current Markdown body of a task note_md document. Pass the exact fileName from md_doc_list or app_currentContext.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from md_doc_list' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'note_md') throw new Error('md_doc_* 只支持 note_md 文档');
+      return documents.read(args.todoId as never, args.fileName);
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_write',
+    ...wire('md_doc_write'),
+    description: 'Replace a task note_md document with full Markdown. Read it first and include the returned version as expectedVersion to avoid clobbering concurrent edits. Mermaid content should be fenced with ```mermaid.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from md_doc_list' },
+      markdown: { type: 'string', required: true, description: 'New Markdown content' },
+      expectedVersion: { type: 'number', description: 'Version returned by md_doc_read' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string; markdown: string; expectedVersion?: number }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'note_md') throw new Error('md_doc_* 只支持 note_md 文档');
+      let oldText = '';
+      try {
+        oldText = documents.read(args.todoId as never, args.fileName).content ?? '';
+      } catch {
+        /* first write, or unreadable file — diff against empty */
+      }
+      const result = documents.saveTaskContent(
+        args.todoId as never,
+        args.fileName,
+        args.markdown,
+        args.expectedVersion,
+      );
+      return { ...result, __oldText: oldText };
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_create',
+    ...wire('md_doc_create'),
+    description: 'Create an empty note_md Markdown document in a task directory. The task must come from todo_list / todo_search / app_currentContext. Use md_doc_write immediately afterwards when the user supplied meaningful body content.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      title: { type: 'string', description: 'Note title; collision-free fileName is returned' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; title?: string }) {
+      const entry = documents.createNoteForTask(args.todoId as never, args.title ?? null);
+      try {
+        deps.taskMeta.ensureDocumentId(args.todoId as never, entry.fileName, entry.kind);
+      } catch (error) {
+        documents.removeTaskFile(args.todoId as never, entry.fileName);
+        throw error;
+      }
+      return { ...entry, content: '' };
+    },
+  }));
+
+  reg(defineTool({
+    name: 'progress_doc_history',
+    ...wire('progress_doc_history'),
+    description: 'List the git-backed save history of progress.md, newest first. Each entry has a sha, savedAt, and message. Use progress_doc_restoreVersion with a sha to roll back.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string }) {
+      documents.listTaskFiles(args.todoId as never);
+      return gitHistory.getFileLog(md.todosDirPath, documentRelPath(args.todoId, PROGRESS_FILE_NAME)) ?? [];
+    },
+  }));
+
+  reg(defineTool({
+    name: 'progress_doc_restoreVersion',
+    ...wire('progress_doc_restoreVersion'),
+    description: 'Restore progress.md from a git-backed save history entry. The current body is committed first by the editor save flow, so rolling back is reversible. This overwrites the current body — confirm with the user first.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      sha: { type: 'string', required: true, description: 'Commit SHA from progress_doc_history' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; sha: string }) {
+      documents.listTaskFiles(args.todoId as never);
+      const ok = await gitHistory.restoreFileAtSha(
+        md.todosDirPath,
+        documentRelPath(args.todoId, PROGRESS_FILE_NAME),
+        args.sha,
+      );
+      if (!ok) throw new Error(`git restore failed for ${args.sha}`);
+      return { ok: true };
+    },
+  }));
+
+  reg(defineTool({
+    name: 'progress_doc_readVersion',
+    ...wire('progress_doc_readVersion'),
+    description: 'Read the Markdown body of progress.md at a git-backed history SHA. Use progress_doc_history first; this does not change the current document.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      sha: { type: 'string', required: true, description: 'Commit SHA from progress_doc_history' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; sha: string }) {
+      documents.listTaskFiles(args.todoId as never);
+      return readMarkdownVersion(args.todoId, PROGRESS_FILE_NAME, args.sha);
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_history',
+    ...wire('md_doc_history'),
+    description: 'List the git-backed save history of a note_md document, newest first. Pass the exact fileName from md_doc_list or app_currentContext. Use md_doc_restoreVersion with a sha to roll back.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from md_doc_list' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'note_md') throw new Error('md_doc_* 只支持 note_md 文档');
+      return gitHistory.getFileLog(
+        md.todosDirPath,
+        documentRelPath(args.todoId, args.fileName),
+      ) ?? [];
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_restoreVersion',
+    ...wire('md_doc_restoreVersion'),
+    description: 'Restore a note_md document from a git-backed save history entry. This overwrites the current body — confirm with the user first.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from md_doc_list' },
+      sha: { type: 'string', required: true, description: 'Commit SHA from md_doc_history' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string; sha: string }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'note_md') throw new Error('md_doc_* 只支持 note_md 文档');
+      const ok = await gitHistory.restoreFileAtSha(
+        md.todosDirPath,
+        documentRelPath(args.todoId, args.fileName),
+        args.sha,
+      );
+      if (!ok) throw new Error(`git restore failed for ${args.sha}`);
+      return { ok: true };
+    },
+  }));
+
+  reg(defineTool({
+    name: 'md_doc_readVersion',
+    ...wire('md_doc_readVersion'),
+    description: 'Read the Markdown body of a note_md document at a git-backed history SHA. Use md_doc_history first; this does not change the current document.',
+    parameters: {
+      description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' },
+      todoId: { type: 'string', required: true, description: 'Task id' },
+      fileName: { type: 'string', required: true, description: 'Document fileName from md_doc_list' },
+      sha: { type: 'string', required: true, description: 'Commit SHA from md_doc_history' },
+    },
+    output: jsonOutput,
+    async execute(args: { todoId: string; fileName: string; sha: string }) {
+      const kind = documents.kindForFileName(args.fileName);
+      if (kind !== 'note_md') throw new Error('md_doc_* 只支持 note_md 文档');
+      return readMarkdownVersion(args.todoId, args.fileName, args.sha);
     },
   }));
 
@@ -602,7 +1038,7 @@ export function registerDomainTools(
       if (f.kind === 'document') {
         const t = repo.get(f.todoId as never);
         // 文档就是文件（schema v21）—— 没有 DB 行可查，焦点指针里带的
-        // 文件名 / 标签就是全部信息，AI 拿它去 content_* / document_write
+        // 文件名 / 标签就是全部信息，AI 拿它去 progress_doc_* / md_doc_*
         // 操作即可。
         return {
           kind: 'document',

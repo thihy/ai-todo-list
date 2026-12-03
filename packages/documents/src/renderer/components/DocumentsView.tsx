@@ -29,6 +29,7 @@ import {
   IconClose,
   IconDoc,
   IconFullscreen,
+  IconFullscreenExit,
   IconImport,
   IconPlus,
   IconRefresh,
@@ -38,6 +39,8 @@ import {
   useDocumentPluginController,
   useDocument,
   useDocuments,
+  allowDocumentEditorExit,
+  registerDocumentEditorExitGuard,
   useFocusSync,
   usePrompt,
 } from '@ai-todo/app-ui';
@@ -158,6 +161,7 @@ export const DocumentsView: React.FC<{
   isGroup?: boolean;
   /** Open the editor fullscreen (hides the task list; AI pane stays). */
   onFullscreen?: () => void;
+  fullscreen?: boolean;
   /** Controlled active tab id, lifted to the App so the selection survives
    *  the normal ↔ fullscreen unmount/remount of this component. Optional;
    *  when omitted, DocumentsView falls back to its own internal state. */
@@ -170,6 +174,7 @@ export const DocumentsView: React.FC<{
   taskTitle,
   isGroup,
   onFullscreen,
+  fullscreen = false,
   selectedDocId,
   onSelectDoc,
   documentEditors = {},
@@ -243,6 +248,23 @@ export const DocumentsView: React.FC<{
   }, [documents, todoId, isGroup, documentEditors]);
 
   const tabId = (t: Tab): string => (t.fileId ? `g:${t.fileId}` : `d:${t.fileName}`);
+  const selected = tabs.find((t) => tabId(t) === effectiveSelected) ?? null;
+  const activeEditor = selected ? documentEditors[selected.kind] : undefined;
+  const beforeExit = activeEditor?.beforeExit;
+  useEffect(() => {
+    if (!beforeExit) return;
+    return registerDocumentEditorExitGuard(async () => {
+      try {
+        const result = await beforeExit();
+        if (result.ok) return result.data;
+        setCreateError(result.message ?? '无法关闭文档编辑器');
+      } catch (cause) {
+        setCreateError(String(cause));
+      }
+      return false;
+    });
+  }, [beforeExit, todoId, selected?.fileName]);
+  const allowEditorTransition = allowDocumentEditorExit;
   const selectedFileName = useRef<string | null>(null);
 
   // Auto-select the progress doc (first, ord 0) when the list loads or the
@@ -258,6 +280,16 @@ export const DocumentsView: React.FC<{
     if (tabs.length === 0) return;
     if (!effectiveSelected) { setSelected(tabId(tabs[0]!)); return; }
     if (tabs.some(t => tabId(t) === effectiveSelected)) return;
+    const requestedFileName = effectiveSelected.startsWith('d:')
+      ? effectiveSelected.slice(2)
+      : null;
+    const requestedTab = requestedFileName
+      ? tabs.find(tab => tab.fileName === requestedFileName)
+      : undefined;
+    if (requestedTab) {
+      setSelected(tabId(requestedTab));
+      return;
+    }
     const remapped = selectedFileName.current
       ? tabs.find(tab => tab.fileName === selectedFileName.current)
       : undefined;
@@ -311,6 +343,7 @@ export const DocumentsView: React.FC<{
     const tab = tabs.find((t) => tabId(t) === id);
     if (!tab) return;
     if (next === tab.label) return;
+    if (id === effectiveSelected && !await allowEditorTransition()) return;
     const contribution = documentEditors[tab.kind];
     if (contribution?.rename) {
       const res = await contribution.rename(todoId, {
@@ -333,6 +366,8 @@ export const DocumentsView: React.FC<{
     todoId,
     documentEditors,
     refresh,
+    effectiveSelected,
+    allowEditorTransition,
   ]);
 
   const cancelEdit = useCallback((): void => {
@@ -343,14 +378,16 @@ export const DocumentsView: React.FC<{
   // 实际落地的那个文件，标签跟着它走。
   const addDocument = useCallback(async (
     kind?: RendererDocumentEditorId,
+    title?: string,
   ): Promise<void> => {
+    if (!await allowEditorTransition()) return;
     setCreateError(null);
     const contribution = kind ? documentEditors[kind] : undefined;
     const res = contribution?.create
       ? await contribution.create(todoId)
       : await window.todoList.document.create({
           todoId,
-          title: kind ? contribution?.defaultTitle ?? editorLabel(kind, documentEditors) : '文档',
+          title: title ?? (kind ? contribution?.defaultTitle ?? editorLabel(kind, documentEditors) : '文档'),
           ...(kind ? { kind } : {}),
         });
     if (res.ok) {
@@ -370,6 +407,7 @@ export const DocumentsView: React.FC<{
     refresh,
     setSelected,
     addCreated,
+    allowEditorTransition,
   ]);
 
   // Close the add menu on outside click.
@@ -383,10 +421,12 @@ export const DocumentsView: React.FC<{
     return () => window.removeEventListener('mousedown', onDown);
   }, [addOpen]);
 
-  const selected = tabs.find((t) => tabId(t) === effectiveSelected) ?? null;
   const activeTabId = selected ? tabId(selected) : null;
   const creatableEditors = Object.values(documentEditors).filter(
-    editor => editor.createsDocuments,
+    editor => editor.createsDocuments
+      && !editor.loading
+      && !editor.loadError
+      && documentPluginAvailable(plugins, editor.payloadId),
   );
   const importFormats = useMemo(() => [
     {
@@ -466,7 +506,9 @@ export const DocumentsView: React.FC<{
                 role="tab"
                 aria-selected={id === effectiveSelected}
                 className={`docs-workspace__tab${id === effectiveSelected ? ' is-active' : ''}${isEditing ? ' is-editing' : ''}`}
-                onClick={() => setSelected(id)}
+                onClick={async () => {
+                  if (id !== effectiveSelected && await allowEditorTransition()) setSelected(id);
+                }}
                 onDoubleClick={(e) => { e.stopPropagation(); startEdit(t); }}
                 title={title}
               >
@@ -495,8 +537,9 @@ export const DocumentsView: React.FC<{
                     role="button"
                     className="docs-workspace__tab-close"
                     aria-label="删除"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation();
+                      if (id === effectiveSelected && !await allowEditorTransition()) return;
                       removeTab(
                         t,
                         todoId,
@@ -514,7 +557,9 @@ export const DocumentsView: React.FC<{
           })}
         </div>
         <div className="docs-workspace__add">
-          <button type="button" className="docs-workspace__add-btn" onClick={() => setImportOpen(true)}
+          <button type="button" className="docs-workspace__add-btn" onClick={async () => {
+            if (await allowEditorTransition()) setImportOpen(true);
+          }}
             title="导入本地文档" aria-label="导入文档"><IconImport size={16} /></button>
           {/* 重新扫描目录。文档就是文件，用户在应用外丢进来的 .md / 删掉
               的文件不会触发任何 IPC 广播 —— 这个按钮清掉 main 的扫描缓存
@@ -523,6 +568,7 @@ export const DocumentsView: React.FC<{
             type="button"
             className="docs-workspace__add-btn"
             onClick={() => { void (async () => {
+              if (!await allowEditorTransition()) return;
               await refreshFromDisk();
               setDiskRevision((value) => value + 1);
             })(); }}
@@ -531,15 +577,17 @@ export const DocumentsView: React.FC<{
           >
             <IconRefresh size={16} />
           </button>
-          {onFullscreen && selected && (
+          {selected && onFullscreen && (
             <button
               type="button"
               className="docs-workspace__add-btn"
-              onClick={onFullscreen}
-              title="全屏编辑 (隐藏任务列表，保留 AI 助手)"
-              aria-label="全屏编辑"
+              onClick={async () => {
+                if (fullscreen || await allowEditorTransition()) onFullscreen();
+              }}
+              title={fullscreen ? '退出全屏' : '全屏编辑'}
+              aria-label={fullscreen ? '退出全屏' : '全屏编辑'}
             >
-              <IconFullscreen size={16} />
+              {fullscreen ? <IconFullscreenExit size={16} /> : <IconFullscreen size={16} />}
             </button>
           )}
           <button
@@ -562,23 +610,12 @@ export const DocumentsView: React.FC<{
                   <button
                     key={editor.id}
                     type="button"
-                    disabled={!documentPluginAvailable(plugins, editor.payloadId)}
                     onClick={() => void addDocument(editor.documentKinds[0])}
                   >
                     <EditorIcon size={14} /> {editor.label}
                   </button>
                 );
               })}
-              {plugins?.managed && Object.keys(plugins.editors).map(id => (
-                <button key={id} type="button" disabled={pluginBusy}
-                  onClick={() => void changePlugin(plugins.editors[id] ? 'remove' : 'install', id)}>
-                  {plugins.editors[id] ? '卸载' : '安装'}{
-                    Object.values(documentEditors)
-                      .find(editor => editor.payloadId === id)?.label
-                      ?? editorLabel(id, documentEditors)
-                  }插件
-                </button>
-              ))}
             </div>
           )}
         </div>
@@ -604,7 +641,7 @@ export const DocumentsView: React.FC<{
                 'install',
                 documentEditors[selected.kind]!.payloadId,
               )}>
-              安装{documentEditors[selected.kind]!.label}插件
+              安装{documentEditors[selected.kind]!.pluginLabel ?? documentEditors[selected.kind]!.label}插件
             </button>
           </div>
         ) : selected && documentEditors[selected.kind]?.loadError ? (
@@ -616,6 +653,12 @@ export const DocumentsView: React.FC<{
           </div>
         ) : selected && documentEditors[selected.kind]?.loading ? (
           <div className="docs-workspace__empty" role="status">正在加载编辑器…</div>
+        ) : selected && activeEditor?.managesContent && activeEditor.Editor ? (
+          <activeEditor.Editor
+            key={JSON.stringify([todoId, selected.fileName, diskRevision])}
+            todoId={todoId}
+            fileName={selected.fileName}
+          />
         ) : selected ? (
           <DocEditor
             key={`${selected.fileName}:${diskRevision}`}

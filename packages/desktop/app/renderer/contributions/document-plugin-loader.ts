@@ -36,37 +36,17 @@ async function loadStyles(
   })));
 }
 
-async function importDevelopmentPayload(
-  payloadId: string,
-): Promise<PayloadModule> {
-  if (!import.meta.env.DEV) {
-    throw new Error('未安装文档插件载荷，且当前构建不包含开发版回退。');
-  }
-  const { importDevelopmentDocumentPluginPayload } = await import(
-    './document-plugin-loader.dev'
-  );
-  return importDevelopmentDocumentPluginPayload(payloadId);
-}
-
 async function loadUncached(
   payloadId: string,
   status: RendererDocumentPluginStatus,
   generation: number,
 ): Promise<DocumentEditorPayload> {
-  let imported: PayloadModule;
-  if (status.managed) {
-    const entry = status.entries[payloadId];
-    if (!entry) {
-      throw new Error(`文档插件 ${payloadId} 尚未安装`);
-    }
-    await loadStyles(payloadId, status, generation);
-    const url = new URL(entry, document.baseURI).href;
-    const versioned = new URL(url);
-    versioned.searchParams.set('generation', String(generation));
-    imported = await import(/* @vite-ignore */ versioned.href) as PayloadModule;
-  } else {
-    imported = await importDevelopmentPayload(payloadId);
-  }
+  const entry = status.entries[payloadId];
+  if (!entry) throw new Error(`文档插件 ${payloadId} 尚未安装`);
+  await loadStyles(payloadId, status, generation);
+  const url = new URL(entry, document.baseURI);
+  url.searchParams.set('generation', String(generation));
+  const imported = await import(/* @vite-ignore */ url.href) as PayloadModule;
 
   const payload = imported.documentPlugin ?? imported.default;
   if (
@@ -83,7 +63,7 @@ export function loadDocumentPluginPayload(
   status: RendererDocumentPluginStatus,
   generation: number,
 ): Promise<DocumentEditorPayload> {
-  const key = `${payloadId}:${status.managed ? 'managed' : 'development'}:${generation}`;
+  const key = `${payloadId}:${generation}`;
   let pending = moduleCache.get(key);
   if (!pending) {
     pending = loadUncached(payloadId, status, generation);

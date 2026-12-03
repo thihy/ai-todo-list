@@ -1,6 +1,7 @@
 export * from './contributions.js';
 export * from './data-bus.js';
 export * from './document-editor.js';
+export * from './document-editor-navigation.js';
 export * from './document-plugins.js';
 export * from './host.js';
 export * from './host-context.js';

@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PaneDivider, TaskListPanel } from '@ai-todo/app-ui';
 import type { ToastBus } from '@ai-todo/app-ui';
+import { usePaneWidths } from '../../packages/app-ui/src/layout/pane-widths';
 import { TodoListPane } from '@ai-todo/tasks/renderer';
 
 // TodoListPane 自己不发请求，全走 useTodos / useSettings；把这两个 hook
@@ -104,6 +105,36 @@ function inlineWidth(el: HTMLElement): string | null {
   const v = el.style.width;
   return v === '' ? null : v;
 }
+
+it('reserves more detail space as the window grows, even with wide saved side panes', async () => {
+  const originalWidth = window.innerWidth;
+  const listKey = 'todo-list.pane.listW';
+  const aiKey = 'todo-list.pane.aiW';
+  localStorage.setItem(listKey, '560');
+  localStorage.setItem(aiKey, '720');
+  let detailWidth = 0;
+  const Harness = (): null => {
+    const { listWidth, aiWidth } = usePaneWidths();
+    detailWidth = window.innerWidth - listWidth - aiWidth - 60;
+    return null;
+  };
+  try {
+    window.innerWidth = 1280;
+    await act(async () => { root!.render(<Harness />); });
+    expect(detailWidth).toBeGreaterThanOrEqual(576);
+
+    window.innerWidth = 1600;
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(detailWidth).toBeGreaterThanOrEqual(720);
+  } finally {
+    window.innerWidth = originalWidth;
+    localStorage.removeItem(listKey);
+    localStorage.removeItem(aiKey);
+  }
+});
 
 describe('TaskListPanel 列宽契约', () => {
   it('可变宽度落在 .task-list-panel（flex child）上，不在内层 .task-list 上', async () => {

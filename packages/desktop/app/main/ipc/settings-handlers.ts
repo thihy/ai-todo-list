@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, readdirSync } from 'node:fs';
 import { app as electronApp, BrowserWindow, dialog } from 'electron';
 import type { SettingsStore } from '../settings/store';
+import { validateCalendarDate, validateCalendarMark } from '../settings/calendar';
 import { logger } from '../logger';
 import { pickDirectory } from './pick-directory';
 import { failResult, okResult, register } from './router';
@@ -34,16 +35,19 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
   });
   register('settings.set', async (_e, req) => {
     try {
+      const calendarDays = { ...store.get().calendarDays };
+      if (req.calendarDay) {
+        const { date, mark } = req.calendarDay;
+        validateCalendarDate(date);
+        if (mark === null) delete calendarDays[date];
+        else calendarDays[date] = validateCalendarMark(mark);
+      }
       store.patch({
+        ...(req.calendarDay ? { calendarDays } : {}),
         ...(req.aiEnterAction !== undefined ? { aiEnterAction: req.aiEnterAction } : {}),
         ...(req.shellExecutionMode !== undefined
           ? { shellExecutionMode: req.shellExecutionMode }
           : {}),
-        ...(req.externalFileAccess !== undefined
-          ? { externalFileAccess: req.externalFileAccess }
-          : {}),
-        ...(req.externalReadDirs !== undefined ? { externalReadDirs: req.externalReadDirs } : {}),
-        ...(req.sandboxReadDirs !== undefined ? { sandboxReadDirs: req.sandboxReadDirs } : {}),
         ...(req.sandboxWriteDirs !== undefined ? { sandboxWriteDirs: req.sandboxWriteDirs } : {}),
         ...(req.sandboxNetworkMode !== undefined
           ? { sandboxNetworkMode: req.sandboxNetworkMode }
@@ -53,7 +57,6 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
         ...(req.model ? { model: req.model } : {}),
         ...(req.modelLimits !== undefined ? { modelLimits: req.modelLimits } : {}),
         ...(req.streaming != null ? { streaming: req.streaming } : {}),
-        ...(req.captureHotkey ? { captureHotkey: req.captureHotkey } : {}),
         ...(typeof req.apiKey === 'string' ? { apiKey: req.apiKey } : {}),
         ...(typeof req.dataDir === 'string' ? { dataDir: req.dataDir } : {}),
         ...(req.customProviderId !== undefined ? { customProviderId: req.customProviderId } : {}),
@@ -182,7 +185,7 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
   });
 }
 
-function emitSettingsChanged(): void {
+export function emitSettingsChanged(): void {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('app:settings-changed', {});

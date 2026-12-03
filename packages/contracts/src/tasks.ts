@@ -134,6 +134,8 @@ export interface Todo {
    *  kind name; document UI uses the editor contribution for presentation. */
   documentCounts: Readonly<Record<string, number>>;
   parentId: ULID | null;
+  /** Sparse manual ordering within one parent. Legacy todo.json files read as 0. */
+  displayOrder: number;
   archivedAt: number | null;
   deletedAt: number | null;
   progress: number;
@@ -254,6 +256,53 @@ export interface SearchHit {
   todo: Todo;
   snippet: string;
   score: number;
+  kind?: SearchResultKind;
+  sourceTitle?: string | null;
+  sourceSubtitle?: string | null;
+  contentHit?: boolean;
+  documentName?: string | null;
+  linkHit?: boolean;
+  linkId?: string | null;
+  linkName?: string | null;
+  linkUrl?: string | null;
+  linkOpensApp?: boolean;
+  attachmentId?: string | null;
+  attachmentName?: string | null;
+}
+
+export type SearchResultKind = 'task' | 'document' | 'link' | 'attachment';
+
+export interface SearchResultGroup {
+  kind: SearchResultKind;
+  count: number;
+}
+
+export type SearchScope = 'active' | 'archived' | 'all';
+
+export interface SearchFilters {
+  status?: TodoStatus[];
+  priority?: Priority[];
+  tags?: string[];
+  scope?: SearchScope;
+}
+
+export interface SearchFacetValue {
+  value: string;
+  count: number;
+}
+
+export interface SearchFacets {
+  status: SearchFacetValue[];
+  priority: SearchFacetValue[];
+  tags: SearchFacetValue[];
+  scope: SearchFacetValue[];
+}
+
+export interface TaskSearchResult {
+  hits: SearchHit[];
+  groups: SearchResultGroup[];
+  facets: SearchFacets;
+  total: number;
 }
 
 export interface InboxAttachment {

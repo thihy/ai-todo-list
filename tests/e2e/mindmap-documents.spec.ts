@@ -71,7 +71,7 @@ test('creates and reopens an offline mind map from task documents', async () => 
     await win.getByRole('button', { name: '全屏编辑' }).click();
     await expect(canvas.getByText('思维导图', { exact: true })).toBeVisible();
     await assertStableCanvas();
-    await win.getByRole('button', { name: '退出全屏' }).click();
+    await win.locator('.fullscreen-doc__header').getByRole('button', { name: '退出全屏' }).click();
     await expect(canvas.getByText('思维导图', { exact: true })).toBeVisible();
     await canvas.getByText('思维导图', { exact: true }).click();
     await win.keyboard.press('Tab');

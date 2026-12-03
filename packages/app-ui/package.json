@@ -51,6 +51,7 @@
     "@ai-todo/contracts": "workspace:*",
     "diff": "8.0.4",
     "katex": "^0.16.47",
+    "mermaid": "^11.17.2",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-math": "^3.0.0",

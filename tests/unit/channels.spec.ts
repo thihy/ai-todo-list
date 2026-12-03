@@ -7,7 +7,11 @@ describe('IPC channel registry', () => {
     expect(isDeclaredChannel('todo.create')).toBe(true);
     expect(isDeclaredChannel('ai.ask')).toBe(true);
     expect(isDeclaredChannel('settings.set')).toBe(true);
-    expect(isDeclaredChannel('capture.submit')).toBe(true);
+  });
+
+  it('does not expose removed quick-capture channels', () => {
+    expect(isDeclaredChannel('capture.submit')).toBe(false);
+    expect(isDeclaredChannel('ai.parseCapturePreview')).toBe(false);
   });
 
   it('accepts the full ai.conversation.* set (L4 regression guard)', () => {

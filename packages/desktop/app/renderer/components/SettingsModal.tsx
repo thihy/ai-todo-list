@@ -1,7 +1,6 @@
 // Settings modal — left categories / right config. Triggered from the
 // bottom-left user menu (and from the title-bar 菜单 / deep link #/settings).
-// Categories: 通用 / 模型 / 数据 / 快捷键 / 关于. 模型 includes provider + model
-// + API key + streaming.
+// Categories are supplied by renderer contributions.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDocumentPluginController } from '@ai-todo/app-ui';
@@ -139,27 +138,22 @@ interface SettingsSectionAdapterProps extends PaneProps {
 
 const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
   const [executionMode, setExecutionMode] = useState<ShellExecutionMode>(data.shellExecutionMode ?? 'sandbox');
-  const [mode, setMode] = useState(data.externalFileAccess ?? 'ask');
-  const [reads, setReads] = useState((data.externalReadDirs ?? []).join('\n'));
-  const [read, setRead] = useState(data.sandboxReadDirs ?? []);
   const [write, setWrite] = useState(data.sandboxWriteDirs ?? []);
   const [networkMode, setNetworkMode] = useState(data.sandboxNetworkMode ?? 'offline');
   const [busy, setBusy] = useState<'save' | 'check' | 'pick' | null>(null);
   const [notice, setNotice] = useState('');
   const [report, setReport] = useState<SandboxDiagnostic | null>(null);
   const [noticeError, setNoticeError] = useState(false);
-  const dirty = executionMode !== (data.shellExecutionMode ?? 'sandbox') || mode !== (data.externalFileAccess ?? 'ask')
-    || reads !== (data.externalReadDirs ?? []).join('\n') || JSON.stringify(read) !== JSON.stringify(data.sandboxReadDirs ?? [])
+  const dirty = executionMode !== (data.shellExecutionMode ?? 'sandbox')
     || JSON.stringify(write) !== JSON.stringify(data.sandboxWriteDirs ?? []) || networkMode !== (data.sandboxNetworkMode ?? 'offline');
-  const lines = (value: string) => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const save = async () => {
     setBusy('save');
     setNotice('');
     setNoticeError(false);
     setReport(null);
     try {
-      await patch({ shellExecutionMode: executionMode, externalFileAccess: mode, externalReadDirs: lines(reads), sandboxReadDirs: read, sandboxWriteDirs: write, sandboxNetworkMode: networkMode });
-      setNotice('策略已保存。PowerShell 执行方式和沙箱网络策略在下一条命令生效，文件读取规则立即生效。');
+      await patch({ shellExecutionMode: executionMode, sandboxWriteDirs: write, sandboxNetworkMode: networkMode });
+      setNotice('策略已保存。PowerShell 执行方式、写入目录和网络策略在下一条命令生效。');
     } catch (error) { setNoticeError(true); setNotice(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(null); }
   };
@@ -213,33 +207,23 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
     <div className="settings-security__execution">
     <Field label="PowerShell 执行方式" hint={executionMode === 'direct'
       ? '直接执行使用当前 Windows 用户的文件系统与网络权限。只读会话禁止直接执行。'
-      : '使用 MXC 隔离 PowerShell 的文件系统与网络。'}>
+      : '使用 MXC 隔离 PowerShell。读取范围与当前 Windows 用户一致，仅限制可写目录和网络。'}>
       <select className="input" aria-label="PowerShell 执行方式" value={executionMode} disabled={!!busy}
         onChange={event => setExecutionMode(event.target.value as ShellExecutionMode)}>
         <option value="sandbox">沙箱执行</option><option value="direct">直接执行</option>
       </select>
     </Field>
-    <Field label="工作区外的文件读取" hint="适用于原生文件工具的受限模式和 Auto。完全访问模式允许读取外部文件。">
-      <select className="input" aria-label="工作区外的文件读取" value={mode} disabled={!!busy}
-        onChange={event => setMode(event.target.value as 'deny' | 'ask')}>
-        <option value="deny">仅工作区、技能目录与只读白名单</option><option value="ask">其他路径逐次确认</option>
-      </select>
-    </Field>
     </div>
-    <h3>目录授权</h3>
+    <h3>写入目录</h3>
     <Field label="AI 工作区" hint="工作区写入由当前会话权限控制。">
       <input className="input mono" aria-label="AI 工作区" value={data.aiWorkspaceDir ?? ''} readOnly />
     </Field>
-    <Field label="只读目录白名单" hint="原生文件工具与沙箱共用。每行一个绝对目录路径，可使用 ~/。">
-      <textarea className="input mono" rows={3} aria-label="只读目录白名单" value={reads} disabled={!!busy} onChange={event => setReads(event.target.value)} />
-    </Field>
-    {directories('沙箱只读目录', '仅额外授予沙箱读取权限。已有技能目录和只读白名单也会被使用。', read, setRead)}
     {directories('沙箱可读写目录', '仅在允许写入的会话生效。磁盘根目录、系统目录和应用数据目录受保护。', write, setWrite)}
     <Field label="沙箱网络策略" hint={executionMode === 'direct'
       ? '直接执行使用 Windows 用户的网络权限。切回沙箱执行后使用此策略。'
       : networkMode === 'outbound'
-        ? '允许沙箱内的 PowerShell 主动连接局域网和外网。入站连接及宿主机回环仍阻断。'
-        : '阻断入站和出站连接，包括本机回环。应用内的 AI 和绘图 MCP 使用各自的本机连接。'}>
+        ? '允许沙箱内的 PowerShell 主动连接局域网和外网。入站连接及宿主机回环仍阻断。该设置不影响模型 API 请求。'
+        : '阻断沙箱内 PowerShell 的入站和出站连接，包括本机回环。该设置不影响模型 API 请求。'}>
       <select className="input" aria-label="沙箱网络策略" value={networkMode} disabled={!!busy}
         onChange={event => setNetworkMode(event.target.value as SandboxNetworkMode)}>
         <option value="offline">离线隔离</option>
@@ -746,7 +730,7 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
 
           <Field
             label="Base URL"
-            hint="填写服务的 HTTP 或 HTTPS 地址，例如 http://192.168.1.10:9999/v1。"
+            hint="支持本机、局域网和互联网的 HTTP 或 HTTPS 地址，例如 http://192.168.1.10:9999/v1 或 https://api.example.com/v1。"
           >
             <input
               type="text"
@@ -1073,19 +1057,6 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
     </div>
   );
 };
-
-const HotkeysPane: React.FC<PaneProps> = ({ data, patch }) => (
-  <div className="settings-pane">
-    <Field label="快速捕获快捷键" hint="例如 CommandOrControl+Shift+T">
-      <input
-        className="input mono"
-        value={data.captureHotkey}
-        onChange={(e) => void patch({ captureHotkey: e.target.value })}
-        placeholder="CommandOrControl+Shift+T"
-      />
-    </Field>
-  </div>
-);
 
 /** SEC-01 — bridge controls. The pane keeps the freshly-returned token
  *  in local state so the user can copy it once; we never persist it in
@@ -1495,8 +1466,8 @@ const AboutPane: React.FC<PaneProps> = ({ data }) => {
       <Field label="当前版本">
         <div className="muted mono">版本 {updater.currentVersion || '—'}</div>
       </Field>
-      <Field label="网络策略" hint="模型请求可连接已配置的服务地址，应用的其他网络请求限于本机回环。升级请使用离线安装包。">
-        <div className="muted">本机离线模式</div>
+      <Field label="网络边界" hint="模型 API 直接联网；沙箱网络策略只约束模型调用的 PowerShell 等执行工具。升级请使用离线安装包。">
+        <div className="muted">模型直连 · 工具沙箱独立</div>
       </Field>
       <Field label="用量统计">
         <div className="muted mono">
@@ -1544,28 +1515,61 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
 );
 
 function DocumentPluginsPane() {
-  const { status, pending, error, install, remove } = useDocumentPluginController();
+  const { status, pending, loading, error, refresh, install, remove } = useDocumentPluginController();
+  const [query, setQuery] = React.useState('');
+  const search = query.trim().toLocaleLowerCase();
+  const plugins = status ? Object.entries(status.catalog ?? {}).map(([id, metadata]) => ({ id, ...metadata })).filter(({ id, name, description }) =>
+    Object.hasOwn(status.editors, id) &&
+    `${id} ${name} ${description}`.toLocaleLowerCase().includes(search),
+  ) : [];
+  const busy = loading || pending !== null;
 
-  return <>
+  return <section className="settings-plugin-manager" aria-labelledby="settings-plugin-title">
+    <header className="settings-plugin-manager__toolbar">
+      <h3 id="settings-plugin-title">插件管理</h3>
+      <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refresh()}>
+        {loading ? '刷新中…' : '刷新状态'}
+      </button>
+    </header>
+    {status && <input
+      className="settings-plugin-manager__search"
+      type="search"
+      aria-label="搜索插件"
+      placeholder="搜索插件名称或功能"
+      value={query}
+      onChange={event => setQuery(event.currentTarget.value)}
+    />}
+    {error && <p role="alert">{error}</p>}
     {!status && !error && <p role="status">正在读取插件状态…</p>}
-    {status && !status.managed && <p role="status">当前构建使用内置编辑器。</p>}
-    {status?.managed && ([['drawing', 'Excalidraw'], ['mindmap', '思维导图']] as const).map(([id, name]) => {
-      const installed = status.editors[id] === true;
-      return <section className="field" key={id} aria-label={name}>
-        <div className="field-label">{name}</div>
-        <div className="field-hint">{installed ? '已安装' : '未安装'}</div>
-        <div>
-          <button type="button" className="btn-secondary" disabled={pending !== null} onClick={() => {
-            if (!installed) void install(id);
-            else if (window.confirm(`卸载「${name}」插件？现有文档和历史版本会保留。`)) void remove(id);
-          }}>
-            {pending?.id === id ? pending.action === 'install' ? '安装中…' : '卸载中…' : installed ? '卸载' : '从本地安装'}
-          </button>
-        </div>
+    {status && plugins.length === 0 && <p role="status">
+      {search ? '没有符合条件的插件。' : '当前构建没有可管理的插件。'}
+    </p>}
+    {status && plugins.length > 0 && [true, false].map(installed => {
+      const group = plugins.filter(({ id }) => (status.editors[id] === true) === installed);
+      const label = installed ? '已安装' : '可安装';
+      return <section key={label} aria-label={label}>
+        <h4>{label} <span className="field-hint">{group.length}</span></h4>
+        {group.length === 0 ? <p className="field-hint">{search ? '没有匹配项。' : '暂无插件。'}</p> :
+          <ul className="settings-plugin-manager__list">
+            {group.map(({ id, name, description, icon }) => <li key={id}>
+              <span className="settings-plugin-manager__icon" aria-hidden="true">{icon}</span>
+              <div>
+                <strong>{name}</strong>
+                <div className="field-hint">{description}</div>
+              </div>
+              <button type="button" className="btn-secondary" disabled={busy}
+                aria-label={pending?.id === id ? undefined : `${installed ? '卸载' : '安装'} ${name}`}
+                onClick={() => {
+                  if (!installed) void install(id);
+                  else if (window.confirm(`卸载「${name}」插件？现有文档和历史版本会保留。`)) void remove(id);
+                }}>
+                {pending?.id === id ? pending.action === 'install' ? '安装中…' : '卸载中…' : installed ? '卸载' : '安装'}
+              </button>
+            </li>)}
+          </ul>}
       </section>;
     })}
-    {error && <p role="alert">{error}</p>}
-  </>;
+  </section>;
 }
 
 const SETTINGS_SECTION_ADAPTERS: Readonly<
@@ -1583,9 +1587,6 @@ const SETTINGS_SECTION_ADAPTERS: Readonly<
   'current/settings-tags': () => <TagManagementPane />,
   'current/settings-links': () => <LinkSettingsPane />,
   'current/settings-document-plugins': () => <DocumentPluginsPane />,
-  'current/settings-hotkeys': ({ data, patchWithToast }) => (
-    <HotkeysPane data={data} patch={patchWithToast} />
-  ),
   'current/settings-reminder': ({ data, patchWithToast }) => (
     <ReminderPane data={data} patch={patchWithToast} />
   ),

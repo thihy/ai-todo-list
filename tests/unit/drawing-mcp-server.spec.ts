@@ -180,8 +180,14 @@ it('advertises one schema across MCP, Pi and generated references and normalizes
   const definition = (await client.listTools()).tools.find(tool => tool.name === 'apply_operations')!;
   bridge = await connectDrawing(host, { get: (id: string) => ({ id, todoId: 'todo' }) });
   const tool = bridge.tools(vi.fn().mockResolvedValue(false), () => true).find(tool => tool.name === 'mcp__drawing__apply_operations')!;
-  expect(JSON.parse(JSON.stringify(tool.parameters))).toEqual(definition.inputSchema);
-  expect(definition.inputSchema).toEqual(JSON.parse(readFileSync('packages/plugin-editor-drawing/resources/skills/drawing-mcp/references/operations.schema.json', 'utf8')));
+  const advertisedSchema = JSON.parse(JSON.stringify(tool.parameters));
+  expect(advertisedSchema.properties.description).toMatchObject({
+    type: 'string',
+    description: expect.stringContaining('仅用于界面展示'),
+  });
+  const { description: _description, ...serverProperties } = advertisedSchema.properties;
+  expect({ ...advertisedSchema, properties: serverProperties }).toEqual(definition.inputSchema);
+  expect(definition.inputSchema).toEqual(JSON.parse(readFileSync('packages/plugin-editor-drawing/skills/drawing-mcp/references/operations.schema.json', 'utf8')));
   expect(tool.description).toBe(DRAWING_APPLY_DESCRIPTION);
   expect(definition.description).toBe(DRAWING_APPLY_DESCRIPTION);
   expect(definition.description).toContain('"y":262.92');
@@ -203,9 +209,12 @@ it('advertises one schema across MCP, Pi and generated references and normalizes
     expect(host.runEngineCommand).toHaveBeenLastCalledWith('todo', expect.objectContaining({ operations: [expect.objectContaining({ element: expect.objectContaining({ y: Number(y) }) })] }));
   }
   for (const example of Object.values(DRAWING_OPERATION_EXAMPLES)) {
-    const args = { drawingId: 'drawing', opId: `example-${example.kind}`, baseRevision: 'live', operations: [example] };
+    const args = { drawingId: 'drawing', opId: `example-${example.kind}`, baseRevision: 'live', operations: [example], description: `执行 ${example.kind}` };
     const checked = validateToolArguments(tool, { type: 'toolCall', id: 'example', name: tool.name, arguments: args });
     await tool.execute('example', checked, new AbortController().signal, undefined, {} as never);
+    expect(host.runEngineCommand).toHaveBeenLastCalledWith('todo', expect.not.objectContaining({
+      description: expect.anything(),
+    }));
   }
 });
 

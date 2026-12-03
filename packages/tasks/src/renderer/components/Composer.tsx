@@ -6,9 +6,8 @@
 // - The AI knows the user's existing tasks, current workload, and recent
 //   project context, so it can pick the right priority / due-date / parent
 //   task automatically — no manual field-filling.
-// - The user keeps typing natural-language descriptions; the AI does the
-//   structured-field extraction that the old parseCapturePreview heuristic
-//   only approximated.
+// - The user keeps typing natural-language descriptions; the AI performs the
+//   structured-field extraction.
 // - Form mode stays deterministic for users who already know the fields.
 // - AI mode handles extraction, ambiguity and existing-task relationships.
 
@@ -62,17 +61,22 @@ export const Composer: React.FC<{
    *  `todo-list:ai-conv-active` 自定义事件同步。AIPane 切换 / 新建 / 卸载
    *  对话时都会发一次。null = AIPane 在 draft 状态或没挂载。 */
   const currentConvIdRef = useRef<string | null>(null);
-  const [form, setForm] = useState({
-    title: '',
+  const [form, setForm] = useState(() => ({
+    title: isGroup ? localStorage.getItem('todo-list:group-draft:title') ?? '' : '',
     status: 'next' as TodoStatus,
     priority: 'low' as Priority,
     dueDate: '',
-    tags: '',
+    tags: isGroup ? localStorage.getItem('todo-list:group-draft:tags') ?? '' : '',
     // 初始值取自打开 Composer 那一刻的当前视图（在「今日待办」里新建就是
     // true）。用惰性初始化而不是 useEffect 同步：Composer 每次挂载就是一个
     // 全新表单，用 effect 回填会让首帧闪一下未勾选的状态。
     plannedToday: defaultPlannedToday,
-  });
+  }));
+  useEffect(() => {
+    if (!isGroup) return;
+    localStorage.setItem('todo-list:group-draft:title', form.title);
+    localStorage.setItem('todo-list:group-draft:tags', form.tags);
+  }, [isGroup, form.title, form.tags]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -252,6 +256,10 @@ export const Composer: React.FC<{
         }),
       });
       if (!res.ok) throw new Error(res.message ?? '创建任务失败');
+      if (isGroup) {
+        localStorage.removeItem('todo-list:group-draft:title');
+        localStorage.removeItem('todo-list:group-draft:tags');
+      }
       onClose();
       navigate(`#/todo/${res.data.id}`);
     } catch (err) {

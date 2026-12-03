@@ -10,7 +10,6 @@ import { observeAiCreatedTasks, notifyAiCreatedTask } from '../notification/ai-c
 import { AIExecutionRegistry } from '../ai/execution-state';
 import type { AIService } from '../ai/types';
 import { resolveEndpoint, healthCheck } from '../ai/endpoints';
-import { withModelEndpoint } from '../security/model-network';
 import {
   revokeSessionTool,
   listSessionGranted,
@@ -709,7 +708,7 @@ export function registerAiHandlers(aiService: AIService): void {
       };
     }
 
-    const res = await withModelEndpoint(ep.baseUrl, () => fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal }));
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
     if (!res.ok) {
       logger.warn(`suggestTags: HTTP ${res.status} from ${url}`);
       return null;
@@ -886,6 +885,11 @@ export function mutatingScopes(name: string): DataScope[] {
       return ['todos'];
     case 'content_writeBody':
     case 'content_restoreVersion':
+    case 'progress_doc_write':
+    case 'progress_doc_restoreVersion':
+    case 'md_doc_write':
+    case 'md_doc_create':
+    case 'md_doc_restoreVersion':
       return ['content'];
     case 'conversation_create':
     case 'conversation_rename':

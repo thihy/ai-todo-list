@@ -39,7 +39,9 @@ const sourceManifests = (await Promise.all(rendererManifestSources.map(
         `${source.module} does not export a renderer manifest as "${source.exportName}".`,
       );
     }
-    return manifests;
+    return source.pushEventsOnly
+      ? manifests.map(({ pluginId, pushEvents }) => ({ pluginId, pushEvents }))
+      : manifests;
   },
 ))).flat();
 

@@ -1,5 +1,5 @@
-import { readResultToView, writeEditToView, grepResultToView, globResultToView, bashToView } from './tool-presentation-helpers';
-import type { DiffHunk } from './tool-types';
+import { readResultToView, writeEditToView, grepResultToView, globResultToView, bashToView } from './tool-presentation-helpers.js';
+import type { DiffHunk } from './tool-types.js';
 import type {
   ToolCallView,
   ToolResultView,
@@ -8,9 +8,9 @@ import type {
   SearchFileMatches,
   SearchLineMatch,
   FileDiff,
-} from './tool-types';
+} from './tool-types.js';
 
-export type { ContentBlock } from './ai-content';
+export type { ContentBlock } from './ai-content.js';
 
 export function recoverToolResultValue(content: unknown, toolName?: string): unknown {
   if (!Array.isArray(content) || content.length === 0) return undefined;
@@ -60,6 +60,18 @@ export type ToolName =
   | 'content_writeBody'
   | 'content_history'
   | 'content_restoreVersion'
+  | 'progress_doc_read'
+  | 'progress_doc_write'
+  | 'progress_doc_history'
+  | 'progress_doc_restoreVersion'
+  | 'progress_doc_readVersion'
+  | 'md_doc_list'
+  | 'md_doc_read'
+  | 'md_doc_write'
+  | 'md_doc_create'
+  | 'md_doc_history'
+  | 'md_doc_restoreVersion'
+  | 'md_doc_readVersion'
   | 'inbox_attach'
   | 'inbox_attachBlob'
   | 'conversation_list'
@@ -114,6 +126,18 @@ const kindByTool: Record<ToolName, ToolCallKind> = {
   'content_writeBody': 'edit',
   'content_history': 'read',
   'content_restoreVersion': 'edit',
+  'progress_doc_read': 'read',
+  'progress_doc_write': 'edit',
+  'progress_doc_history': 'read',
+  'progress_doc_restoreVersion': 'edit',
+  'progress_doc_readVersion': 'read',
+  'md_doc_list': 'search',
+  'md_doc_read': 'read',
+  'md_doc_write': 'edit',
+  'md_doc_create': 'edit',
+  'md_doc_history': 'read',
+  'md_doc_restoreVersion': 'edit',
+  'md_doc_readVersion': 'read',
   'inbox_attach': 'edit',
   'inbox_attachBlob': 'edit',
   'conversation_list': 'read',
@@ -143,11 +167,12 @@ const kindByTool: Record<ToolName, ToolCallKind> = {
 export function presentToolCall(
   toolName: string,
   args: unknown,
+  toolTitle?: string,
 ): ToolCallView {
   const kind = kindFor(toolName);
   return {
     card: 'generic',
-    title: titleFor(toolName),
+    title: titleFor(toolName, toolTitle),
     rawInput: args,
     kind,
   };
@@ -179,11 +204,28 @@ export function presentToolResult(
     case 'todo_get':
       return todoToRead(args, result);
     case 'content_readBody':
-      return markdownToRead(args, result);
+      return markdownToRead(toolName, args, result);
     case 'content_history':
       return contentHistoryToRead(result);
     case 'content_writeBody':
-      return writeBodyToDiff(args, result);
+      return writeBodyToDiff(toolName, args, result);
+    case 'md_doc_list':
+      return documentsListToSearch(result);
+    case 'progress_doc_read':
+    case 'md_doc_read':
+      return markdownToRead(toolName, args, result);
+    case 'progress_doc_write':
+    case 'md_doc_write':
+      return writeBodyToDiff(toolName, args, result);
+    case 'progress_doc_history':
+    case 'md_doc_history':
+      return contentHistoryToRead(result);
+    case 'progress_doc_readVersion':
+    case 'md_doc_readVersion':
+      return markdownToRead(toolName, args, result);
+    case 'progress_doc_restoreVersion':
+    case 'md_doc_restoreVersion':
+      return genericResult(toolName, { ok: true });
 
     case 'read':
     case 'read_image':
@@ -220,7 +262,6 @@ export function summarizeToolCall(
   result: unknown,
   ok: boolean,
 ): string {
-  if (!ok) return '';
   const a = typeof args === 'object' && args !== null
     ? args as Record<string, unknown>
     : undefined;
@@ -229,6 +270,7 @@ export function summarizeToolCall(
     const desc = stringField(a, 'description');
     if (desc) return truncate(desc, 60);
   }
+  if (!ok) return '';
   const resultTitle = (): string | undefined => stringField(result, 'title');
   switch (toolName) {
     case 'todo_write': {
@@ -312,6 +354,24 @@ export function summarizeToolCall(
       const line = firstNonEmptyLine(md);
       return line ? truncate(line, 60) : '';
     }
+    case 'md_doc_list': {
+      const n = asArray(result).length;
+      return n > 0 ? `${n} 个文档` : '';
+    }
+    case 'progress_doc_read':
+    case 'progress_doc_write':
+      return '进展';
+    case 'progress_doc_readVersion':
+      return '进展版本';
+    case 'progress_doc_history':
+    case 'md_doc_history': {
+      const n = asArray(result).length;
+      return n > 0 ? `${n} 个版本` : '';
+    }
+    case 'md_doc_read':
+    case 'md_doc_write':
+    case 'md_doc_readVersion':
+      return truncate(stringField(a, 'fileName') ?? '', 60);
     case 'inbox_attach':
     case 'inbox_attachBlob':
       return truncate(
@@ -385,8 +445,9 @@ function kindFor(toolName: string): ToolCallKind {
   return (kindByTool as Record<string, ToolCallKind>)[toolName] ?? 'other';
 }
 
-function titleFor(toolName: string): string {
-  // Friendly Chinese label for the card title; falls back to the raw toolName.
+function titleFor(toolName: string, toolTitle?: string): string {
+  // Known app tools keep their curated labels. MCP/plugin tools use the
+  // registered definition label before falling back to the raw wire name.
   const map: Record<string, string> = {
     'todo_write': '更新执行计划',
     'todo_metadata': '更新任务附加信息',
@@ -412,6 +473,18 @@ function titleFor(toolName: string): string {
     'content_writeBody': '写入正文',
     'content_history': '版本历史',
     'content_restoreVersion': '恢复版本',
+    'progress_doc_read': '读取进展',
+    'progress_doc_write': '写入进展',
+    'progress_doc_history': '进展历史',
+    'progress_doc_restoreVersion': '恢复进展',
+    'progress_doc_readVersion': '读取进展版本',
+    'md_doc_list': '列出文档',
+    'md_doc_read': '读取文档',
+    'md_doc_write': '写入文档',
+    'md_doc_create': '新建文档',
+    'md_doc_history': '文档历史',
+    'md_doc_restoreVersion': '恢复文档',
+    'md_doc_readVersion': '读取文档版本',
     'inbox_attach': '添加附件',
     'inbox_attachBlob': '添加附件',
     'conversation_list': '列出会话',
@@ -450,7 +523,7 @@ function titleFor(toolName: string): string {
     'grep': '文本搜索',
     'glob': '文件匹配',
   };
-  return map[toolName] ?? toolName;
+  return map[toolName] ?? (toolTitle?.trim() || toolName);
 }
 
 function genericResult(_toolName: string, result: unknown): ToolResultView {
@@ -563,21 +636,36 @@ function todoToRead(_args: unknown, result: unknown): ToolResultView {
   };
 }
 
-function markdownToRead(_args: unknown, result: unknown): ToolResultView {
+function markdownToRead(toolName: string, args: unknown, result: unknown): ToolResultView {
   const md = stringField(result, 'markdown') ?? '';
   const version = numberField(result, 'version');
+  const fileName = toolName === 'progress_doc_read' ? 'progress.md' : stringField(args, 'fileName');
   const lines: ReadFileLine[] = md
     .split('\n')
     .map((line, i) => ({ number: i + 1, text: line }));
   return {
     card: 'read',
-    title: '正文',
-    path: 'body.md',
+    title: fileName ?? '正文',
+    path: fileName ?? 'body.md',
     offset: 1,
     lines,
     totalLines: lines.length,
     lang: 'markdown',
     ...(version != null ? {} : {}),
+  };
+}
+
+function documentsListToSearch(result: unknown): ToolResultView {
+  const paths = asArray(result).map((file) =>
+    stringField(file, 'fileName') ?? '(未命名文档)',
+  );
+  return {
+    card: 'search',
+    shape: 'paths',
+    title: 'Markdown 文档',
+    paths,
+    truncated: false,
+    total: paths.length,
   };
 }
 
@@ -605,14 +693,15 @@ function contentHistoryToRead(result: unknown): ToolResultView {
 
 // ─── content_writeBody → DiffResultView ─────────────────────────────────
 
-function writeBodyToDiff(args: unknown, result: unknown): ToolResultView {
+function writeBodyToDiff(toolName: string, args: unknown, result: unknown): ToolResultView {
 
   const id = stringField(args, 'id') ?? 'todo';
+  const fileName = toolName === 'progress_doc_write' ? 'progress.md' : stringField(args, 'fileName');
   const md = stringField(args, 'markdown') ?? '';
   const oldText = typeof result === 'object' && result !== null
     ? stringField(result, '__oldText') ?? null
     : null;
-  const fileDiff: FileDiff = { path: `${id}/body.md`, oldText, newText: md };
+  const fileDiff: FileDiff = { path: `${id}/${fileName ?? 'body.md'}`, oldText, newText: md };
   return {
     card: 'diff',
     title: `Write ${id}`,

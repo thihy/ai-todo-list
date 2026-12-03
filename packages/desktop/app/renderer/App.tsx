@@ -7,6 +7,7 @@
 import React, { useEffect, useState, useCallback, Suspense } from 'react';
 import {
   AppShell,
+  DEFAULT_SORT,
   ErrorBoundary,
   PaneDivider,
   TaskListPanel,
@@ -19,9 +20,11 @@ import {
   type ListFilter,
   type Route,
   type SortKey,
+  allowDocumentEditorExit,
 } from '@ai-todo/app-ui';
 import type { RendererContributionManifest } from '@ai-todo/contracts';
 import { Topbar } from './layout/Topbar';
+import { TaskCalendarPane } from '@ai-todo/tasks/renderer';
 import { Sidebar } from './layout/Sidebar';
 import { Statusbar } from './layout/Statusbar';
 import { useToastBus } from './components/Toast';
@@ -80,10 +83,12 @@ function runLegacyCollapseMigration(): boolean {
   }
 }
 
-type View = 'list' | 'stats';
+type View = 'list' | 'stats' | 'calendar';
 
 function deriveView(route: Route): View {
   switch (route.name) {
+    case 'calendar':
+      return 'calendar';
     case 'stats':
       return 'stats';
     default:
@@ -109,7 +114,7 @@ export const App: React.FC<AppProps> = ({
   const [composing, setComposing] = useState<TodoKind | null>(null);
   const [pendingAiSubmits, setPendingAiSubmits] = useState<ExternalAiSubmitDetail[]>([]);
   const [listFilter, setListFilter] = useState<ListFilter>({ kind: 'all' });
-  const [listSort, setListSort] = useState<SortKey>('alpha');
+  const [listSort, setListSort] = useState<SortKey>(DEFAULT_SORT);
   // Fullscreen document mode: hides the task list + basic-info/links/activity
   // chrome, keeps the AI panel. The DocumentsView's tab bar shows an exit
   // button (IconFullscreenExit) so the user can drop back out.
@@ -220,8 +225,15 @@ export const App: React.FC<AppProps> = ({
   useAppEvent('app:plan-guide', openPlanGuide);
 
   useEffect(() => {
-    const onHash = () => {
-      setRoute(parseHash(location.hash));
+    const onHash = async (event: HashChangeEvent) => {
+      const hash = location.hash;
+      const allowed = await allowDocumentEditorExit();
+      if (location.hash !== hash) return;
+      if (!allowed) {
+        history.replaceState(history.state, '', event.oldURL);
+        return;
+      }
+      setRoute(parseHash(hash));
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -255,18 +267,23 @@ export const App: React.FC<AppProps> = ({
     };
   }, []);
 
+  const exitFullscreen = useCallback(async () => {
+    if (!await allowDocumentEditorExit()) return;
+    setFullscreenTodoId(null);
+  }, []);
+
   // Esc drops out of fullscreen doc mode (the inverse of clicking the fullscreen icon).
   useEffect(() => {
     if (!fullscreenTodoId) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setFullscreenTodoId(null);
+        void exitFullscreen();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fullscreenTodoId]);
+  }, [fullscreenTodoId, exitFullscreen]);
 
   // 手动与自动的可见性统一交给 usePaneVisibility：它内部把"用户意图"
   // （prefers*）和"响应式降级"（按视口宽度）合成最终的 aiVisible /
@@ -377,7 +394,10 @@ export const App: React.FC<AppProps> = ({
     location.hash = to;
   }, []);
   const selectTodo = useCallback(
-    (id: string) => navigate(routeToHash({ name: 'todo', id })),
+    (id: string) => {
+      setComposing(null);
+      navigate(routeToHash({ name: 'todo', id }));
+    },
     [navigate],
   );
   const selectFilter = useCallback(
@@ -411,8 +431,14 @@ export const App: React.FC<AppProps> = ({
   // synchronously at mount, avoiding a race where DocumentsView's auto-
   // select effect fires before the persisted tab is known and clobbers it.
   const requestedDrawingId = route.name === 'todo' ? route.drawingId : undefined;
-  const selectedDocId = requestedDrawingId
+  const requestedDocumentName = route.name === 'todo' ? route.documentName : undefined;
+  const requestedTabId = requestedDrawingId
     ? `g:${requestedDrawingId}`
+    : requestedDocumentName
+      ? `d:${requestedDocumentName}`
+      : undefined;
+  const selectedDocId = requestedTabId
+    ? requestedTabId
     : selectedId
       ? (selectedDocByTodo[selectedId] ?? null)
       : null;
@@ -421,12 +447,11 @@ export const App: React.FC<AppProps> = ({
     // Normalize old drawing links without adding a second history entry.
     const canonical = routeToHash(route);
     if (location.hash !== canonical) history.replaceState(history.state, '', canonical);
-    if (!route.drawingId) return;
+    if (!requestedTabId) return;
     setComposing(null);
-    const tabId = `g:${route.drawingId}`;
-    setSelectedDocByTodo((previous) => ({ ...previous, [route.id]: tabId }));
-    void window.todoList.todo.setSelectedDoc(route.id, tabId);
-  }, [route]);
+    setSelectedDocByTodo((previous) => ({ ...previous, [route.id]: requestedTabId }));
+    void window.todoList.todo.setSelectedDoc(route.id, requestedTabId);
+  }, [route, requestedTabId]);
   const onSelectDoc = useCallback(
     (tabId: string) => {
       if (!selectedId) return;
@@ -435,13 +460,13 @@ export const App: React.FC<AppProps> = ({
       // restart. Does not bump updated_at, so no list reorder.
       void window.todoList.todo.setSelectedDoc(selectedId, tabId);
       // A link is an opening intent; it must not pin the user to that tab.
-      if (requestedDrawingId && tabId !== `g:${requestedDrawingId}`) {
+      if (requestedTabId && tabId !== requestedTabId) {
         const next: Route = { name: 'todo', id: selectedId };
         history.replaceState(history.state, '', routeToHash(next));
         setRoute(next);
       }
     },
-    [selectedId, requestedDrawingId],
+    [selectedId, requestedTabId],
   );
 
   const closeSettings = useCallback(() => {
@@ -502,6 +527,7 @@ export const App: React.FC<AppProps> = ({
     ? {
         filter: listFilter,
         sort: listSort,
+        onSortChange: selectSort,
         selectedId,
         onSelect: selectTodo,
         onAiCreated: selectTodo,
@@ -511,10 +537,7 @@ export const App: React.FC<AppProps> = ({
         toastBus: toast,
       }
     : undefined;
-  const documentPluginRuntime = useDocumentPluginRuntime(
-    contributions.editorEntries,
-    contributions.toolPresentations,
-  );
+  const documentPluginRuntime = useDocumentPluginRuntime();
   const editors = documentPluginRuntime.editors;
   const toolPresentations = documentPluginRuntime.toolPresentations;
   const taskDetailRuntime: AppPaneRuntime['taskDetail'] = taskDetailContribution
@@ -529,7 +552,7 @@ export const App: React.FC<AppProps> = ({
         },
         navigate,
         onFullscreen: (todoId) => setFullscreenTodoId(todoId),
-        onExitFullscreen: () => setFullscreenTodoId(null),
+        onExitFullscreen: () => void exitFullscreen(),
         selectedDocId,
         onSelectDoc,
         defaultPlannedToday: listFilter.kind === 'today',
@@ -562,6 +585,8 @@ export const App: React.FC<AppProps> = ({
         }
         sidebar={
           <Sidebar
+            calendarActive={view === 'calendar'}
+            onOpenCalendar={() => navigate(routeToHash({ name: 'calendar' }))}
             listFilter={listFilter}
             onSelectFilter={selectFilter}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -619,6 +644,7 @@ export const App: React.FC<AppProps> = ({
                 <UnavailableRenderer title="任务工作区" />
               )
             )}
+            {view === 'calendar' && <TaskCalendarPane onSelectTask={selectTodo} />}
             {view === 'stats' && statsContribution && (
               <PaneAdapterHost contribution={statsContribution} runtime={{}} />
             )}

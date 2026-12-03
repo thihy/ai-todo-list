@@ -163,6 +163,7 @@ export type AIConversationHistoryTurn =
       callId: string;
       name: string;
       args?: unknown;
+      toolTitle?: string;
       ok: boolean;
       data?: unknown;
       presentationMeta?: unknown;
@@ -263,7 +264,15 @@ export interface RendererCustomProvider {
   [key: string]: unknown;
 }
 
+export interface CalendarDayMark {
+  working: boolean;
+  label?: string;
+  source?: string;
+}
+export type CalendarDayMarks = Record<string, CalendarDayMark>;
+
 export interface RendererSettingsSnapshot {
+  calendarDays?: CalendarDayMarks;
   provider: string;
   apiKeyRedacted: string;
   customProviders: RendererCustomProvider[];
@@ -307,7 +316,15 @@ export interface RendererInboxAttachment {
 
 export type RendererDocumentEditorId = string;
 
+export interface RendererDocumentPluginMetadata {
+  readonly name: string;
+  readonly description: string;
+  readonly icon: string;
+  readonly contribution: import('./renderer-contributions.js').RendererContributionManifest;
+}
+
 export interface RendererDocumentPluginStatus {
+  catalog?: Readonly<Record<string, RendererDocumentPluginMetadata>>;
   managed: boolean;
   editors: Readonly<Record<string, boolean>>;
   entries: Readonly<Record<string, string | null>>;

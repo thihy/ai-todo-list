@@ -7,19 +7,40 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runSdkPrompt, COMPACTION_FAILED } from '../../packages/desktop/app/main/ai/sdk-prompt';
 import { createSdkSession } from '../../packages/desktop/app/main/ai/sdk-session';
-import { piHistoryEvents } from '../../packages/desktop/app/main/ai/pi-events';
+import { piHistoryEvents, TOOL_CALL_TITLE_ENTRY } from '../../packages/desktop/app/main/ai/pi-events';
 import { foldHistory } from '../../packages/desktop/app/main/ai/runtime';
 
 const usage = { input: 124651, output: 1, cacheRead: 182, cacheWrite: 0, totalTokens: 124834, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 function assistant(stopReason: 'stop' | 'length' | 'error', text = ''): AgentSessionEvent {
   return { type: 'message_end', message: { role: 'assistant', api: 'openai-completions', provider: 'todo-list', model: 'test', content: text ? [{ type: 'text', text }] : [], usage, stopReason, timestamp: Date.now() } };
 }
-function fakeSession(events: AgentSessionEvent[]) {
+function fakeSession(events: AgentSessionEvent[], labels: Record<string, string> = {}) {
   let listener: (event: AgentSessionEvent) => void;
   const off = vi.fn();
-  const session = { sessionManager: { appendCustomEntry: vi.fn() }, agent: { streamFunction: vi.fn() }, subscribe: (callback: typeof listener) => { listener = callback; return off; }, prompt: async () => { events.forEach(event => listener(event)); }, abort: vi.fn(async () => {}) } as unknown as AgentSession;
+  const session = {
+    sessionManager: { appendCustomEntry: vi.fn() },
+    agent: { streamFunction: vi.fn() },
+    settingsManager: { getCompactionSettings: () => ({ enabled: true, reserveTokens: 20000 }) },
+    getContextUsage: vi.fn(),
+    compact: vi.fn(),
+    getToolDefinition: (name: string) => labels[name] ? { label: labels[name] } : undefined,
+    subscribe: (callback: typeof listener) => { listener = callback; return off; },
+    prompt: async () => { events.forEach(event => listener(event)); },
+    abort: vi.fn(async () => {}),
+  } as unknown as AgentSession;
   return { session, off };
 }
+
+it('uses Pi compaction before sending a prompt that crosses the reserve', async () => {
+  const { session } = fakeSession([assistant('stop', 'OK')]);
+  vi.mocked(session.getContextUsage).mockReturnValue({ tokens: 107999, contextWindow: 128000, percent: 84 });
+  const prompt = 'x'.repeat(40);
+  const send = vi.spyOn(session, 'prompt');
+  vi.mocked(session.compact).mockRejectedValue(new Error('Nothing to compact'));
+  await expect(runSdkPrompt(session, prompt, new AbortController().signal, () => {})).resolves.toMatchObject({ content: 'OK' });
+  expect(vi.mocked(session.compact).mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]);
+  expect(send).toHaveBeenCalledWith(prompt);
+});
 
 it('reports unresolved automation tool failures while preserving normal chat and successful retries', async () => {
   const failed = { type: 'tool_execution_end', toolCallId: 'failed', toolName: 'pwsh', isError: true, result: { content: [{ type: 'text', text: '实际命令失败' }] } } as AgentSessionEvent;
@@ -59,6 +80,45 @@ it('leaves compaction scheduling and the stream function to Pi', async () => {
   await expect(runSdkPrompt(session, '继续', new AbortController().signal, () => {})).resolves.toMatchObject({ content: 'Pi 完成回复' });
   expect(session.agent.streamFunction).toBe(stream);
   expect(session.abort).not.toHaveBeenCalled();
+});
+
+it('carries a registered MCP label into the live event and session history metadata', async () => {
+  const name = 'mcp__office__slides_edit_presentation';
+  const title = '编辑当前 PPT 演示文稿';
+  const events = [
+    {
+      type: 'tool_execution_start',
+      toolCallId: 'office-1',
+      toolName: name,
+      args: { session: 'ppt-1' },
+    },
+    {
+      type: 'tool_execution_end',
+      toolCallId: 'office-1',
+      toolName: name,
+      isError: false,
+      result: { content: [{ type: 'text', text: 'ok' }] },
+    },
+    assistant('stop', '已编辑'),
+  ] as AgentSessionEvent[];
+  const { session } = fakeSession(events, { [name]: title });
+  const emitted: unknown[] = [];
+
+  await runSdkPrompt(session, '编辑 PPT', new AbortController().signal, event => emitted.push(event));
+
+  expect(emitted).toContainEqual({
+    type: 'tool/call',
+    data: {
+      callId: 'office-1',
+      name,
+      toolTitle: title,
+      arguments: JSON.stringify({ session: 'ppt-1' }),
+    },
+  });
+  expect(session.sessionManager.appendCustomEntry).toHaveBeenCalledWith(
+    TOOL_CALL_TITLE_ENTRY,
+    { callId: 'office-1', title },
+  );
 });
 
 it('does not invalidate a successful reply when native post-run threshold compaction fails', async () => {

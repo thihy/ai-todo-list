@@ -52,6 +52,8 @@ export type AssistantTurnBlock =
       callId: string;
       /** Tool name. `''` when argsKnown === false. */
       name: string;
+      /** Human-readable MCP/plugin label when the tool registry provides one. */
+      toolTitle?: string;
       /** Parsed args object (or string when not valid JSON). */
       args: unknown;
       /** False when no tool/call event arrived. Distinguishes "{} no params"
@@ -85,6 +87,7 @@ export interface StreamTurnProjection {
 
 interface ToolEntry {
   name: string;
+  toolTitle?: string;
   args: unknown;
   argsKnown: boolean;
   result: unknown;
@@ -144,6 +147,7 @@ export function projectStreamTurn(
     kind: 'tool-call',
     callId,
     name: entry.name,
+    ...(entry.toolTitle ? { toolTitle: entry.toolTitle } : {}),
     args: entry.args,
     argsKnown: entry.argsKnown,
     result: entry.result,
@@ -157,6 +161,7 @@ export function projectStreamTurn(
     callId?: unknown;
     name?: string;
     arguments?: string;
+    toolTitle?: string;
   } | undefined): void => {
     if (!d) return;
     const callId = d.callId != null ? String(d.callId) : '';
@@ -167,6 +172,7 @@ export function projectStreamTurn(
       toolEntryByCallId.set(callId, entry);
     }
     entry.name = typeof d.name === 'string' ? d.name : '';
+    if (typeof d.toolTitle === 'string' && d.toolTitle.trim()) entry.toolTitle = d.toolTitle.trim();
     if (entry.resultKnown && entry.resultContent !== undefined) entry.result = recoverToolResultValue(entry.resultContent, entry.name);
     entry.args = parseToolArgs(d.arguments);
     // argsKnown only when we actually saw a non-empty name. An empty string
@@ -302,7 +308,7 @@ export function projectStreamTurn(
       if (t === 'assistant/reasoning-end' || t === 'step/end') { reasoningActive = false; continue; }
       if (t === 'tool/call') {
         reasoningActive = false;
-        handleToolCall(raw.data as { callId?: unknown; name?: string; arguments?: string } | undefined);
+        handleToolCall(raw.data as { callId?: unknown; name?: string; arguments?: string; toolTitle?: string } | undefined);
         continue;
       }
       if (t === 'tool/result') {

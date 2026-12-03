@@ -4,7 +4,8 @@
 // hash so the chosen order persists across reloads and links.
 //
 // Sort keys:
-//   alpha   字母顺序 (default) — A→Z, Chinese-aware localeCompare with numeric ordering
+//   manual  手动排序 (default) — persisted per-parent displayOrder
+//   alpha   字母顺序           — A→Z, Chinese-aware localeCompare with numeric ordering
 //   created 创建日期           — newest first
 //   due     截止日期           — soonest first, no-due last
 //   priority 优先级           — very-high → very-low
@@ -16,6 +17,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { SORT_KEYS, type SortKey } from '@ai-todo/app-ui';
 
 export const SORT_LABEL: Record<SortKey, string> = {
+  manual: '手动排序',
   alpha: '字母顺序',
   created: '创建日期',
   due: '截止日期',

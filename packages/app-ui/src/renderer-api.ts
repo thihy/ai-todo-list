@@ -28,11 +28,12 @@ import type {
   PetSendInput,
   PetSnapshot,
   PetWorkInput,
+  PluginPackageRequest,
+  PluginPackageStatus,
   ProgressLogEntry,
   RendererAppEvent,
   RendererAppEventMap,
   RendererDocumentEditorId,
-  RendererDocumentPluginStatus,
   RendererDrawingMeta,
   RendererInboxAttachment,
   RendererIpcResult,
@@ -41,9 +42,10 @@ import type {
   RendererStartupComponentState,
   RendererTagCatalogEntry,
   RendererTagCatalogRow,
-  SearchHit,
+  SearchFilters,
   SkillItem,
   TaskFileEntry,
+  TaskSearchResult,
   Todo,
   TodoCreate,
   TodoFilter,
@@ -85,6 +87,7 @@ export interface RendererTodoListApi {
   readonly skill: {
     list(): Promise<RendererIpcResult<SkillItem[]>>;
     install(source?: string): Promise<RendererIpcResult<SkillItem | null>>;
+    installBundled(name: string): Promise<RendererIpcResult<{ name: string; path: string }>>;
     commands(conversationId?: string): Promise<RendererIpcResult<AssistantCommand[]>>;
   };
   readonly automation: {
@@ -98,6 +101,12 @@ export interface RendererTodoListApi {
     get(id: string): Promise<RendererIpcResult<Todo | null>>;
     create(input: TodoCreate): Promise<RendererIpcResult<{ id: string; todo: Todo }>>;
     update(id: string, patch: TodoPatch): Promise<RendererIpcResult<Todo>>;
+    search(
+      query: string,
+      limit?: number,
+      filters?: SearchFilters,
+    ): Promise<RendererIpcResult<TaskSearchResult>>;
+    move(id: string, parentId: string | null, beforeId?: string | null): Promise<RendererIpcResult<Todo>>;
     search(query: string, limit?: number): Promise<RendererIpcResult<SearchHit[]>>;
     stats(windowDays?: number): Promise<RendererIpcResult<TodoStats>>;
     delete(id: string): Promise<RendererIpcResult<unknown>>;
@@ -125,6 +134,8 @@ export interface RendererTodoListApi {
     ): Promise<RendererIpcResult<{ version: number }>>;
   };
   readonly document: {
+    openOffice(todoId: string, fileName: string): Promise<RendererIpcResult<{ src: string; partition: string }>>;
+    closeOffice(): Promise<RendererIpcResult<boolean>>;
     mindMapSuggest(request: import('@ai-todo/contracts').MindMapSuggestionRequest): Promise<RendererIpcResult<import('@ai-todo/contracts').MindMapProposal>>;
     mindMapCanvasRegister(request: import('@ai-todo/contracts').MindMapCanvasRegistration): Promise<RendererIpcResult<void>>;
     mindMapCanvasResponse(request: import('@ai-todo/contracts').MindMapCanvasResponse): Promise<RendererIpcResult<void>>;
@@ -344,10 +355,9 @@ export interface RendererTodoListApi {
     confirm(req: { preset: string }): Promise<RendererIpcResult<{ confirmed: boolean }>>;
   };
   readonly app: {
-    documentPlugins(request: {
-      action: 'status' | 'install' | 'remove';
-      id?: RendererDocumentEditorId;
-    }): Promise<RendererIpcResult<RendererDocumentPluginStatus>>;
+    pluginPackages(
+      request: PluginPackageRequest,
+    ): Promise<RendererIpcResult<PluginPackageStatus>>;
     setFocus(focus: AppFocus | null): Promise<RendererIpcResult>;
     setTitleBarOverlay(opts: { dim: boolean }): Promise<RendererIpcResult>;
     compact(enabled: boolean, todoId?: string): Promise<RendererIpcResult<void>>;

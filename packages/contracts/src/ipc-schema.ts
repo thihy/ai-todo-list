@@ -12,9 +12,10 @@ import type {
   GitHistoryEntry,
   InboxAttachment,
   ProgressLogEntry,
-  SearchHit,
+  SearchFilters,
   TagDef,
   TaskFileEntry,
+  TaskSearchResult,
   Todo,
   TodoCreate,
   TodoFilter,
@@ -30,7 +31,6 @@ import type {
   AISettings,
   AIStreamEvent,
   CustomProviderInput,
-  ParsedTodo,
   PermissionRequest,
   PermissionResponse,
   UserQuestionAnswer,
@@ -53,12 +53,17 @@ export interface IpcChannel<Req, Res> {
 
 export interface TodoListReq { filter?: TodoFilter }
 export interface TodoGetReq { id: ULID }
-export interface TodoCreateReq { input: TodoCreate; captureWindow?: boolean }
+export interface TodoCreateReq { input: TodoCreate }
 export interface TodoUpdateReq { id: ULID; patch: TodoPatch }
 export interface TodoDeleteReq { id: ULID }
 export interface TodoRestoreReq { id: ULID }
+export interface TodoMoveReq { id: ULID; parentId: ULID | null; beforeId?: ULID | null }
 export interface TodoBatchUpdateReq { ids: ULID[]; patch: TodoPatch }
-export interface TodoSearchReq { query: string; limit?: number }
+export interface TodoSearchReq {
+  query: string;
+  limit?: number;
+  filters?: SearchFilters;
+}
 export interface TodoStatsReq { windowDays?: number }
 export interface TodoSetSelectedDocReq { todoId: ULID; tabId: string | null }
 
@@ -368,6 +373,7 @@ export type AIConversationHistoryTurn =
       callId: string;
       name: string;
       args?: unknown;
+      toolTitle?: string;
       ok: boolean;
       data?: unknown;
       presentationMeta?: unknown;
@@ -389,19 +395,16 @@ export interface PermissionPromptReq {
 
 export type SettingsGetReq = Record<string, never>;
 export interface SettingsSetReq {
+  calendarDay?: { date: string; mark: import('./renderer-api.js').CalendarDayMark | null };
   shellExecutionMode?: ShellExecutionMode;
   modelLimits?: Record<string, ModelTokenLimits>;
   aiEnterAction?: 'queue' | 'steer';
-  externalFileAccess?: 'deny' | 'ask';
-  externalReadDirs?: string[];
-  sandboxReadDirs?: string[];
   sandboxWriteDirs?: string[];
   sandboxNetworkMode?: SandboxNetworkMode;
   skillDirs?: string[];
   provider?: AIProvider;
   model?: AIModel;
   streaming?: boolean;
-  captureHotkey?: string;
   apiKey?: string; // write-only; reading returns redacted form
   dataDir?: string; // absolute path to data directory; relocates on next launch
   // Replace the whole custom-providers list (apiKey-preserved merge server-side).
@@ -438,14 +441,10 @@ export interface SettingsSetReq {
 }
 export interface SettingsGetRes extends AISettings {
   aiEnterAction: 'queue' | 'steer';
-  externalFileAccess: 'deny' | 'ask';
-  externalReadDirs: string[];
-  sandboxReadDirs: string[];
   sandboxWriteDirs: string[];
   sandboxNetworkMode: SandboxNetworkMode;
   skillDirs: string[];
   standardSkillDir: string;
-  captureHotkey: string;
   dataDir: string;
   archiveAfterMinutes: number;
   // Tag catalog — read-only mirror for backward-compat callers. The
@@ -560,20 +559,19 @@ export interface IpcRegistry {
   'pet.desktop.animation': IpcChannel<{ clip?: string | null; [key: string]: unknown }, IpcResult<void>>;
   'skill.list': IpcChannel<void, IpcResult<import('./assistant-capabilities.js').SkillItem[]>>;
   'skill.install': IpcChannel<{ source?: string }, IpcResult<{ name: string; path: string } | null>>;
+  'skill.installBundled': IpcChannel<
+    { name: string },
+    IpcResult<{ name: string; path: string }>
+  >;
   'ai.commands': IpcChannel<{ conversationId?: string }, IpcResult<import('./assistant-capabilities.js').AssistantCommand[]>>;
   'automation.list': IpcChannel<void, IpcResult<import('./index.js').AutomationSnapshot>>;
   'automation.save': IpcChannel<{ id?: string; input: import('./index.js').AutomationInput }, IpcResult<import('./index.js').Automation>>;
   'automation.remove': IpcChannel<{ id: string }, IpcResult<void>>;
   'automation.run': IpcChannel<{ id: string }, IpcResult<AutomationRun>>;
   'app.compact': IpcChannel<{ enabled: boolean; todoId?: string }, IpcResult<void>>;
-  'app.documentPlugins': IpcChannel<
-    { action: 'status' | 'install' | 'remove'; id?: 'drawing' | 'mindmap' },
-    IpcResult<{
-      managed: boolean;
-      editors: Record<string, boolean>;
-      drawing?: boolean;
-      mindmap?: boolean;
-    }>
+  'app.pluginPackages': IpcChannel<
+    import('./plugin-packages.js').PluginPackageRequest,
+    IpcResult<import('./plugin-packages.js').PluginPackageStatus>
   >;
   'app.compactSize': IpcChannel<{ count: number }, IpcResult<void>>;
   'app.compactConfigure': IpcChannel<{ enabled?: boolean; opacity?: number; alwaysOnTop?: boolean }, IpcResult<import('./compact-preferences.js').CompactPreferences>>;
@@ -588,8 +586,9 @@ export interface IpcRegistry {
   'todo.work.command': IpcChannel<{ id: ULID; command: import('./index.js').TaskWorkCommand }, IpcResult<void>>;
   'todo.delete': IpcChannel<TodoDeleteReq, IpcResult<void>>;
   'todo.restore': IpcChannel<TodoRestoreReq, IpcResult<void>>;
+  'todo.move': IpcChannel<TodoMoveReq, IpcResult<Todo>>;
   'todo.batchUpdate': IpcChannel<TodoBatchUpdateReq, IpcResult<Todo[]>>;
-  'todo.search': IpcChannel<TodoSearchReq, IpcResult<SearchHit[]>>;
+  'todo.search': IpcChannel<TodoSearchReq, IpcResult<TaskSearchResult>>;
   'todo.stats': IpcChannel<TodoStatsReq, IpcResult<TodoStats>>;
   'todo.setSelectedDoc': IpcChannel<TodoSetSelectedDocReq, IpcResult<void>>;
 
@@ -601,6 +600,8 @@ export interface IpcRegistry {
   'document.create': IpcChannel<DocumentCreateReq, IpcResult<TaskFileEntry>>;
   'document.refresh': IpcChannel<DocumentRefreshReq, IpcResult<DocumentRefreshRes>>;
   'document.read': IpcChannel<DocumentReadReq, IpcResult<DocumentReadRes>>;
+  'document.openOffice': IpcChannel<DocumentReadReq, IpcResult<{ src: string; partition: string }>>;
+  'document.closeOffice': IpcChannel<void, IpcResult<boolean>>;
   'document.write': IpcChannel<DocumentWriteReq, IpcResult<DocumentWriteRes>>;
   'document.rename': IpcChannel<DocumentRenameReq, IpcResult<DocumentRenameRes>>;
   'document.remove': IpcChannel<DocumentRemoveReq, IpcResult<void>>;
@@ -672,7 +673,6 @@ export interface IpcRegistry {
   'ai.getMemory': IpcChannel<AIGetMemoryReq, IpcResult<AIMemoryEntry[]>>;
   'ai.forgetMemory': IpcChannel<AIForgetMemoryReq, IpcResult<void>>;
   'ai.event': IpcChannel<{ event: AIStreamEvent }, IpcResult<void>>; // push main -> renderer
-  'ai.parseCapturePreview': IpcChannel<{ text: string }, IpcResult<ParsedTodo>>;
   // One-shot non-streaming tag recommendation for the tag-input popover.
   // Returns 0..limit tags (default 4) inferred from the task title (+ optional
   // body markdown). Caller passes `existingTags` so the prompt can steer away
@@ -780,9 +780,6 @@ export interface IpcRegistry {
     { name: string },
     IpcResult<void>
   >;
-
-  // Capture window submit. Renderer hands us a title + optional body markdown.
-  'capture.submit': IpcChannel<{ title: string; markdown?: string }, IpcResult<{ id: ULID }>>;
 
   // Pop the native application menu at the cursor (title-bar 菜单 button).
   'app.popupMenu': IpcChannel<undefined, IpcResult<void>>;

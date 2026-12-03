@@ -83,9 +83,10 @@ export function usePaneWidths(): PaneWidths {
   }, []);
 
   const scale = viewportWidth / DESIGN_VIEWPORT_WIDTH;
+  const detailTarget = Math.max(DETAIL_MIN, Math.round(viewportWidth * 0.45));
   const listLimit = Math.max(
     LIST_MIN,
-    Math.min(LIST_MAX, viewportWidth - AI_MIN - DETAIL_MIN - LAYOUT_CHROME_WIDTH),
+    Math.min(LIST_MAX, viewportWidth - AI_MIN - detailTarget - LAYOUT_CHROME_WIDTH),
   );
   const setListWidth = useCallback(
     (next: number) => {
@@ -98,7 +99,7 @@ export function usePaneWidths(): PaneWidths {
   }, []);
 
   const listWidth = clamp(Math.round(listBasis * scale), LIST_MIN, listLimit);
-  const aiAvailable = viewportWidth - listWidth - DETAIL_MIN - LAYOUT_CHROME_WIDTH;
+  const aiAvailable = viewportWidth - listWidth - detailTarget - LAYOUT_CHROME_WIDTH;
   const aiWidth = Math.min(aiBasis, Math.max(AI_MIN, aiAvailable));
 
   return { listWidth, aiWidth, setListWidth, setAiWidth };

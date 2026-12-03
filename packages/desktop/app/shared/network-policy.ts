@@ -1,7 +1,9 @@
-/** General resource policy. Model requests have their own configured destination. */
-export const OFFLINE_POLICY_MESSAGE = '离线安全策略：此请求仅允许本机回环通信。';
+/** The updater stays offline; model API traffic is not governed by this policy. */
+export const OFFLINE_POLICY_MESSAGE = '离线安全策略：禁止联网请求。';
 
 export const MODEL_ENDPOINT_MESSAGE = '请输入有效的 HTTP 或 HTTPS 模型服务地址。';
+
+export const officeMediaSchemes = ['genoffice-docx-media', 'genoffice-slide-media'];
 
 export function parseModelEndpoint(value: string): URL {
   const url = URL.canParse(value) ? new URL(value) : null;
@@ -22,18 +24,4 @@ export function isLoopbackUrl(value: string): boolean {
     const url = new URL(value);
     return ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) && isLoopbackHost(url.hostname);
   } catch { return false; }
-}
-
-export function isAllowedResourceUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    if (url.protocol === 'blob:') return isAllowedResourceUrl(url.pathname);
-    if (url.protocol === 'file:') return !url.hostname; // Reject network shares.
-    if (url.protocol === 'app:') return url.hostname === 'todo-list';
-    return ['data:', 'attachment:', 'about:', 'devtools:'].includes(url.protocol) || isLoopbackUrl(value);
-  } catch { return false; }
-}
-
-export function assertLoopbackUrl(value: string): void {
-  if (!isLoopbackUrl(value)) throw new Error(OFFLINE_POLICY_MESSAGE);
 }

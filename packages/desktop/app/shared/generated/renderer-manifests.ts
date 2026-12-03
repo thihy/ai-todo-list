@@ -123,13 +123,6 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
         "lazyLoadKey": "current/settings-document-plugins"
       },
       {
-        "id": "renderer-settings-hotkeys",
-        "title": "快捷键",
-        "group": "application",
-        "order": 60,
-        "lazyLoadKey": "current/settings-hotkeys"
-      },
-      {
         "id": "renderer-settings-reminder",
         "title": "提醒",
         "group": "application",
@@ -233,63 +226,6 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
       {
         "name": "app:drawing-export"
       }
-    ],
-    "editorEntries": [
-      {
-        "id": "drawing",
-        "label": "绘图",
-        "documentKinds": [
-          "drawing"
-        ],
-        "fileExtensions": [
-          ".excalidraw"
-        ],
-        "defaultTitle": "绘图",
-        "createsDocuments": true,
-        "icon": "drawing",
-        "referenceKind": "drawing",
-        "payloadId": "drawing",
-        "order": 10,
-        "editorLazyLoadKey": "drawing/editor",
-        "previewLazyLoadKey": "drawing/preview",
-        "importFormats": [
-          {
-            "id": "excalidraw",
-            "label": "Excalidraw",
-            "extensions": [
-              ".excalidraw"
-            ],
-            "icon": "drawing",
-            "mode": "copy"
-          }
-        ]
-      }
-    ],
-    "toolPresentations": [
-      {
-        "id": "drawing-tool-results",
-        "toolNames": [
-          "drawing_list",
-          "drawing_draw",
-          "drawing_render",
-          "drawing_delete",
-          "drawing_setThumb",
-          "mcp__drawing__get_current",
-          "mcp__drawing__list_drawings",
-          "mcp__drawing__activate",
-          "mcp__drawing__get_context",
-          "mcp__drawing__get_actions",
-          "mcp__drawing__read_elements",
-          "mcp__drawing__get_operation",
-          "mcp__drawing__render_snapshot",
-          "mcp__drawing__apply_operations",
-          "mcp__drawing__restore_checkpoint",
-          "mcp__drawing__execute_action"
-        ],
-        "order": 10,
-        "lazyLoadKey": "drawing/tool-results",
-        "payloadId": "drawing"
-      }
     ]
   },
   {
@@ -297,65 +233,6 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
     "pushEvents": [
       {
         "name": "app:mind-map-canvas"
-      }
-    ],
-    "editorEntries": [
-      {
-        "id": "mindmap",
-        "label": "思维导图",
-        "documentKinds": [
-          "mindmap"
-        ],
-        "fileExtensions": [
-          ".mindmap"
-        ],
-        "defaultTitle": "思维导图",
-        "createsDocuments": true,
-        "icon": "mindmap",
-        "referenceKind": "file",
-        "payloadId": "mindmap",
-        "order": 20,
-        "editorLazyLoadKey": "mindmap/editor",
-        "previewLazyLoadKey": "mindmap/preview",
-        "importFormats": [
-          {
-            "id": "mindmap-native",
-            "label": "思维导图",
-            "extensions": [
-              ".mindmap"
-            ],
-            "icon": "mindmap",
-            "mode": "copy"
-          },
-          {
-            "id": "mindmap-xmind-opml",
-            "label": "XMind / OPML",
-            "extensions": [
-              ".xmind",
-              ".opml"
-            ],
-            "icon": "mindmap",
-            "mode": "convert"
-          }
-        ],
-        "importOptions": [
-          {
-            "id": "markdown-as-mindmap",
-            "label": "将 Markdown 转为思维导图"
-          }
-        ]
-      }
-    ],
-    "toolPresentations": [
-      {
-        "id": "mindmap-tool-results",
-        "toolNames": [
-          "mindmap_getContext",
-          "mindmap_reviewProposal"
-        ],
-        "order": 10,
-        "lazyLoadKey": "mindmap/tool-results",
-        "payloadId": "mindmap"
       }
     ]
   },

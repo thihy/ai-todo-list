@@ -1,5 +1,5 @@
 // Sidebar — the leftmost navigation rail. VSCode-style ~48px-wide icon
-// column with view-switcher items (今日 / 非今日 / 全部) at the top and the
+// column with the task entry at the top and the
 // user-avatar chip pinned to the bottom. The avatar's popup menu (设置 /
 // 关于 / 检查更新 / 退出) opens to the RIGHT of the rail so it can show full
 // labels without being clipped by the column edge.
@@ -18,27 +18,16 @@ import React, { useRef } from 'react';
 import type { ListFilter } from '@ai-todo/app-ui';
 import { UserMenu } from '../components/UserMenu';
 import { useTodos } from '../hooks/useTodoListApi';
-import { todayDateKey } from '../components/PlanGuideModal';
 import { IconCalendar, IconSettings } from '../components/icons';
 import './sidebar-navigation.css';
-
-type Item = {
-  kind: ListFilter['kind'];
-  label: string;
-  icon: string;
-};
-
-const ITEMS: readonly Item[] = [
-  { kind: 'today', label: '今日', icon: 'today' },
-  { kind: 'non-today', label: '非今日', icon: 'non-today' },
-  { kind: 'all', label: '全部', icon: 'list' },
-] as const;
 
 export const Sidebar: React.FC<{
   listFilter: ListFilter;
   onSelectFilter: (f: ListFilter) => void;
   onOpenSettings: () => void;
-}> = ({ listFilter, onSelectFilter, onOpenSettings }) => {
+  calendarActive?: boolean;
+  onOpenCalendar: () => void;
+}> = ({ listFilter, onSelectFilter, onOpenSettings, calendarActive, onOpenCalendar }) => {
   const { data } = useTodos({});
   const petToggleBusy = useRef(false);
   const togglePet = async () => {
@@ -51,33 +40,27 @@ export const Sidebar: React.FC<{
       await window.todoList.pet.configure(visible ? { enabled: false } : { enabled: true, panelOpen: true });
     } finally { petToggleBusy.current = false; }
   };
-  const today = todayDateKey();
-  const tracked = data.filter(t => t.kind !== 'group');
-  const counts = {
-    today: tracked.filter(t => t.plannedFor === today).length,
-    'non-today': tracked.filter(t => t.plannedFor !== today).length,
-    all: tracked.length,
-  };
+  const taskViewActive = !calendarActive && ['all', 'today', 'non-today'].includes(listFilter.kind);
+  const taskCount = data.filter(t => t.kind !== 'group').length;
   return (
   <nav className="sidebar" aria-label="侧边导航">
-    {ITEMS.map((it) => {
-      const active = listFilter.kind === it.kind;
-      return (
-        <button
-          key={it.kind}
-          type="button"
-          className={`sidebar__item${active ? ' is-active' : ''}`}
-          title={it.label}
-          aria-label={it.label}
-          aria-current={active ? 'page' : undefined}
-          onClick={() => onSelectFilter({ kind: it.kind } as ListFilter)}
-        >
-          {it.icon === 'today' ? <IconCalendar size={22} /> : <Glyph name={it.icon} />}
-          <span className="sidebar__label">{it.label}</span>
-          <span className="sidebar__count">{counts[it.kind as keyof typeof counts] ?? 0}</span>
-        </button>
-      );
-    })}
+    <button
+      type="button"
+      className={`sidebar__item${taskViewActive ? ' is-active' : ''}`}
+      title="任务"
+      aria-label="任务"
+      aria-current={taskViewActive ? 'page' : undefined}
+      onClick={() => onSelectFilter({ kind: 'all' })}
+    >
+      <Glyph name="list" />
+      <span className="sidebar__label">任务</span>
+      <span className="sidebar__count">{taskCount}</span>
+    </button>
+    <button type="button" className={calendarActive ? 'sidebar__item is-active' : 'sidebar__item'}
+      aria-label="日历" title="日历" aria-current={calendarActive ? 'page' : undefined}
+      onClick={onOpenCalendar}>
+      <IconCalendar size={22} /><span className="sidebar__label">日历</span>
+    </button>
     <div className="sidebar__spacer" />
     <button type="button" className="sidebar__item" title="显示 / 隐藏桌宠" aria-label="显示 / 隐藏桌宠"
       onClick={() => { void togglePet(); }}>
@@ -96,17 +79,8 @@ export const Sidebar: React.FC<{
   );
 };
 
-// SVG glyph collection — 24×24 viewBox, stroke width 1.8, heavier than the
-// generic 16px icon-btn set so the rail's icons read at a glance
-// (matching VSCode Activity Bar visual weight). Semantic shapes:
-// today = large check (今日要做), non-today = horizontal bar / minus
-// (今日不动 / 暂缓 — neutral, unlike × which implies "删除/错误"),
-// all = three horizontal lines (complete list) — three shapes the eye
-// can tell apart instantly without hover prompts.
 const ICONS: Record<string, string> = {
   list: 'M5 6.5H19 M5 12H19 M5 17.5H15',
-  today: 'M5 12.5L10 17.5L19 7.5',
-  'non-today': 'M7 12H17',
 };
 
 const Glyph: React.FC<{ name: string }> = ({ name }) => (

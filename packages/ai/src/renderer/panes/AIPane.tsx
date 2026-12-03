@@ -135,6 +135,7 @@ interface HistoryTurnLike {
   callId?: string;
   name?: string;
   args?: unknown;
+  toolTitle?: string;
   ok?: boolean;
   data?: unknown;
   presentationMeta?: unknown;
@@ -2423,6 +2424,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
       kind: 'tool-call',
       callId,
       name: h.name ?? '',
+      ...(h.toolTitle ? { toolTitle: h.toolTitle } : {}),
       // L5-A: history carries the same wrapped ContentBlock[] the live wire
       // does (foldHistory stores block.content verbatim). Recover the raw
       // value + parse the args JSON string so presentToolResult renders the

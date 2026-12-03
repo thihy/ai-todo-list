@@ -1,8 +1,15 @@
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
+import { join } from 'node:path';
 import { register, okResult, failResult } from '../ipc/router';
 import { pickDirectory } from '../ipc/pick-directory';
-import { installLocalSkill } from './install';
+import { installBundledSkill, installLocalSkill } from './install';
 import type { AIRuntimeHost } from '../ai/runtime-host';
+
+function bundledSkillRoot(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'ai', 'skill-packages')
+    : join(app.getAppPath(), 'resources', 'ai', 'skill-packages');
+}
 
 export function registerSkillHandlers(runtimeHost: AIRuntimeHost): void {
   register('skill.list', async () => {
@@ -23,6 +30,9 @@ export function registerSkillHandlers(runtimeHost: AIRuntimeHost): void {
     }
     return okResult(await installLocalSkill(source));
   });
+  register('skill.installBundled', async (_event, req) =>
+    okResult(await installBundledSkill(req?.name, bundledSkillRoot())),
+  );
   register('ai.commands', async () => {
     const runtime = runtimeHost.current();
     if (!runtime) return failResult('ai_not_ready', 'AI 正在启动，请稍后重试');

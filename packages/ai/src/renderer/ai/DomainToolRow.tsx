@@ -178,6 +178,8 @@ function toCardModels(
 export const DomainToolRow: React.FC<{
   callId?: string
   toolName: string
+  /** Human-readable title supplied by the MCP/plugin tool definition. */
+  toolTitle?: string
   args: unknown
   argsKnown: boolean
   result: unknown
@@ -209,6 +211,7 @@ export const DomainToolRow: React.FC<{
   const {
     callId,
     toolName,
+    toolTitle,
     args,
     argsKnown,
     result,
@@ -234,7 +237,7 @@ export const DomainToolRow: React.FC<{
       : state === 'missing-result' || !outputRecorded
         ? '未收到工具执行结果，执行状态未知'
         : ok ? '工具已返回，无文本输出' : '工具返回失败，未提供错误详情';
-  const callView = useMemo(() => presentToolCall(toolName, args), [toolName, args])
+  const callView = useMemo(() => presentToolCall(toolName, args, toolTitle), [toolName, args, toolTitle])
   const resultView = useMemo(
     (): ToolResultView => result == null
       ? { card: 'generic', content: [{ type: 'text', text: outputHint }] }
@@ -346,7 +349,7 @@ export const DomainToolRow: React.FC<{
       output={terminal ? null : receipt ?? cards.output}
       fullOutput={result == null ? null : typeof result === 'string' ? result : JSON.stringify(result, null, 2)}
       errorSummary={cards.errorSummary?.includes('PATH_OUTSIDE_WORKSPACE')
-        ? '未读取：文件位于工作区外，当前未授权访问。'
+        ? '未写入：目标位于工作区外，且不在沙箱可读写目录中。'
         : cards.errorSummary}
       showInputWithCard={showInputWithCard}
       missingInputHint={argsKnown ? undefined : '未记录输入'}

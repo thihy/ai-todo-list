@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { normaliseCompactPreferences } from '../../shared/compact-preferences';
 import { DEFAULT_CAPTURE_HOTKEY, ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, CONFIG_SUBDIR, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
+import { ROOT_DIR_NAME, ROOT_DIR_NAME_DEV, CONFIG_FILENAME, DEFAULT_PROVIDER, DEFAULT_AI_USER_AGENT } from '../../shared/constants';
 import type { AIModel, AIProvider, CustomProviderConfig, CustomProviderInput, LogLevel } from '../../shared/ai-types';
 import type { TagCatalogEntry } from '../../shared/todo-types';
 import { linkAppEntrySchema, type LinkAppEntry } from '../../shared/app-links';
@@ -21,6 +22,7 @@ import { validateShellExecutionMode, type SandboxNetworkMode, type ShellExecutio
 import type { AppLogLevel, AppSettingsChange } from '@ai-todo/contracts';
 
 export interface PersistedSettings {
+  calendarDays?: import('@ai-todo/contracts').CalendarDayMarks;
   shellExecutionMode: ShellExecutionMode;
   compactWindow: import('../../shared/compact-preferences').CompactPreferences;
   provider: AIProvider;
@@ -28,7 +30,6 @@ export interface PersistedSettings {
   model: AIModel;
   modelLimits: Record<string, ModelTokenLimits>;
   streaming: boolean;
-  captureHotkey: string;
   lastHeartbeatAt: number | null;
   monthlyCostUsd: number;
   /** Absolute path to the data directory, or null for the default location. */
@@ -96,9 +97,6 @@ export interface PersistedSettings {
 
   aiWorkspaceDir: string | null;
   aiEnterAction: 'queue' | 'steer';
-  externalFileAccess: 'deny' | 'ask';
-  externalReadDirs: string[];
-  sandboxReadDirs: string[];
   sandboxWriteDirs: string[];
   sandboxNetworkMode: SandboxNetworkMode;
   skillDirs: string[];
@@ -117,7 +115,6 @@ const DEFAULTS: PersistedSettings = {
   model: 'deepseek-chat',
   modelLimits: {},
   streaming: true,
-  captureHotkey: DEFAULT_CAPTURE_HOTKEY,
   lastHeartbeatAt: null,
   monthlyCostUsd: 0,
   dataDir: null,
@@ -136,9 +133,6 @@ const DEFAULTS: PersistedSettings = {
   aiGrantedTools: {},
   aiWorkspaceDir: null,
   aiEnterAction: 'queue',
-  externalFileAccess: 'ask',
-  externalReadDirs: [],
-  sandboxReadDirs: [],
   sandboxWriteDirs: [],
   sandboxNetworkMode: 'offline',
   skillDirs: [],
@@ -320,6 +314,13 @@ export class SettingsStore {
       // 并在下次 persist 时又写回磁盘。删掉后由下一次保存自然清理干净。
       delete (merged as Record<string, unknown>).taskAppearance;
       delete (merged as Record<string, unknown>).taskAppearanceCustomPresets;
+      // 快速捕获已移除，旧配置里的快捷键不再读取或写回。
+      delete (merged as Record<string, unknown>).captureHotkey;
+      // Reads are global now. Keep the old config keys out of newly written
+      // files instead of spreading them back through `{ ...DEFAULTS, ...raw }`.
+      delete (merged as Record<string, unknown>).externalFileAccess;
+      delete (merged as Record<string, unknown>).externalReadDirs;
+      delete (merged as Record<string, unknown>).sandboxReadDirs;
     // 深色主题从未真正落地：设置项只存不生效，主界面始终是浅色。这个开关现在
     // 已经删掉，旧配置里残留的 theme 必须显式删掉 —— `{ ...DEFAULTS, ...raw }`
     // 会把它原样 spread 回来，并在下次 persist 时又写回磁盘。
@@ -345,11 +346,8 @@ export class SettingsStore {
       merged.aiEnterAction = raw.aiEnterAction === 'steer' ? 'steer' : 'queue';
       merged.compactWindow = normaliseCompactPreferences(raw.compactWindow);
       try {
-        Object.assign(merged, validateFileAccessPatch(raw, { allowLegacySandboxReadRoots: true }));
+        Object.assign(merged, validateFileAccessPatch(raw));
       } catch {
-        merged.externalFileAccess = 'deny';
-        merged.externalReadDirs = [];
-        merged.sandboxReadDirs = [];
         merged.sandboxWriteDirs = [];
         merged.skillDirs = [];
       }
@@ -462,6 +460,7 @@ export class SettingsStore {
           ? Boolean(activeCustom?.baseUrl.trim() && activeCustom.model.trim())
           : Boolean(v.apiKey);
     return {
+      calendarDays: v.calendarDays ?? {},
       provider: v.provider,
       shellExecutionMode: v.shellExecutionMode,
       apiKeyRedacted: v.apiKey
@@ -473,7 +472,6 @@ export class SettingsStore {
       connected,
       lastHeartbeatAt: v.lastHeartbeatAt,
       monthlyCostUsd: v.monthlyCostUsd,
-      captureHotkey: v.captureHotkey,
       dataDir: this.getDataDir(),
       customProviders: v.customProviders.map((c) => ({
         id: c.id,
@@ -517,10 +515,7 @@ export class SettingsStore {
       // 当前实际生效的位置。`aiWorkspaceDir: null` 的语义是"未覆盖"，
       // 但 UI 不该把 null 展示成"未配置"——它仍有一个默认根。
       aiWorkspaceDir: this.getAIWorkspaceDir(),
-      externalFileAccess: v.externalFileAccess,
       aiEnterAction: v.aiEnterAction,
-      externalReadDirs: [...v.externalReadDirs],
-      sandboxReadDirs: [...v.sandboxReadDirs],
       sandboxWriteDirs: [...v.sandboxWriteDirs],
       sandboxNetworkMode: v.sandboxNetworkMode,
       skillDirs: [...v.skillDirs],
@@ -572,6 +567,11 @@ export class SettingsStore {
     // 标签目录是标签服务的地盘：渲染端的 settings.set 不允许改它，
     // 否则一次普通设置保存就能把整个目录冲掉。
     delete (patch as { tags?: unknown }).tags;
+    // Retired read-policy keys must not survive a write through an older
+    // caller or a hand-crafted IPC payload.
+    delete (patch as Record<string, unknown>).externalFileAccess;
+    delete (patch as Record<string, unknown>).externalReadDirs;
+    delete (patch as Record<string, unknown>).sandboxReadDirs;
     if (patch.shellExecutionMode !== undefined) validateShellExecutionMode(patch.shellExecutionMode);
     if (patch.sandboxNetworkMode !== undefined && patch.sandboxNetworkMode !== 'offline' && patch.sandboxNetworkMode !== 'outbound') {
       throw new Error('沙箱网络策略无效');

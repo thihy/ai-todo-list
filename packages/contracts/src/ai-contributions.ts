@@ -60,6 +60,11 @@ export interface AISkillContribution {
   readonly name: string;
   readonly description: string;
   readonly instructions?: string;
+  /**
+   * Absolute path to the skill entry document. Plugins use this for packaged
+   * file-backed skills whose references are relative to the skill directory.
+   */
+  readonly filePath?: string;
   readonly source?: string;
   readonly userInvocable?: boolean;
 }
@@ -84,6 +89,12 @@ export interface AIMcpServerContribution {
    * empty string preserves the server's native tool names.
    */
   readonly toolPrefix?: string;
+  /**
+   * Upper bound for one tool call. The AI host owns the transport and uses
+   * this value to keep longer local editor transactions from being cut off by
+   * the default response timeout.
+   */
+  readonly timeoutMs?: number;
   prepareArguments?(toolName: string, args: unknown): unknown | Promise<unknown>;
   /**
    * Declare the host policy tier for an MCP tool. The AI runtime applies this

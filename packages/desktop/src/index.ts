@@ -8,6 +8,7 @@ import {
 
 interface DesktopCorePlugins {
   backgroundUpdater: Plugin<unknown>;
+  pluginPackages: Plugin<unknown>;
 }
 
 export function startDesktopCorePlugins(ctx: ApplicationContext, plugins: DesktopCorePlugins) {
@@ -16,6 +17,11 @@ export function startDesktopCorePlugins(ctx: ApplicationContext, plugins: Deskto
       {
         id: 'background-updater',
         plugin: plugins.backgroundUpdater,
+      },
+      {
+        id: 'plugin-package-resources',
+        plugin: plugins.pluginPackages,
+        provides: [APP_SERVICE_KEYS.pluginPackages],
       },
     ],
   });

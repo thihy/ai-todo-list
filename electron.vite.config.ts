@@ -1,9 +1,11 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { excalidrawNativeActionsPlugin } from './build/excalidraw-native-actions';
 import { EXCALIDRAW_CJS_RUNTIME_DEPS } from './build/excalidraw-dev-deps';
+import { officeAliases, officeHost, officePages, officePreloads, officeRenderer } from './packages/plugin-editor-office/vite-config';
 
 const workspacePackages = [
   '@ai-todo/contracts',
@@ -18,21 +20,24 @@ const workspacePackages = [
   '@ai-todo/plugin-pet',
   '@ai-todo/plugin-editor-drawing',
   '@ai-todo/plugin-editor-mindmap',
+  '@ai-todo/plugin-management',
   'pet-agent',
 ];
 
 interface PackageManifest {
   readonly name?: string;
   readonly todoPackage?: {
-    readonly documentPlugin?: {
-      readonly rendererEntry: string;
-      readonly sourceEntry: string;
+    readonly plugin?: {
+      readonly renderer?: {
+        readonly entry: string;
+        readonly source: string;
+      };
     };
   };
 }
 
 const packagesRoot = resolve('packages');
-const documentPluginInputs = Object.fromEntries(
+const pluginPackageInputs = Object.fromEntries(
   readdirSync(packagesRoot, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .flatMap(entry => {
@@ -43,11 +48,11 @@ const documentPluginInputs = Object.fromEntries(
       } catch {
         return [];
       }
-      const documentPlugin = manifest.todoPackage?.documentPlugin;
-      if (!documentPlugin) return [];
+      const renderer = manifest.todoPackage?.plugin?.renderer;
+      if (!renderer) return [];
       return [[
-        documentPlugin.rendererEntry,
-        resolve(packagesRoot, entry.name, documentPlugin.sourceEntry),
+        renderer.entry,
+        resolve(packagesRoot, entry.name, renderer.source),
       ]];
     }),
 );
@@ -58,20 +63,25 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
     resolve: {
       alias: {
+        ...officeAliases,
         '@shared': resolve('packages/desktop/app/shared'),
         '@main': resolve('packages/desktop/app/main'),
+        '@ai-todo/plugin-management': resolve(
+          'packages/plugin-management/src/index.ts',
+        ),
       },
     },
     build: {
       rollupOptions: {
-        input: { index: resolve('src/main/index.ts') },
+        external: [/^@bitclub\.ai\/opendesk-office\//],
+        input: { index: resolve('src/main/index.ts'), 'office-host': officeHost },
       },
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin({ exclude: workspacePackages })],
+    plugins: [externalizeDepsPlugin({ exclude: [...workspacePackages, '@bitclub.ai/opendesk-office'] })],
     resolve: {
-      alias: { '@shared': resolve('packages/desktop/app/shared') },
+      alias: { ...officeAliases, '@shared': resolve('packages/desktop/app/shared') },
     },
     // Electron 33's sandboxed preload must be CommonJS; with package.json
     // "type": "module", the default output is .mjs (ESM), which sandbox mode
@@ -79,7 +89,7 @@ export default defineConfig({
     // the preload actually runs.
     build: {
       rollupOptions: {
-        input: { index: resolve('src/preload/index.ts') },
+        input: { index: resolve('src/preload/index.ts'), ...officePreloads },
         output: {
           format: 'cjs',
           entryFileNames: '[name].cjs',
@@ -88,15 +98,37 @@ export default defineConfig({
     },
   },
   renderer: {
+    ...officeRenderer,
     root: resolve('packages/desktop/app/renderer'),
     resolve: {
       alias: {
+        ...officeRenderer.resolve.alias,
+        ...officeAliases,
         '@shared': resolve('packages/desktop/app/shared'),
         '@renderer': resolve('packages/desktop/app/renderer'),
       },
     },
-    plugins: [excalidrawNativeActionsPlugin(), react()],
+    plugins: [
+      excalidrawNativeActionsPlugin(),
+      react(),
+      {
+        name: 'office-react-resolution',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (!importer || !/^(react|react-dom)(\/|$)/.test(source)) return;
+          // Office runs in its own renderer and needs the React copy selected by pnpm.
+          try {
+            const browserSource = /^(react-dom\/(server|static))$/.test(source) ? `${source}.browser` : source;
+            const dependency = createRequire(importer.split('?')[0]).resolve(browserSource);
+            if (/[/\\]\.pnpm[/\\]react(?:-dom)?@19\./.test(dependency)) return dependency.replaceAll('\\', '/');
+          } catch {
+            // Virtual module IDs use Vite's default resolver.
+          }
+        },
+      },
+    ],
     optimizeDeps: {
+      ...officeRenderer.optimizeDeps,
       // The native-actions plugin has to rewrite Excalidraw's published
       // source, so the package itself stays out of the pre-bundler. The side
       // effect is that Vite's dependency scanner never walks into it, and the
@@ -104,7 +136,10 @@ export default defineConfig({
       // serves them raw from /@fs/ and the browser parses them as ESM, which
       // fails with "does not provide an export named 'default'".
       // Force them through the optimizer so esbuild performs the interop.
-      exclude: ['@excalidraw/excalidraw'],
+      exclude: [
+        ...(officeRenderer.optimizeDeps?.exclude ?? []),
+        '@excalidraw/excalidraw',
+      ],
       include: [...EXCALIDRAW_CJS_RUNTIME_DEPS],
     },
     server: {
@@ -117,10 +152,10 @@ export default defineConfig({
         preserveEntrySignatures: 'exports-only',
         input: {
           index: resolve('packages/desktop/app/renderer/index.html'),
-          capture: resolve('packages/desktop/app/renderer/capture.html'),
           screenshot: resolve('packages/desktop/app/renderer/screenshot.html'),
           pet: resolve('packages/desktop/app/renderer/pet.html'),
-          ...documentPluginInputs,
+          ...pluginPackageInputs,
+          ...officePages,
         },
       },
     },

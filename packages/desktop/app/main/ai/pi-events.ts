@@ -1,14 +1,26 @@
 import type { AgentEvent, AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AIRawEvent } from '../ai/runtime';
 
+export const TOOL_CALL_TITLE_ENTRY = 'tool-call-title';
+
+export type ToolTitleResolver = (toolName: string) => string | undefined;
+
+function toolTitleFor(toolName: string, resolveToolTitle?: ToolTitleResolver): string | undefined {
+  const title = resolveToolTitle?.(toolName)?.trim();
+  return title && title !== toolName ? title : undefined;
+}
+
 /** Keep the existing renderer protocol while replacing its event producer. */
-export function piEvent(event: AgentEvent): AIRawEvent[] {
+export function piEvent(event: AgentEvent, resolveToolTitle?: ToolTitleResolver): AIRawEvent[] {
   if (event.type === 'message_update') {
     const delta = event.assistantMessageEvent;
     if (delta.type === 'thinking_end') return [{ type: 'assistant/reasoning-end' }];
     if (delta.type === 'text_delta' || delta.type === 'thinking_delta') return [{ type: 'assistant/chunk', data: { chunk: { type: delta.type === 'text_delta' ? 'text-delta' : 'reasoning-delta', text: delta.delta } } }];
   }
-  if (event.type === 'tool_execution_start') return [{ type: 'tool/call', data: { callId: event.toolCallId, name: event.toolName, arguments: JSON.stringify(event.args) } }];
+  if (event.type === 'tool_execution_start') {
+    const toolTitle = toolTitleFor(event.toolName, resolveToolTitle);
+    return [{ type: 'tool/call', data: { callId: event.toolCallId, name: event.toolName, arguments: JSON.stringify(event.args), ...(toolTitle ? { toolTitle } : {}) } }];
+  }
   if (event.type === 'tool_execution_end') return [{ type: 'tool/result', data: { message: { source: { callId: event.toolCallId }, content: [{ isError: event.isError, content: event.result.content }] }, meta: event.result.details } }];
   if (event.type === 'turn_end') return [{ type: 'step/end' }];
   return [];
@@ -22,14 +34,17 @@ export function piSessionActivity(event: { type: string }): AIRawEvent[] {
   return [];
 }
 
-export function piHistoryEvents(messages: AgentMessage[]): AIRawEvent[] {
+export function piHistoryEvents(messages: AgentMessage[], resolveToolTitle?: ToolTitleResolver): AIRawEvent[] {
   const events: AIRawEvent[] = [];
   for (const message of messages) {
     if (message.role === 'user') events.push({ type: 'user/message', data: { content: typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content } });
     if (message.role === 'assistant') {
       for (const block of message.content) {
         if (block.type === 'text' || block.type === 'thinking') events.push({ type: 'assistant/chunk', data: { chunk: { type: block.type === 'text' ? 'text-delta' : 'reasoning-delta', text: block.type === 'text' ? block.text : block.thinking } } });
-        if (block.type === 'toolCall') events.push({ type: 'tool/call', data: { callId: block.id, name: block.name, arguments: JSON.stringify(block.arguments) } });
+        if (block.type === 'toolCall') {
+          const toolTitle = toolTitleFor(block.name, resolveToolTitle);
+          events.push({ type: 'tool/call', data: { callId: block.id, name: block.name, arguments: JSON.stringify(block.arguments), ...(toolTitle ? { toolTitle } : {}) } });
+        }
       }
       events.push({ type: 'step/end' });
       const error = message.stopReason === 'error' ? message.errorMessage || '模型请求失败，请重试。'

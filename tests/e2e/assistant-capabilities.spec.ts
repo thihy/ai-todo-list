@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { launchApp, openAiPane } from './helpers';
 
 test('assistant exposes focused panels and native slash commands', async () => {
@@ -19,6 +21,19 @@ test('assistant exposes focused panels and native slash commands', async () => {
     const skills = handle.win.getByRole('dialog', { name: '技能管理' });
     await expect(skills).toBeVisible();
     await expect(skills.getByRole('button', { name: '安装技能' })).toBeVisible();
+    await expect(skills.getByRole('button', { name: '安装插件开发技能' })).toBeVisible();
+    await skills.getByRole('button', { name: '安装插件开发技能' }).click();
+    await expect(skills.getByRole('status')).toContainText('plugin-development');
+    await expect(skills.getByRole('button', { name: '安装插件开发技能' })).toHaveCount(0);
+    const installedSkill = join(
+      handle.userDataDir,
+      '.agents',
+      'skills',
+      'plugin-development',
+      'SKILL.md',
+    );
+    expect(existsSync(installedSkill)).toBe(true);
+    expect(readFileSync(installedSkill, 'utf8')).toContain('AI待办插件开发');
     await skills.getByRole('button', { name: '关闭管理面板' }).click();
     // Only configure a local endpoint: /help and /compact must never issue a model request.
     await handle.win.evaluate(() => window.todoList.settings.set({ provider: 'ollama' }));

@@ -68,6 +68,7 @@ export function composeEditorRegistry(
     const contribution: DocumentEditorContribution = {
       id: entry.id,
       payloadId,
+      pluginLabel: entry.pluginLabel,
       label: entry.label,
       documentKinds: entry.documentKinds,
       fileExtensions: entry.fileExtensions,
@@ -85,7 +86,11 @@ export function composeEditorRegistry(
       ...(entry.icon ? { icon: entry.icon } : {}),
       ...(payload?.Icon ? { Icon: payload.Icon } : {}),
       ...(loadError ? { loadError } : {}),
-      ...(payload?.Editor ? { Editor: payload.Editor } : {}),
+      ...(available && payload ? {
+        Editor: payload.Editor,
+        managesContent: payload.managesContent,
+        beforeExit: payload.beforeExit?.bind(payload),
+      } : {}),
       ...(entry.previewLazyLoadKey && payload?.VersionPreview
         ? { VersionPreview: payload.VersionPreview }
         : {}),
@@ -128,6 +133,7 @@ const DocumentsViewForTasks: TaskDocumentsViewComponent = (props) => (
 export interface TaskListPaneRuntime {
   readonly filter: ListFilter;
   readonly sort: SortKey;
+  readonly onSortChange: (sort: SortKey) => void;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
   readonly onAiCreated: (id: string) => void;
@@ -180,6 +186,7 @@ const TaskListPaneAdapter: PaneAdapter = ({ contribution, runtime }) => {
     <TodoListPane
       filter={taskList.filter}
       sort={taskList.sort}
+      onSortChange={taskList.onSortChange}
       selectedId={taskList.selectedId}
       onSelect={taskList.onSelect}
       onAiCreated={taskList.onAiCreated}
@@ -309,6 +316,7 @@ const FullscreenDocument: React.FC<TaskDetailPaneRuntime & { readonly todoId: st
               isGroup={todo?.kind === 'group'}
               documentEditors={editors}
               onFullscreen={onExitFullscreen}
+              fullscreen
               selectedDocId={selectedDocId ?? todo?.selectedDocTab ?? null}
               onSelectDoc={onSelectDoc}
             />
