@@ -100,6 +100,21 @@ describe('documents package', () => {
     expect(note.fileName).toBe('Notes.md');
   });
 
+  it('ignores Office owner files when refreshing the document list', () => {
+    const files = new TaskFileIndex(60_000, Date.now, [{
+      kind: 'docx',
+      label: 'Word',
+      fileExtensions: ['.docx'],
+      order: 20,
+    }]);
+    const docs = new DocumentStore(files);
+    writeFileSync(join(taskDir, 'Notes.docx'), 'document', 'utf8');
+    expect(files.list(taskDir).map((file) => file.fileName)).toEqual(['Notes.docx']);
+
+    writeFileSync(join(taskDir, '~$Notes.docx'), 'lock', 'utf8');
+    expect(docs.refreshFiles(taskDir).map((file) => file.fileName)).toEqual(['Notes.docx']);
+  });
+
   it('looks up, reads, rewrites, renames, and removes attachments', () => {
     const taskMeta = new MemoryTaskMeta(taskDir);
     const inbox = new InboxStore(taskMeta, () => taskDir);

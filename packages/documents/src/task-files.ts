@@ -41,6 +41,7 @@ export interface TaskFileListing {
 /** 非用户文档的文件/目录,直接忽略。 */
 function isIgnored(name: string, isDir: boolean): boolean {
   if (name.startsWith('.')) return true; // .git / .DS_Store
+  if (name.startsWith('~$')) return true; // Office owner/lock files
   if (isDir) return true; // thumbs/ attachments/
   if (name === 'todo.json') return true; // 任务元数据快照,不是文档
   return false;
