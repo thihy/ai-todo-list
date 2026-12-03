@@ -63,10 +63,10 @@ or on-disk storage. Detailed contracts live in
    confirmation. A report that closes an existing loop must update that task,
    never create a stand-in.
 10. Never invent task IDs, especially `parentId`. Query real rows first.
-11. **The data directory holds three kinds of data and nothing else**: task
-    data (`todos/`), the AI workspace (`ai-workspace/`), and small app-state
-    files (`pet-agent/`, `ai-automations.json`). User configuration lives in
-    `userData/config.json`. Do not add a new top-level directory to the data
+11. **The data directory holds four kinds of data and nothing else**: task
+    data (`todos/`), user configuration (`config/config.json`), the AI
+    workspace (`ai-workspace/`), and small app-state files (`pet-agent/`,
+    `ai-automations.json`). Do not add another top-level directory to the data
     dir — if a feature needs one, put it inside the workspace or the task
     directory.
 
@@ -94,11 +94,14 @@ or on-disk storage. Detailed contracts live in
     host.json                       # 桌宠宿主状态
     state.json                      # 桌宠协调状态
   ai-automations.json               # 自动化配置
+  config/
+    config.json                     # 用户配置；活动 dataDir 下的权威位置
 ```
 
-数据目录里**只有上面这些**：任务数据、AI 工作区、桌宠状态、自动化配置。
-用户配置（provider、API key、标签目录、应用链接等）在 `userData/config.json`，
-不在数据目录里。绘图与附件都住在任务目录里 —— 根级不再有 `drawings/` 或
+数据目录里**只有上面这些**：任务数据、用户配置、AI 工作区、桌宠状态、自动化配置。
+用户配置（provider、API key、标签目录、应用链接等）在
+`<dataDir>/config/config.json`；启动时支持从旧的 `userData/config.json`
+一次性迁移。绘图与附件都住在任务目录里 —— 根级不再有 `drawings/` 或
 `inbox-attachments/` 这类目录。
 
 Important implementation points:
@@ -173,11 +176,11 @@ The storage sections in `docs/architecture.md` describe an older flat-file
 layout and must not be used as the implementation contract.
 
 User configuration that is not task data lives in the settings config file
-(`config.json`). Application-link definitions (app + template schemas, pin
+(`<dataDir>/config/config.json`). Application-link definitions (app + template schemas, pin
 state, last-used time) are stored in `PersistedSettings.linkApplications`;
 the store is `packages/desktop/app/main/settings/link-app-store.ts`. Task-side link
 **instances** belong to `todo.json`, not to this config file. The backup
-service copies `config.json` alongside the data directory so user
+service copies the active `config.json` so user
 configuration survives a restore.
 
 The tag **catalog** (name + colour + retired timestamp) is

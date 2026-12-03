@@ -16,6 +16,7 @@ export interface AppPathsService {
   readonly logDirectory: string;
   readonly logFilePath: string;
   readonly defaultDataDir: string;
+  resolveConfigPath(dataDir: string): string;
   resolveDataDir(configuredDataDir: string | null | undefined): string;
   resolveAIWorkspaceDir(
     dataDir: string,

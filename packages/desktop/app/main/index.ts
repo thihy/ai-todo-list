@@ -409,8 +409,8 @@ function bootstrap(userDataDir: string): void {
 
       startupState.setCorePhase('data-dir');
       mkdirSync(rootDir, { recursive: true });
-      // 数据目录里只有两样东西：任务数据（todos/）与 AI 工作区（ai-workspace/）。
-      // 用户配置住在 userData/config.json。
+      // 数据目录里有任务数据（todos/）、AI 工作区（ai-workspace/）和配置
+      //（config/）。配置跟随用户选择的数据目录，不再住在 Roaming。
       const todosDir = dataPaths.todosDir;
       const aiWorkspaceDir = dataPaths.aiWorkspaceDir;
 

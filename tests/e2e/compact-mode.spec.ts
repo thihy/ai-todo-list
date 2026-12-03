@@ -117,7 +117,7 @@ test('avatar and taskbar toggle persistent floating visibility independently, wi
     await page.evaluate(() => window.todoList.app.compactConfigure({ opacity: .4, enabled: false }));
     await handle.win.evaluate(() => window.todoList.app.compactConfigure({ enabled: true }));
     expect(await page.evaluate(async () => { const result = await window.todoList.app.compactConfigure({}); return result.ok && result.data.opacity; })).toBe(.4);
-    const configPath = await handle.app.evaluate(({ app }) => app.getPath('userData'));
+    const configPath = handle.dataDir;
     await expect.poll(() => JSON.parse(readFileSync(join(configPath, 'config.json'), 'utf8')).compactWindow.enabled).toBe(true);
   } finally { await handle.app.close(); }
 });
@@ -318,7 +318,7 @@ test('compact preferences apply native opacity, preserve manual size and survive
       .find((w) => w.webContents.getURL().endsWith('#/compact'))!.getBounds());
     expect(resized.height).toBeGreaterThan(200);
     await page.evaluate(() => window.todoList.app.compactConfigure({ alwaysOnTop: false }));
-    const configPath = await handle.app.evaluate(({ app }) => app.getPath('userData'));
+    const configPath = handle.dataDir;
     await expect.poll(() => JSON.parse(readFileSync(join(configPath, 'config.json'), 'utf8')).compactWindow.manualSize).toBe(true);
     const saved = JSON.parse(readFileSync(join(configPath, 'config.json'), 'utf8')).compactWindow;
     expect(saved.opacity).toBe(.6); expect(saved.alwaysOnTop).toBe(false);

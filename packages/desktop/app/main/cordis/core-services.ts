@@ -7,6 +7,7 @@ import {
   type AppSettingsService,
   type AppStartupService,
 } from '@ai-todo/contracts';
+import { join } from 'node:path';
 import {
   createApplicationRuntime,
   createExtensionServicePlugin,
@@ -31,6 +32,7 @@ import {
 import {
   AI_WORKSPACE_SUBDIR,
   CONFIG_FILENAME,
+  CONFIG_SUBDIR,
   ROOT_DIR_NAME,
   ROOT_DIR_NAME_DEV,
   TODOS_SUBDIR,
@@ -94,7 +96,8 @@ function createSettingsPlugin(): Plugin<unknown> {
       if (!paths) throw new Error('app.paths is unavailable');
       if (!logging) throw new Error('app.logging is unavailable');
 
-      const store = new SettingsStore(paths.userDataDir, {
+      const store = new SettingsStore(paths.defaultDataDir, {
+        legacyConfigPath: join(paths.userDataDir, CONFIG_FILENAME),
         defaultDataDir: () => paths.defaultDataDir,
         onLogLevelChange: level => logging.setThreshold(level),
       });
@@ -192,6 +195,7 @@ export async function startCoreServices(
             rootDirectoryName: ROOT_DIR_NAME,
             developmentRootDirectoryName: ROOT_DIR_NAME_DEV,
             configFileName: CONFIG_FILENAME,
+            configDirectoryName: CONFIG_SUBDIR,
             logFileName: 'todo-list.log',
             aiWorkspaceDirectoryName: AI_WORKSPACE_SUBDIR,
             todosDirectoryName: TODOS_SUBDIR,

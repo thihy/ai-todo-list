@@ -9,28 +9,31 @@ import { SettingsStore } from '../../packages/desktop/app/main/settings/store';
 let dir: string;
 let store: SettingsStore;
 
+const configPath = () => join(dir, 'config', 'config.json');
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'todo-list-settings-'));
+  mkdirSync(join(dir, 'config'), { recursive: true });
   store = new SettingsStore(dir);
 });
 
 describe('SettingsStore', () => {
   it('disables legacy update preferences and refuses to re-enable them', () => {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ autoUpdate: true }));
+    writeFileSync(configPath(), JSON.stringify({ autoUpdate: true }));
     const migrated = new SettingsStore(dir);
     expect(migrated.get().autoUpdate).toBe(false);
     expect(migrated.publicView().autoUpdate).toBe(false);
     expect(migrated.patch({ autoUpdate: true }).autoUpdate).toBe(false);
-    expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).autoUpdate).toBe(false);
+    expect(JSON.parse(readFileSync(configPath(), 'utf8')).autoUpdate).toBe(false);
   });
   it('ignores the retired workspace key and drops it from the saved config', () => {
     const workspace = join(dir, 'existing-work');
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ dshWorkspaceDir: workspace }));
+    writeFileSync(configPath(), JSON.stringify({ dshWorkspaceDir: workspace }));
     const reloaded = new SettingsStore(dir);
     // 2.0 不再沿用旧的工作区配置键 —— 工作区固定叫 ai-workspace。
     expect(reloaded.getAIWorkspaceDir()).not.toBe(workspace);
     reloaded.patch({ streaming: false });
-    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    const saved = JSON.parse(readFileSync(configPath(), 'utf8'));
     expect(saved).not.toHaveProperty('dshWorkspaceDir');
   });
   it('drops retired outside-read controls while keeping writable sandbox directories', () => {
@@ -67,31 +70,82 @@ describe('SettingsStore', () => {
     expect(store.get().archiveAfterMinutes).toBe(0);
   });
   it('converts a legacy archiveAfterDays value into minutes and drops the old key', () => {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ archiveAfterDays: 2 }));
+    writeFileSync(configPath(), JSON.stringify({ archiveAfterDays: 2 }));
     const reloaded = new SettingsStore(dir);
     // 旧配置按天计 —— 2 天 = 2880 分钟，别让用户的原意在升级后丢掉。
     expect(reloaded.get().archiveAfterMinutes).toBe(2880);
     reloaded.patch({ streaming: false });
-    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    const saved = JSON.parse(readFileSync(configPath(), 'utf8'));
     expect(saved).not.toHaveProperty('archiveAfterDays');
   });
   it('prefers an explicit archiveAfterMinutes over the legacy day key', () => {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ archiveAfterMinutes: 15, archiveAfterDays: 2 }));
+    writeFileSync(configPath(), JSON.stringify({ archiveAfterMinutes: 15, archiveAfterDays: 2 }));
     expect(new SettingsStore(dir).get().archiveAfterMinutes).toBe(15);
   });
   it('drops the retired theme setting instead of keeping the legacy key', () => {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ theme: 'dark' }));
+    writeFileSync(configPath(), JSON.stringify({ theme: 'dark' }));
     const migrated = new SettingsStore(dir);
     expect(migrated.get()).not.toHaveProperty('theme');
     expect(migrated.publicView()).not.toHaveProperty('theme');
     migrated.patch({ streaming: false });
-    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    const saved = JSON.parse(readFileSync(configPath(), 'utf8'));
     expect(saved).not.toHaveProperty('theme');
   });
   it('resolves the AI workspace under the data dir', () => {
     const dataDir = join(dir, 'data');
     store.patch({ dataDir });
     expect(new SettingsStore(dir).getAIWorkspaceDir()).toBe(join(dataDir, 'ai-workspace'));
+  });
+
+  it('stores config under the data dir', () => {
+    const dataDir = join(dir, 'data');
+    store.patch({ dataDir, model: 'deepseek-reasoner' });
+    const savedPath = join(dataDir, 'config', 'config.json');
+    expect(existsSync(savedPath)).toBe(true);
+    expect(JSON.parse(readFileSync(savedPath, 'utf8')).model).toBe('deepseek-reasoner');
+    expect(JSON.parse(readFileSync(join(dir, 'config', 'config.json'), 'utf8')).dataDir).toBe(dataDir);
+  });
+
+  it('migrates a legacy userData config to the configured data dir', () => {
+    const userDataDir = join(dir, 'userData');
+    const defaultDataDir = join(dir, 'default-data');
+    const dataDir = join(dir, 'custom-data');
+    mkdirSync(userDataDir, { recursive: true });
+    writeFileSync(join(userDataDir, 'config.json'), JSON.stringify({
+      dataDir,
+      model: 'deepseek-reasoner',
+    }));
+
+    const migrated = new SettingsStore(defaultDataDir, {
+      legacyConfigPath: join(userDataDir, 'config.json'),
+    });
+
+    expect(migrated.get().model).toBe('deepseek-reasoner');
+    expect(migrated.getConfigPath()).toBe(join(dataDir, 'config', 'config.json'));
+    expect(JSON.parse(readFileSync(migrated.getConfigPath(), 'utf8')).dataDir).toBe(dataDir);
+    expect(existsSync(join(userDataDir, 'config.json'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(defaultDataDir, 'config', 'config.json'), 'utf8')).dataDir).toBe(dataDir);
+  });
+
+  it('moves config when the data dir changes', () => {
+    const oldDataDir = join(dir, 'old-data');
+    const newDataDir = join(dir, 'new-data');
+    store.patch({ dataDir: oldDataDir, model: 'deepseek-reasoner' });
+    expect(JSON.parse(readFileSync(join(oldDataDir, 'config', 'config.json'), 'utf8')).model).toBe('deepseek-reasoner');
+    store.patch({ dataDir: newDataDir });
+    expect(JSON.parse(readFileSync(join(newDataDir, 'config', 'config.json'), 'utf8')).model).toBe('deepseek-reasoner');
+
+    const reloaded = new SettingsStore(dir, {
+      legacyConfigPath: join(dir, 'missing-legacy.json'),
+    });
+    // The default root keeps a tiny startup pointer; the full config and its
+    // authoritative copy live under the selected data dir.
+    const savedPath = join(newDataDir, 'config', 'config.json');
+    expect(reloaded.getConfigPath()).toBe(savedPath);
+    expect(JSON.parse(readFileSync(reloaded.getConfigPath(), 'utf8')).model).toBe('deepseek-reasoner');
+    expect(JSON.parse(readFileSync(savedPath, 'utf8')).dataDir).toBe(newDataDir);
+    expect(JSON.parse(readFileSync(join(dir, 'config', 'config.json'), 'utf8')).dataDir).toBe(newDataDir);
+    expect(existsSync(join(oldDataDir, 'config', 'config.json'))).toBe(false);
   });
   it('persists compact size, placement, floating preference and opacity', () => {
     store.patch({ compactWindow: { enabled: false, opacity: .6, alwaysOnTop: false, manualSize: true,

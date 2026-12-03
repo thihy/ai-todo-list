@@ -47,9 +47,8 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   // Preserve Playwright's ephemeral debug port when a dev instance is open.
   env.ELECTRON_REMOTE_DEBUG = '0';
   // Isolate Chromium state and the process-singleton lock from the user's
-  // running app. Seed dataDir too: the production default intentionally lives
-  // beside userData, which would otherwise make every E2E run share the same
-  // temp/.todo-list database despite having a unique Chromium profile.
+  // running app. Seed the dataDir and its config directory too: config now
+  // travels with the selected data root instead of living in userData.
   const userDataDir = mkdtempSync(join(tmpdir(), 'ai-todo-e2e-'));
   // Keep standard user skill roots inside the test profile as well.
   const appDataDir = join(userDataDir, 'AppData', 'Roaming');
@@ -65,12 +64,14 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   const configPath = seed.aiConfigPath ?? process.env.TODO_E2E_REAL_AI_CONFIG;
   const source = configPath ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
   const connection = Object.fromEntries(['provider', 'apiKey', 'model', 'streaming', 'customProviders', 'customProviderId', 'userAgent'].filter(key => key in source).map(key => [key, source[key]]));
+  const dataDir = join(userDataDir, 'data');
+  mkdirSync(join(dataDir, 'config'), { recursive: true });
+  await prepareData?.(dataDir);
   writeFileSync(
-    join(userDataDir, 'config.json'),
+    join(dataDir, 'config', 'config.json'),
     JSON.stringify({ ...connection, ...seed.settings, compactWindow: seed.compactWindow, dataDir: join(userDataDir, 'data') }),
     'utf8',
   );
-  await prepareData?.(join(userDataDir, 'data'));
   const executablePath = process.env.TODO_LIST_E2E_EXECUTABLE ?? process.env.TODO_E2E_EXECUTABLE_PATH;
   const launchesRepositoryEntry =
     !executablePath || /^electron(?:\.exe)?$/i.test(basename(executablePath));

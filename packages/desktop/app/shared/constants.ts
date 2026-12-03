@@ -36,6 +36,7 @@ export const ROOT_DIR_NAME = '.todo-list';
 // 后缀，避免 `pnpm dev` 写入 `%APPDATA%/.todo-list/` 污染 `pnpm dist` 安装。
 export const ROOT_DIR_NAME_DEV = '.todo-list-dev';
 export const CONFIG_FILENAME = 'config.json';
+export const CONFIG_SUBDIR = 'config';
 /**
  * 数据布局版本。2.0 起数据只以文件形式存在 —— 没有数据库，也没有迁移。
  * 这个常量只用于备份清单 / 诊断包标记「这份数据出自哪一版布局」。
