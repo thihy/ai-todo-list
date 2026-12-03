@@ -21,7 +21,25 @@
 3. 保存返回的 `revision`。任何写入都必须使用刚刚读取的 revision。
 4. 如果用户期间编辑了文稿，重新读取，不复用旧 revision。
 
-## 3. 整稿生成或追加
+## 3. 母版和版式优先
+
+当前 PPT 已有母版、版式、主题或品牌占位符时，它们是默认设计源，优先于
+PPT Master 的内置主题预设。
+
+1. 从读取结果识别每页的 `layout`、元素角色、颜色、字体、页眉页脚和占位符。
+2. 先建立“页面任务 → 现有版式”的映射，再决定 `replace` 或 `append`。
+3. `slides_compose_presentation` 会保留第 1 页作为母版锚点；已有 deck 应省略
+   `theme`，或按现有母版设置一致的颜色和字体。不要用 `executive`、`editorial`、
+   `fresh`、`dark` 预设覆盖用户品牌视觉。
+4. 语义版式无法表达时，调用
+   `slides_get_capabilities({ topics: ["slides", "theme", "layout"], operation: "add" })`，
+   再用 `slides_edit_presentation` 和 `deck.layouts()` 选择现有版式；
+   需要复制某页结构时优先 `deck.duplicateSlide()`，需要新增页时使用
+   `deck.addSlide({ layout })`。
+5. 不要主动调用 `deck.setTheme()` 给已有母版换肤。只有当前 deck 没有可用母版、
+   现有母版明显不适合内容结构，或用户明确要求全新视觉系统时，才建立新主题。
+
+## 4. 整稿生成或追加
 
 `slides_compose_presentation` 的参数：
 
@@ -90,7 +108,7 @@
 `notes` 用于补充讲稿，不要复制整页文案；独立阅读场景需要的信息应进入页面结构，
 而不是只放在备注里。
 
-## 4. 局部修改
+## 5. 局部修改
 
 只有以下情况使用 `slides_edit_presentation`：
 
@@ -114,7 +132,7 @@
 - 通过 shell 或文件工具绕过实时 Office 编辑器。
 - 为了修复一个局部问题重建整份文稿。
 
-## 5. Validation
+## 6. Validation
 
 GenOffice 会返回结构 validation：
 
@@ -133,7 +151,7 @@ GenOffice 会返回结构 validation：
 `validation.summary.qualityPassed` 在存在错误或 high 风险时为 false。
 它只验证结构和排版风险，不会判断内容价值、品牌准确性或视觉审美。
 
-## 6. 冲突和失败
+## 7. 冲突和失败
 
 - `revision` 冲突：重新读取，重新生成计划或局部程序。
 - `validation` 未通过：优先修改 plan，而不是逐页修补生成后的坐标。

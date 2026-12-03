@@ -58,6 +58,13 @@ export const shellRendererManifests = [
         lazyLoadKey: 'current/settings-document-plugins',
       },
       {
+        id: 'renderer-settings-ppt-template',
+        title: 'PPT 模板',
+        group: 'application',
+        order: 56,
+        lazyLoadKey: 'current/settings-ppt-template',
+      },
+      {
         id: 'renderer-settings-reminder',
         title: '提醒',
         group: 'application',

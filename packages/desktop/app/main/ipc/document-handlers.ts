@@ -8,7 +8,12 @@
 
 import { basename, join, relative, sep } from 'node:path';
 import { lstatSync, statSync } from 'node:fs';
-import { createOfficeTemplate, isOfficeKind, readOfficePayload } from '../files/office-templates';
+import {
+  createOfficeTemplate,
+  isOfficeKind,
+  readOfficePayload,
+  readPptxTemplate,
+} from '../files/office-templates';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { okResult, failResult, register } from './router';
 import { broadcastDataChanged } from './broadcast';
@@ -58,6 +63,7 @@ export function registerDocumentHandlers(
   officeAvailable?: () => boolean,
   openOffice?: (path: string, senderId: number) => Promise<{ src: string; partition: string }>,
   closeOffice?: (senderId: number) => Promise<boolean>,
+  pptTemplatePath?: () => string | null,
 ): void {
   const requireVersionCodec = (fileName: string) => {
     const codec = documentEditors?.versionCodecForFileName(fileName);
@@ -369,7 +375,12 @@ export function registerDocumentHandlers(
       }
       const taskDir = resolveTaskDir(req.todoId);
       // Office 文件是二进制容器，沿用文档命名和 UUID 登记流程。
-      const bytes = isOfficeKind(req.kind) ? await createOfficeTemplate(req.kind) : undefined;
+      const templatePath = req.kind === 'pptx' ? pptTemplatePath?.() ?? null : null;
+      const bytes = isOfficeKind(req.kind)
+        ? req.kind === 'pptx' && templatePath
+          ? await readPptxTemplate(templatePath)
+          : await createOfficeTemplate(req.kind)
+        : undefined;
       const entry = req.kind
         ? docs.createFileOfKind(taskDir, req.kind, req.title, bytes)
         : docs.createNoteFile(taskDir, req.title);

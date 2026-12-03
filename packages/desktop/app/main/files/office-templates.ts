@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
 
 const office = 'http://schemas.openxmlformats.org';
@@ -35,6 +36,25 @@ export async function readOfficePayload(format: keyof typeof parts, content: str
   if (bytes.toString('base64') !== content) throw new Error('Office 文档编码无效');
   const archive = await JSZip.loadAsync(bytes);
   if (!archive.file(parts[format].path)) throw new Error('Office 文件与文档类型不匹配');
+  return bytes;
+}
+
+export async function readPptxTemplate(path: string): Promise<Buffer> {
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(path);
+  } catch {
+    throw new Error('PPT 模板不存在或无法读取，请在设置中重新选择。');
+  }
+  let archive: JSZip;
+  try {
+    archive = await JSZip.loadAsync(bytes);
+  } catch {
+    throw new Error('所选文件不是有效的 PowerPoint 文件。');
+  }
+  if (!archive.file(parts.pptx.path)) {
+    throw new Error('所选文件不是有效的 PowerPoint 文件。');
+  }
   return bytes;
 }
 

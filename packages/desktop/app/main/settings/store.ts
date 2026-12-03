@@ -6,7 +6,7 @@
 
 import { app } from 'electron';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { normaliseCompactPreferences } from '../../shared/compact-preferences';
@@ -52,6 +52,8 @@ export interface PersistedSettings {
    *  住在 SQLite 的 `link_applications` 表；现在搬进配置文件。任务里的
    *  链接实例不在这里 —— 它们归 todo.json。 */
   linkApplications: LinkAppEntry[];
+  /** 用户选择的 PowerPoint 模板文件。新建 .pptx 时主进程复制此文件。 */
+  pptTemplatePath: string | null;
   /** 「今日待办」 reminder time (HH:MM, 24h). When the clock matches and the
    *  user hasn't planned any tasks for today, the main process fires an OS
    *  notification (see src/main/notification/plan-reminder.ts). Default
@@ -124,6 +126,7 @@ const DEFAULTS: PersistedSettings = {
   archiveAfterMinutes: 60,
   tags: [],
   linkApplications: [],
+  pptTemplatePath: null,
   dailyPlanReminderTime: '09:00',
   lastPlanGuideDate: null,
   snoozePlanGuideUntil: null,
@@ -330,6 +333,10 @@ export class SettingsStore {
       // 应用链接配置可能被用户手改过：逐项校验，坏项直接丢掉而不是
       // 让整个配置文件加载失败。
       merged.linkApplications = normaliseLinkApplications(raw.linkApplications);
+      merged.pptTemplatePath =
+        typeof raw.pptTemplatePath === 'string' && raw.pptTemplatePath.trim()
+          ? raw.pptTemplatePath.trim()
+          : null;
       // 标签目录：坏项丢掉，其余保留。旧的 {name,color} 格式自动补 retiredAt。
       // 自动归档：2.0.1 起按分钟配置。旧配置的 archiveAfterDays 换算成分钟
       // 保留用户的原意（1 天 = 1440 分钟）；没有旧键就用新的默认 60 分钟。
@@ -492,6 +499,8 @@ export class SettingsStore {
       // 渲染端不消费这个字段（标签走 tag.* 通道），但保留旧形状（没有
       // retiredAt），免得老调用方读到不认识的字段。
       tags: v.tags.map((entry) => ({ name: entry.name, color: entry.color })),
+      pptTemplatePath: v.pptTemplatePath,
+      pptTemplateName: v.pptTemplatePath ? basename(v.pptTemplatePath) : null,
       dailyPlanReminderTime: v.dailyPlanReminderTime,
       lastPlanGuideDate: v.lastPlanGuideDate,
       snoozePlanGuideUntil: v.snoozePlanGuideUntil,

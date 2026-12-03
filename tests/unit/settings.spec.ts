@@ -161,6 +161,21 @@ describe('SettingsStore', () => {
     expect(reloaded.standardSkillDir).toMatch(/[\\/]\.agents[\\/]skills$/);
   });
 
+  it('persists the selected PowerPoint template and exposes its file name', () => {
+    const templatePath = join(dir, '模板.pptx');
+    store.patch({ pptTemplatePath: templatePath });
+    expect(new SettingsStore(dir).get().pptTemplatePath).toBe(templatePath);
+    expect(store.publicView()).toMatchObject({
+      pptTemplatePath: templatePath,
+      pptTemplateName: '模板.pptx',
+    });
+    store.patch({ pptTemplatePath: null });
+    expect(store.publicView()).toMatchObject({
+      pptTemplatePath: null,
+      pptTemplateName: null,
+    });
+  });
+
   it('rejects invalid access settings before committing other changes', () => {
     expect(() => store.patch({ model: 'changed', skillDirs: ['relative'] } as never)).toThrow();
     expect(new SettingsStore(dir).get().model).toBe('deepseek-chat');

@@ -6,7 +6,7 @@ description: >
   通过 GenOffice 原生 MCP 工具写入可编辑 PPTX。用户要求生成 PPT、做演示文稿、汇报、路演、
   课程课件、优化现有幻灯片或提到 PPT Master 时使用。
 metadata:
-  version: "6.10.1+genoffice.2"
+  version: "6.10.1+genoffice.3"
   upstream_version: "6.10.1"
   upstream_release: "v6.10.1"
   upstream_commit: "5860bbe22076339160a73f200a0ea02b382fe6ef"
@@ -36,14 +36,32 @@ metadata:
 
 | 用户意图 | 执行路径 |
 |---|---|
-| 新建、重做整份演示文稿 | 读取当前文稿，规划完整 deck，使用 `slides_compose_presentation` 的 `replace` |
-| 续写、追加几页 | 读取当前文稿，保留原始演示目标，使用 `append` |
-| 美化或调整现有页面 | 先读取；能用语义版式重建时用 `compose`，否则局部使用 `slides_edit_presentation` |
+| 新建、重做整份演示文稿 | 读取当前文稿和现有母版/版式，规划完整 deck；优先沿用现有视觉系统，使用 `slides_compose_presentation` 的 `replace` |
+| 续写、追加几页 | 读取当前文稿，保留原始演示目标和现有母版，使用 `append`，优先复用已有版式 |
+| 美化或调整现有页面 | 先读取；沿用现有母版/版式能用语义版式表达时用 `compose`，否则局部使用 `slides_edit_presentation` |
 | 局部文字、对象或品牌细节修改 | 查询 `slides_get_capabilities` 后使用 `slides_edit_presentation` |
 | 没有可操作的 PPT | 请用户先打开或新建 PPT，不要另建文件替代 |
 
 `slides_compose_presentation` 是整稿生成和重做的默认入口。
 `slides_edit_presentation` 只用于结构化版式无法表达的局部精确修改。
+
+## 母版优先
+
+当前演示文稿已有母版、版式、主题或品牌占位符时，这些内容就是默认设计源，
+优先于 PPT Master 的内置主题和预设。
+
+1. 读取后先识别每页使用的版式、主题色、字体、页眉页脚、页码和占位符，建立
+   “页面任务 → 现有版式”的映射。
+2. 新建、重做或追加页面时，优先把内容填入现有版式；不要为了使用
+   `executive`、`editorial`、`fresh` 或 `dark` 预设而覆盖已有品牌视觉。
+3. 使用 `slides_compose_presentation` 时保留第 1 页作为母版锚点。省略 `theme`，
+   或根据现有母版设置一致的颜色和字体；不要凭空发明第二套视觉系统。
+4. 现有版式无法由语义版式表达时，先调用 `slides_get_capabilities` 查询
+   `slides`、`theme` 和 `layout` 能力，再使用 `slides_edit_presentation` 调用
+   `deck.layouts()`，通过 `deck.duplicateSlide()` 或
+   `deck.addSlide({ layout })` 复用现有版式。
+5. 只有当前 deck 没有可用母版、现有母版明显不适合内容结构，或用户明确要求
+   全新视觉系统时，才新建主题。
 
 ## 强制工作流
 
@@ -60,11 +78,13 @@ metadata:
 
 ### 2. Do
 
-1. 调用 `slides_read_presentation`，取得当前内容、页数、revision 和 composition。
-2. 根据用户意图选择 `replace` 或 `append`。
-3. 按 [GenOffice 操作契约](references/genoffice-operations.md) 构造完整 `presentation`。
-4. 调用 `slides_compose_presentation`，并传入刚读取的 revision。
-5. 页面文案保持短、具体、可验证。标题表达判断，正文补充证据、解释或行动。
+1. 调用 `slides_read_presentation`，取得当前内容、页数、revision、composition、
+   页面版式和现有视觉线索。
+2. 先建立“页面任务 → 现有版式”的映射；能复用母版时不要切换视觉系统。
+3. 根据用户意图选择 `replace` 或 `append`。
+4. 按 [GenOffice 操作契约](references/genoffice-operations.md) 构造完整 `presentation`。
+5. 调用 `slides_compose_presentation`，并传入刚读取的 revision。
+6. 页面文案保持短、具体、可验证。标题表达判断，正文补充证据、解释或行动。
 
 ### 3. Check
 
@@ -77,12 +97,15 @@ metadata:
 
 1. 整稿问题修改 Plan 或页面 roster 后重新 compose。
 2. 页面局部问题修改该页的版式、内容或主题后重新 compose。
-3. 原生对象级问题只有在语义版式无法表达时才使用 `slides_edit_presentation`。
-4. 最终说明实际生成或修改的页数、页面类型、原生图表/表格以及验证结果。
+3. 需要指定现有母版版式，或原生对象级问题无法由语义版式表达时，使用
+   `slides_edit_presentation` 复用 `deck.layouts()` 中的版式。
+4. 最终说明实际生成或修改的页数、沿用的母版/版式、原生图表/表格以及验证结果。
 
 ## 页面设计底线
 
 - 一套 deck 最多两个字体家族，标题和正文要形成明确的角色差异。
+- 当前 deck 已有母版时，使用它的版式、主题色、字体和占位符作为视觉基线；
+  不要用内置主题另起一套风格。
 - 一套 deck 通常只使用一个主强调色和一个辅助强调色，并保持语义一致；
   以约 60-30-10 的底色、支持色、强调色比例检查整体平衡。
 - 普通文字与背景的对比度目标不低于 4.5:1，大字目标不低于 3:1。

@@ -94,6 +94,10 @@ it('serves the Office tools over authenticated local MCP and preserves session a
     'slides_compose_presentation',
     'slides_get_capabilities',
   ]);
+  expect(tools.tools.find(tool => tool.name === 'slides_compose_presentation')?.description)
+    .toContain('优先沿用现有视觉系统');
+  expect(tools.tools.find(tool => tool.name === 'slides_edit_presentation')?.description)
+    .toContain('deck.layouts()');
 
   const read = await client.callTool({
     name: 'word_read_document',

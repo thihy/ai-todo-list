@@ -346,6 +346,8 @@ export interface TodoListApi {
     remove(args: InboxRemoveArgs): Promise<IpcResponse<'inbox.remove'>>;
   };
   settings: {
+    choosePptTemplate(): Promise<IpcResponse<'settings.choosePptTemplate'>>;
+    clearPptTemplate(): Promise<IpcResponse<'settings.clearPptTemplate'>>;
     checkSandbox(): Promise<IpcResponse<'settings.checkSandbox'>>;
     pickSandboxDirectories(): Promise<IpcResponse<'settings.pickSandboxDirectories'>>;
     get(): Promise<IpcResponse<'settings.get'>>;
