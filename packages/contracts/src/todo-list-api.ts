@@ -192,6 +192,7 @@ export interface TodoListApi {
     work(id: string, command: import('./index.js').TaskWorkCommand): Promise<IpcResponse<'todo.work.command'>>;
     delete(id: string): Promise<IpcResponse<'todo.delete'>>;
     restore(id: string): Promise<IpcResponse<'todo.restore'>>;
+    move(id: string, parentId: string | null, beforeId?: string | null): Promise<IpcResponse<'todo.move'>>;
     batchUpdate(ids: string[], patch: TodoPatch): Promise<IpcResponse<'todo.batchUpdate'>>;
     search(q: string, limit?: number): Promise<IpcResponse<'todo.search'>>;
     stats(windowDays?: number): Promise<IpcResponse<'todo.stats'>>;

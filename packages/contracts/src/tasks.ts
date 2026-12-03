@@ -134,6 +134,8 @@ export interface Todo {
    *  kind name; document UI uses the editor contribution for presentation. */
   documentCounts: Readonly<Record<string, number>>;
   parentId: ULID | null;
+  /** Sparse manual ordering within one parent. Legacy todo.json files read as 0. */
+  displayOrder: number;
   archivedAt: number | null;
   deletedAt: number | null;
   progress: number;

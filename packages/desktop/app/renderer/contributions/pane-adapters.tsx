@@ -133,6 +133,7 @@ const DocumentsViewForTasks: TaskDocumentsViewComponent = (props) => (
 export interface TaskListPaneRuntime {
   readonly filter: ListFilter;
   readonly sort: SortKey;
+  readonly onSortChange: (sort: SortKey) => void;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
   readonly onAiCreated: (id: string) => void;
@@ -185,6 +186,7 @@ const TaskListPaneAdapter: PaneAdapter = ({ contribution, runtime }) => {
     <TodoListPane
       filter={taskList.filter}
       sort={taskList.sort}
+      onSortChange={taskList.onSortChange}
       selectedId={taskList.selectedId}
       onSelect={taskList.onSelect}
       onAiCreated={taskList.onAiCreated}

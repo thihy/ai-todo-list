@@ -43,6 +43,7 @@ const RUNTIME_CHANNEL_KEYS = [
   'todo.work.command',
   'todo.delete',
   'todo.restore',
+  'todo.move',
   'todo.batchUpdate',
   'todo.search',
   'todo.stats',

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { RE2JS } from 're2js';
-import { COMMON_APP_LINK_PRESETS } from './common-app-link-presets';
+import { COMMON_APP_LINK_PRESETS } from './common-app-link-presets.js';
 
 export const LINK_ICONS = [
   'application',

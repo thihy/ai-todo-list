@@ -10,7 +10,7 @@ import { _electron as electron } from 'playwright';
 import { expect } from '@playwright/test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 export interface AppHandle {
   app: ElectronApplication;
@@ -72,12 +72,19 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   );
   await prepareData?.(join(userDataDir, 'data'));
   const executablePath = process.env.TODO_LIST_E2E_EXECUTABLE ?? process.env.TODO_E2E_EXECUTABLE_PATH;
+  const launchesRepositoryEntry =
+    !executablePath || /^electron(?:\.exe)?$/i.test(basename(executablePath));
   const app = await electron.launch({
     executablePath,
     // CI/sandbox Windows images may not provide the GPU runtime DLLs used by
     // Chromium. Software rendering keeps UI assertions deterministic without
     // changing production hardware acceleration.
-    args: [`--user-data-dir=${userDataDir}`, '--disable-gpu', '--no-sandbox', ...(executablePath ? [] : ['.'])],
+    args: [
+      `--user-data-dir=${userDataDir}`,
+      '--disable-gpu',
+      '--no-sandbox',
+      ...(launchesRepositoryEntry ? ['.'] : []),
+    ],
     env,
   });
   const processOutput: string[] = [];

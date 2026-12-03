@@ -1,5 +1,5 @@
-import { readResultToView, writeEditToView, grepResultToView, globResultToView, bashToView } from './tool-presentation-helpers';
-import type { DiffHunk } from './tool-types';
+import { readResultToView, writeEditToView, grepResultToView, globResultToView, bashToView } from './tool-presentation-helpers.js';
+import type { DiffHunk } from './tool-types.js';
 import type {
   ToolCallView,
   ToolResultView,
@@ -8,9 +8,9 @@ import type {
   SearchFileMatches,
   SearchLineMatch,
   FileDiff,
-} from './tool-types';
+} from './tool-types.js';
 
-export type { ContentBlock } from './ai-content';
+export type { ContentBlock } from './ai-content.js';
 
 export function recoverToolResultValue(content: unknown, toolName?: string): unknown {
   if (!Array.isArray(content) || content.length === 0) return undefined;
