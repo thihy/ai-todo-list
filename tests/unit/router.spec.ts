@@ -1,7 +1,7 @@
 // Router: parseHash / routeToHash round-trip, focused on the sort query
-// (?sort=alpha|created|due|priority) that the 排序 button writes into the
+// (?sort=manual|alpha|created|due|priority) that the 排序 button writes into the
 // #/list/<path>?sort=<key> hash. The sort query is optional and defaults to
-// 字母顺序 (alpha); parseHash must map a missing query back to the default,
+// 手动排序 (manual); parseHash must map a missing query back to the default,
 // reject unknown values, and routeToHash must OMIT the query for the default
 // so URLs stay clean.
 
@@ -9,11 +9,11 @@ import { describe, it, expect } from 'vitest';
 import { parseHash, routeToHash, DEFAULT_SORT, SORT_KEYS } from '@ai-todo/app-ui';
 
 describe('router sort deep-link', () => {
-  it('defaults to alpha when no ?sort= query is present', () => {
+  it('defaults to manual when no ?sort= query is present', () => {
     const r = parseHash('#/list/status/next');
     expect(r).toMatchObject({ name: 'list' });
     expect((r as { sort: string }).sort).toBe(DEFAULT_SORT);
-    expect((r as { sort: string }).sort).toBe('alpha');
+    expect((r as { sort: string }).sort).toBe('manual');
   });
 
   it('parses a ?sort= query on a list route', () => {
@@ -32,7 +32,7 @@ describe('router sort deep-link', () => {
   });
 
   it('routeToHash omits ?sort= for the default so URLs stay clean', () => {
-    const h = routeToHash({ name: 'list', filter: { kind: 'all' }, sort: 'alpha' });
+    const h = routeToHash({ name: 'list', filter: { kind: 'all' }, sort: 'manual' });
     expect(h).toBe('#/list/');
     expect(h).not.toContain('?sort=');
   });
@@ -60,7 +60,7 @@ describe('router sort deep-link', () => {
   it('parses the 已删除 recovery view', () => {
     const r = parseHash('#/list/deleted');
     expect(r.filter).toMatchObject({ kind: 'deleted' });
-    const h = routeToHash({ name: 'list', filter: { kind: 'deleted' }, sort: 'alpha' });
+    const h = routeToHash({ name: 'list', filter: { kind: 'deleted' }, sort: 'manual' });
     expect(h).toBe('#/list/deleted');
   });
 });

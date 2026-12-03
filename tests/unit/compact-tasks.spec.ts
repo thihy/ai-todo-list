@@ -3,7 +3,7 @@ import { localDateKey, selectCompactTasks } from '../../packages/desktop/app/sha
 import type { Todo } from '../../packages/desktop/app/shared/todo-types';
 const todo = (id: string, patch: Partial<Todo> = {}): Todo => ({ id, title: id, status: 'next', priority: 'low',
   dueAt: null, bodyPath: '', createdAt: 1, updatedAt: 1, doneAt: null, tags: [], documentCounts: {}, attachmentIds: [],
-  parentId: null, archivedAt: null, deletedAt: null, progress: 0, plannedFor: null, selectedDocTab: null, ...patch });
+  parentId: null, displayOrder: 0, archivedAt: null, deletedAt: null, progress: 0, plannedFor: null, selectedDocTab: null, ...patch });
 describe('compact task selection', () => {
   it('prioritizes today, due dates, then recent updates without a fixed row limit', () => {
     const input = [todo('undated'), todo('other-urgent', { dueAt: 1 }),

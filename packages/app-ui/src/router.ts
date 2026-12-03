@@ -1,8 +1,8 @@
 import { drawingWorkspaceHash } from '@ai-todo/contracts';
 
-export type SortKey = 'alpha' | 'created' | 'due' | 'priority';
-export const SORT_KEYS: readonly SortKey[] = ['alpha', 'created', 'due', 'priority'];
-export const DEFAULT_SORT: SortKey = 'alpha';
+export type SortKey = 'manual' | 'alpha' | 'created' | 'due' | 'priority';
+export const SORT_KEYS: readonly SortKey[] = ['manual', 'alpha', 'created', 'due', 'priority'];
+export const DEFAULT_SORT: SortKey = 'manual';
 
 export type Route =
   | { name: 'home' }

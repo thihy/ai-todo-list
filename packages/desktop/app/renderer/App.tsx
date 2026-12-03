@@ -7,6 +7,7 @@
 import React, { useEffect, useState, useCallback, Suspense } from 'react';
 import {
   AppShell,
+  DEFAULT_SORT,
   ErrorBoundary,
   PaneDivider,
   TaskListPanel,
@@ -113,7 +114,7 @@ export const App: React.FC<AppProps> = ({
   const [composing, setComposing] = useState<TodoKind | null>(null);
   const [pendingAiSubmits, setPendingAiSubmits] = useState<ExternalAiSubmitDetail[]>([]);
   const [listFilter, setListFilter] = useState<ListFilter>({ kind: 'all' });
-  const [listSort, setListSort] = useState<SortKey>('alpha');
+  const [listSort, setListSort] = useState<SortKey>(DEFAULT_SORT);
   // Fullscreen document mode: hides the task list + basic-info/links/activity
   // chrome, keeps the AI panel. The DocumentsView's tab bar shows an exit
   // button (IconFullscreenExit) so the user can drop back out.
@@ -526,6 +527,7 @@ export const App: React.FC<AppProps> = ({
     ? {
         filter: listFilter,
         sort: listSort,
+        onSortChange: selectSort,
         selectedId,
         onSelect: selectTodo,
         onAiCreated: selectTodo,

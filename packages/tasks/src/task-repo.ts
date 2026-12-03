@@ -27,6 +27,7 @@ import {
 import { TaskSearch } from './task-search.js';
 
 const { ulid } = ulidPkg;
+const DISPLAY_ORDER_GAP = 1_000_000;
 
 export interface TaskRepoDeps {
   store: TaskMetaStore;
@@ -63,6 +64,7 @@ function metaToTodo(
     attachmentIds: meta.attachments.map((item) => item.id),
     documentCounts,
     parentId: meta.parentId,
+    displayOrder: meta.displayOrder,
     archivedAt: meta.archivedAt,
     deletedAt: meta.deletedAt,
     progress: meta.progress,
@@ -154,6 +156,7 @@ export class TaskRepo {
     const parentId = input.parentId ?? null;
     const plannedFor = kind === 'group' ? null : (input.plannedFor ?? null);
     const metadata = validateTaskMetadata(input.metadata ?? {});
+    const displayOrder = this.nextDisplayOrder(parentId);
 
     if (parentId !== null) {
       const parent = this.metaOf(parentId);
@@ -191,6 +194,7 @@ export class TaskRepo {
       plannedFor,
       progress: 0,
       parentId,
+      displayOrder,
       archivedAt: null,
       deletedAt: null,
       selectedDocTab: null,
@@ -225,6 +229,13 @@ export class TaskRepo {
 
     const now = Date.now();
     const next: Partial<TaskMeta> = {};
+    const parentChanged =
+      patch.parentId !== undefined && patch.parentId !== current.parentId;
+    if (parentChanged) {
+      this.validateMoveTarget(current, patch.parentId ?? null);
+      next.parentId = patch.parentId ?? null;
+      next.displayOrder = this.nextDisplayOrder(patch.parentId ?? null);
+    }
     if (patch.metadata !== undefined) {
       next.metadata = validateTaskMetadata(patch.metadata);
     }
@@ -232,7 +243,6 @@ export class TaskRepo {
     if (patch.status !== undefined) next.status = patch.status;
     if (patch.priority !== undefined) next.priority = patch.priority;
     if (patch.dueAt !== undefined) next.dueAt = patch.dueAt;
-    if (patch.parentId !== undefined) next.parentId = patch.parentId;
     if (patch.archivedAt !== undefined) next.archivedAt = patch.archivedAt;
     if (patch.progress !== undefined) next.progress = patch.progress;
     if (patch.plannedFor !== undefined) next.plannedFor = patch.plannedFor;
@@ -249,18 +259,6 @@ export class TaskRepo {
       next.doneAt = null;
     }
 
-    if (patch.parentId !== undefined && patch.parentId !== null && patch.parentId !== id) {
-      if (this.isDescendant(patch.parentId, id)) {
-        throw new Error('不能将任务移动到它自己的子任务中（会形成循环）');
-      }
-      if (!this.metaOf(patch.parentId)) {
-        throw new Error(`parent_not_found: ${patch.parentId}`);
-      }
-    }
-    if (patch.parentId === id) {
-      throw new Error('不能将任务设置为自己的父任务');
-    }
-
     const progressChanged =
       patch.progress !== undefined && patch.progress !== current.progress;
 
@@ -274,7 +272,76 @@ export class TaskRepo {
 
     if (patch.tags) this.activateTags(patch.tags);
     const meta = this.metaOf(id)!;
+    if (parentChanged && meta.kind !== 'group') {
+      this.progressLog.record(
+        id,
+        meta.progress,
+        this.moveActivityNote(current.parentId, meta.parentId, null),
+        now,
+      );
+    }
     return metaToTodo(meta, this.documentCountsFor(id));
+  }
+
+  /** Move a task under a parent and place it before `beforeId`. Omitting
+   *  `beforeId` appends it. Sparse order values are kept wherever possible;
+   *  only an exhausted gap triggers a local rebalance of that parent group. */
+  move(id: ULID, parentId: ULID | null, beforeId: ULID | null = null): Todo {
+    const current = this.metaOf(id);
+    if (!current) throw new Error(`todo_not_found: ${id}`);
+    this.validateMoveTarget(current, parentId);
+
+    if (beforeId === id) return metaToTodo(current, this.documentCountsFor(id));
+    if (beforeId !== null) {
+      const before = this.metaOf(beforeId);
+      if (!before || before.deletedAt !== null || before.parentId !== parentId) {
+        throw new Error(`before_todo_not_found: ${beforeId}`);
+      }
+    }
+
+    const siblings = this.store
+      .all()
+      .filter((meta) => meta.parentId === parentId && meta.id !== id)
+      .sort(this.compareByDisplayOrder);
+    const insertAt = beforeId === null
+      ? siblings.length
+      : siblings.findIndex((meta) => meta.id === beforeId);
+    if (insertAt < 0) throw new Error(`before_todo_not_found: ${beforeId}`);
+
+    const ordered = [
+      ...siblings.slice(0, insertAt),
+      current,
+      ...siblings.slice(insertAt),
+    ];
+    const previousOrder = insertAt > 0 ? siblings[insertAt - 1]!.displayOrder : null;
+    const nextOrder = insertAt < siblings.length ? siblings[insertAt]!.displayOrder : null;
+    const displayOrder = this.displayOrderBetween(previousOrder, nextOrder);
+    const now = Date.now();
+
+    if (displayOrder === null) {
+      ordered.forEach((meta, index) => {
+        this.store.update(meta.id, (state) => {
+          state.parentId = parentId;
+          state.displayOrder = index * DISPLAY_ORDER_GAP;
+          if (state.id === id) state.updatedAt = now;
+        });
+      });
+    } else {
+      this.store.update(id, (state) => {
+        state.parentId = parentId;
+        state.displayOrder = displayOrder;
+        state.updatedAt = now;
+      });
+    }
+    if (current.kind !== 'group') {
+      this.progressLog.record(
+        id,
+        current.progress,
+        this.moveActivityNote(current.parentId, parentId, beforeId),
+        now,
+      );
+    }
+    return metaToTodo(this.metaOf(id)!, this.documentCountsFor(id));
   }
 
   delete(id: ULID): void {
@@ -447,6 +514,109 @@ export class TaskRepo {
     if (!meta) throw new Error(`todo_not_found: ${id}`);
     if (meta.kind === 'group') throw new Error('分组不参与待办跟踪');
   }
+
+  private validateMoveTarget(current: TaskMeta, parentId: ULID | null): void {
+    if (parentId === current.id) throw new Error('不能将任务设置为自己的父任务');
+    if (parentId === null) {
+      this.assertUniqueGroupTitle(current, null);
+      return;
+    }
+
+    const parent = this.metaOf(parentId);
+    if (!parent || parent.deletedAt !== null) {
+      throw new Error(`parent_not_found: ${parentId}`);
+    }
+    if (this.isDescendant(parentId, current.id)) {
+      throw new Error('不能将任务移动到它自己的子任务中（会形成循环）');
+    }
+    if (current.kind === 'group' && parent.kind !== 'group') {
+      throw new Error('子分组只能移动到分组下');
+    }
+    this.assertUniqueGroupTitle(current, parentId);
+  }
+
+  private assertUniqueGroupTitle(current: TaskMeta, parentId: ULID | null): void {
+    if (current.kind !== 'group' || current.parentId === parentId) return;
+    const duplicate = this.store.all().some(
+      (meta) =>
+        meta.id !== current.id &&
+        meta.kind === 'group' &&
+        meta.parentId === parentId &&
+        meta.deletedAt === null &&
+        meta.archivedAt === null &&
+        meta.title.trim() === current.title.trim(),
+    );
+    if (duplicate) throw new Error('当前层级已有同名分组');
+  }
+
+  private nextDisplayOrder(parentId: ULID | null): number {
+    const orders = this.store
+      .all()
+      .filter((meta) => meta.parentId === parentId)
+      .map((meta) => meta.displayOrder);
+    if (!orders.length) return 0;
+    const candidate = Math.max(...orders) + DISPLAY_ORDER_GAP;
+    if (Number.isSafeInteger(candidate)) return candidate;
+    return this.rebalanceSiblingOrders(parentId) + DISPLAY_ORDER_GAP;
+  }
+
+  private displayOrderBetween(previous: number | null, next: number | null): number | null {
+    if (previous === null && next === null) return 0;
+    if (previous === null) {
+      const candidate = next! - DISPLAY_ORDER_GAP;
+      return Number.isSafeInteger(candidate) ? candidate : null;
+    }
+    if (next === null) {
+      const candidate = previous + DISPLAY_ORDER_GAP;
+      return Number.isSafeInteger(candidate) ? candidate : null;
+    }
+    const candidate = previous + (next - previous) / 2;
+    return Number.isFinite(candidate) && candidate > previous && candidate < next
+      ? candidate
+      : null;
+  }
+
+  private moveActivityNote(
+    previousParentId: ULID | null,
+    parentId: ULID | null,
+    beforeId: ULID | null,
+  ): string {
+    const placement = beforeId
+      ? `，位于${this.activityTitle(beforeId)}之前`
+      : '';
+    if (previousParentId !== parentId) {
+      return parentId === null
+        ? `移动到根级${placement}`
+        : `移动到${this.activityTitle(parentId)}下${placement}`;
+    }
+    if (beforeId !== null) return `调整到${this.activityTitle(beforeId)}之前`;
+    return parentId === null
+      ? '调整到根级末尾'
+      : `调整到${this.activityTitle(parentId)}下末尾`;
+  }
+
+  private activityTitle(id: ULID): string {
+    const title = this.metaOf(id)?.title.trim();
+    return title ? `「${title}」` : '「(无标题)」';
+  }
+
+  private rebalanceSiblingOrders(parentId: ULID | null): number {
+    const siblings = this.store
+      .all()
+      .filter((meta) => meta.parentId === parentId)
+      .sort(this.compareByDisplayOrder);
+    for (const [index, meta] of siblings.entries()) {
+      this.store.update(meta.id, (state) => {
+        state.displayOrder = index * DISPLAY_ORDER_GAP;
+      });
+    }
+    return Math.max(0, siblings.length - 1) * DISPLAY_ORDER_GAP;
+  }
+
+  private readonly compareByDisplayOrder = (a: TaskMeta, b: TaskMeta): number =>
+    a.displayOrder - b.displayOrder ||
+    a.createdAt - b.createdAt ||
+    a.id.localeCompare(b.id);
 
   private isDescendant(candidate: ULID, target: ULID): boolean {
     let current: string | null = candidate;

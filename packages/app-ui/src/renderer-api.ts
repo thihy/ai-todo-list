@@ -106,6 +106,8 @@ export interface RendererTodoListApi {
       limit?: number,
       filters?: SearchFilters,
     ): Promise<RendererIpcResult<TaskSearchResult>>;
+    move(id: string, parentId: string | null, beforeId?: string | null): Promise<RendererIpcResult<Todo>>;
+    search(query: string, limit?: number): Promise<RendererIpcResult<SearchHit[]>>;
     stats(windowDays?: number): Promise<RendererIpcResult<TodoStats>>;
     delete(id: string): Promise<RendererIpcResult<unknown>>;
     restore(id: string): Promise<RendererIpcResult<unknown>>;

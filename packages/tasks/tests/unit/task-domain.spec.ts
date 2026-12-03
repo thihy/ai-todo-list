@@ -157,4 +157,97 @@ describe('task package storage', () => {
       elapsedMs: 0,
     });
   });
+
+  it('assigns and persists per-parent display order while reparenting', () => {
+    const store = new TaskMetaStore(todosDir);
+    const repo = new TodoRepo(undefined, { store });
+    const group = repo.create({ kind: 'group', title: '发布' });
+    const first = repo.create({ title: '需求', parentId: group.id });
+    const second = repo.create({ title: '开发', parentId: group.id });
+    const root = repo.create({ title: '上线检查' });
+
+    expect(first.displayOrder).toBeLessThan(second.displayOrder);
+
+    const moved = repo.move(root.id, group.id);
+    expect(moved.parentId).toBe(group.id);
+    expect(moved.displayOrder).toBeGreaterThan(second.displayOrder);
+
+    const requirementsOrder = repo.metaOf(first.id)!.displayOrder;
+    const apiOrder = repo.metaOf(second.id)!.displayOrder;
+    repo.move(second.id, group.id, first.id);
+    expect(repo.metaOf(first.id)!.displayOrder).toBe(requirementsOrder);
+    expect(repo.metaOf(root.id)!.displayOrder).toBe(moved.displayOrder);
+    expect(repo.metaOf(second.id)!.displayOrder).toBeLessThan(requirementsOrder);
+    expect(repo.metaOf(second.id)!.displayOrder).not.toBe(apiOrder);
+
+    const reopened = new TodoRepo(undefined, { store: new TaskMetaStore(todosDir) });
+    expect(
+      reopened
+        .list({ parentId: group.id })
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map((todo) => todo.title),
+    ).toEqual(['开发', '需求', '上线检查']);
+  });
+
+  it('blocks cyclic moves and validates move targets', () => {
+    const store = new TaskMetaStore(todosDir);
+    const repo = new TodoRepo(undefined, { store });
+    const group = repo.create({ kind: 'group', title: '父分组' });
+    const child = repo.create({ title: '子任务', parentId: group.id });
+    const sibling = repo.create({ title: '同级任务', parentId: group.id });
+    const plain = repo.create({ title: '普通任务' });
+
+    expect(() => repo.move(group.id, child.id)).toThrow('会形成循环');
+    expect(() => repo.move(group.id, child.id, sibling.id)).toThrow('会形成循环');
+    expect(() => repo.move(child.id, group.id, 'missing-before')).toThrow('before_todo_not_found');
+    expect(() => repo.move(group.id, plain.id)).toThrow('子分组只能移动到分组下');
+  });
+
+  it('records moves in the persisted activity timeline', () => {
+    const store = new TaskMetaStore(todosDir);
+    let nextEntry = 0;
+    const progressLog = new FileProgressLog(store, () => `move-entry-${++nextEntry}`);
+    const repo = new TodoRepo(undefined, { store, progressLog });
+    const group = repo.create({ kind: 'group', title: '发布分组' });
+    const requirements = repo.create({ title: '需求梳理', parentId: group.id });
+    const release = repo.create({ title: '上线检查' });
+
+    repo.move(release.id, group.id, requirements.id);
+    expect(repo.listProgress(release.id)[0]?.note).toBe(
+      '移动到「发布分组」下，位于「需求梳理」之前',
+    );
+
+    repo.move(release.id, group.id);
+    expect(repo.listProgress(release.id)[0]?.note).toBe('调整到「发布分组」下末尾');
+
+    repo.update(release.id, { parentId: null });
+    expect(repo.listProgress(release.id)[0]?.note).toBe('移动到根级');
+
+    const reopenedStore = new TaskMetaStore(todosDir);
+    const reopened = new TodoRepo(undefined, {
+      store: reopenedStore,
+      progressLog: new FileProgressLog(reopenedStore, () => `reopened-${++nextEntry}`),
+    });
+    expect(reopened.listProgress(release.id).map((entry) => entry.note)).toEqual(
+      expect.arrayContaining([
+        '移动到「发布分组」下，位于「需求梳理」之前',
+        '调整到「发布分组」下末尾',
+        '移动到根级',
+      ]),
+    );
+  });
+
+  it('reads legacy tasks without displayOrder as zero', () => {
+    const legacyDir = join(todosDir, 'legacy-task');
+    mkdirSync(legacyDir, { recursive: true });
+    writeFileSync(
+      join(legacyDir, 'todo.json'),
+      JSON.stringify({ id: '01LEGACY', title: '旧任务' }),
+      'utf8',
+    );
+
+    const store = new TaskMetaStore(todosDir);
+    const todo = new TodoRepo(undefined, { store }).get('01LEGACY');
+    expect(todo?.displayOrder).toBe(0);
+  });
 });
