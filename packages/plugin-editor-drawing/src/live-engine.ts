@@ -15,6 +15,19 @@ const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.s
 const update = (element: Element, changes: Record<string, unknown>): Element => newElementWith(element, changes as never);
 const convert = (skeletons: unknown[]): Element[] => convertToExcalidrawElements(skeletons as never, { regenerateIds: false });
 const shapeTypes = new Set(['rectangle', 'ellipse', 'diamond']);
+
+/** Excalidraw anchors arrows at points[0]; binding conversion can emit a half-pixel origin. */
+const normalizeArrow = <T extends Element & { points: readonly (readonly [number, number])[] }>(element: T): T => {
+  if (element.type !== 'arrow' || !element.points.length) return element;
+  const [originX, originY] = element.points[0];
+  if (originX === 0 && originY === 0) return element;
+  const points = element.points.map(point => [point[0] - originX, point[1] - originY] as const);
+  const xs = points.map(point => point[0]);
+  const ys = points.map(point => point[1]);
+  return { ...element, x: element.x + originX, y: element.y + originY, points,
+    width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+};
+
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
 /** Centre-to-perimeter ray, in the node's own coordinates, including rotation. */
@@ -135,6 +148,7 @@ export function prepareDrawingOperations(before: Element[], operations: DrawingO
       ]);
       for (const element of result) {
         if (element.id === from.id || element.id === to.id) revise(element.id, { boundElements: element.boundElements });
+        else if (element.id === operation.id && element.type === 'arrow') put(normalizeArrow(element));
         else put(element);
       }
     } else {
@@ -165,7 +179,8 @@ export function prepareDrawingOperations(before: Element[], operations: DrawingO
     ]);
     const converted = result.find(value => value.id === arrow.id);
     if (!converted || converted.type !== 'arrow') throw Error(`连线转换失败：${arrow.id}`);
-    revise(arrow.id, { x: converted.x, y: converted.y, points: converted.points, width: converted.width, height: converted.height, startBinding: converted.startBinding, endBinding: converted.endBinding });
+    const normalized = normalizeArrow(converted);
+    revise(arrow.id, { x: normalized.x, y: normalized.y, points: normalized.points, width: normalized.width, height: normalized.height, startBinding: normalized.startBinding, endBinding: normalized.endBinding });
     if (labelFor(arrow)) editText(get(arrow.id), {});
   }
 

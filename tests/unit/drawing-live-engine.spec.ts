@@ -71,6 +71,17 @@ describe('live drawing engine with official Excalidraw conversion', () => {
     expect(h.save).toHaveBeenCalledWith('d1', expect.objectContaining({ elements: after.elements, appState: expect.not.objectContaining({ selectedElementIds: expect.anything(), width: expect.anything() }) }));
   });
 
+  it('normalizes connected arrow points to a zero origin with matching extents', async () => {
+    const h = harness();
+    await h.engine.execute(await h.command([{ kind: 'connect', id: 'edge', from: 'a', to: 'b' }]));
+    const arrow = (await h.context()).elements.find((element: any) => element.id === 'edge');
+    expect(arrow.points[0]).toEqual([0, 0]);
+    const xs = arrow.points.map((point: number[]) => point[0]);
+    const ys = arrow.points.map((point: number[]) => point[1]);
+    expect(arrow.width).toBeCloseTo(Math.max(...xs) - Math.min(...xs), 6);
+    expect(arrow.height).toBeCloseTo(Math.max(...ys) - Math.min(...ys), 6);
+  });
+
   it('rejects a later invalid operation atomically and rejects unsafe internal fields', async () => {
     const h = harness(); const before = await h.context();
     expect(await h.engine.execute(await h.command([
