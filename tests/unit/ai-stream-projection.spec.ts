@@ -28,6 +28,17 @@ describe('compactAiStreamEvents', () => {
 });
 
 describe('projectStreamTurn', () => {
+  it('shows queued steering until delivery and clears it when the run ends', () => {
+    const pending: AIStreamEvent = { type: 'sessionEvent', invocationId: 'run', event: { type: 'user/steering-queue', data: { messages: ['调整方向'] } } };
+    expect(projectStreamTurn([pending], 'run')?.blocks).toEqual([{ kind: 'steering', text: '调整方向', pending: true }]);
+    const delivered: AIStreamEvent[] = [
+      pending,
+      { type: 'sessionEvent', invocationId: 'run', event: { type: 'user/steering-queue', data: { messages: [] } } },
+      { type: 'sessionEvent', invocationId: 'run', event: { type: 'user/steering', data: { text: '调整方向' } } },
+    ];
+    expect(projectStreamTurn(delivered, 'run')?.blocks).toEqual([{ kind: 'steering', text: '调整方向' }]);
+    expect(projectStreamTurn([pending, { type: 'error', invocationId: 'run', message: '已停止' }], 'run')?.blocks).toEqual([]);
+  });
   it('projects native compaction activity and clears it when settled', () => {
     const events: AIStreamEvent[] = [{ type: 'sessionEvent', invocationId: 'run', event: { type: 'assistant/activity', data: { activity: 'compacting' } } }];
     expect(projectStreamTurn(events, 'run')).toMatchObject({ activity: 'compacting', status: 'streaming', reasoningActive: false });

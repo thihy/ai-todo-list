@@ -22,6 +22,7 @@ export async function runSdkPrompt(session: AgentSession, prompt: string, signal
   const resolveToolTitle: ToolTitleResolver = name => session.getToolDefinition(name)?.label;
   let receivedInitialUserMessage = false;
   const off = session.subscribe(event => {
+    if (event.type === 'queue_update') onEvent({ type: 'user/steering-queue', data: { messages: event.steering } });
     if (event.type === 'message_start' && event.message.role === 'user') {
       if (receivedInitialUserMessage) {
         const content = event.message.content;
