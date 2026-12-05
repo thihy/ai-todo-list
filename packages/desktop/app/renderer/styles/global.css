@@ -42,7 +42,7 @@
    * `--fg-*` family because --chrome-bg sits on the light side of the
    * spectrum (≈ 12 % darker than --bg-surface) and the dark text on
    * light gray keeps AA contrast untouched. */
-  --chrome-bg: #D5D8DE;
+  --chrome-bg: #F0F1F3;
   --chrome-hover: rgba(0, 0, 0, 0.06);
   --chrome-border: #B8BEC8;
 
@@ -4143,15 +4143,16 @@ a:hover {
   border-color: var(--border-strong);
 }
 .task-list__add-btn {
+  --add-button-accent: #4D6680;
   flex: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
   height: 34px;
-  border: 1px solid var(--accent-primary);
-  background: var(--accent-primary);
-  color: var(--fg-on-accent);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--add-button-accent);
   border-radius: 8px;
   font-size: var(--font-md);
   font-weight: 600;
@@ -4159,8 +4160,14 @@ a:hover {
   transition: background var(--dur-fast) var(--ease-out);
 }
 .task-list__add-btn:hover {
-  background: var(--accent-primary-strong);
-  border-color: var(--accent-primary-strong);
+  background: color-mix(in srgb, var(--add-button-accent) 7%, var(--bg-canvas));
+  border-color: var(--add-button-accent);
+}
+.task-list__add-btn:active {
+  background: color-mix(in srgb, var(--add-button-accent) 12%, var(--bg-canvas));
+}
+.task-list__add-btn:focus-visible {
+  outline-color: var(--add-button-accent);
 }
 
 /* ===== L5: task row toggle + document icon + subtask nesting ===== */
