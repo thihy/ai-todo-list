@@ -240,13 +240,13 @@ export class SettingsStore {
     // Config is read during bootstrap before any window exists. The default
     // data root is known independently of config; a custom dataDir is then
     // discovered from that bootstrap file and the config moves with it.
-    const defaultDataDir = dataDir ?? options.defaultDataDir?.() ?? defaultDataDir();
-    this.resolveDefaultDataDir = options.defaultDataDir ?? (() => defaultDataDir);
+    const resolvedDefaultDataDir = dataDir ?? options.defaultDataDir?.() ?? defaultDataDir();
+    this.resolveDefaultDataDir = options.defaultDataDir ?? (() => resolvedDefaultDataDir);
     this.legacyConfigPath = options.legacyConfigPath ?? join(safeUserDataDir(), CONFIG_FILENAME);
     this.onLogLevelChange = options.onLogLevelChange ?? ((level) => {
       void import('../logger').then(({ logger }) => logger.setThreshold(level));
     });
-    this.path = settingsConfigPath(defaultDataDir);
+    this.path = settingsConfigPath(resolvedDefaultDataDir);
     this.bootstrapPath = this.path;
     this.cache = this.load();
   }
