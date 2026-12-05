@@ -245,7 +245,7 @@ test('uses the full Markdown preview pane, scrolls and enlarges images', async (
       const context = image.getContext('2d')!;
       context.fillStyle = '#008566';
       context.fillRect(0, 0, image.width, image.height);
-      const content = ['# 开头', '![宽幅示意图](' + image.toDataURL() + ')',
+      const content = ['# 开头', '- [ ] 的\n- [x] 已完成', '![宽幅示意图](' + image.toDataURL() + ')',
         ...Array.from({ length: 120 }, (_, index) => '第 ' + (index + 1) + ' 段正文'),
         '## 文档末尾'].join('\n\n');
       const write = await window.todoList.document.write(todoId, '预览长文.md', content);
@@ -255,7 +255,29 @@ test('uses the full Markdown preview pane, scrolls and enlarges images', async (
     await win.locator('[role="tab"][title="预览长文"]').click();
     await win.getByRole('radio', { name: '预览', exact: true }).click();
     const preview = win.getByRole('region', { name: 'Markdown 预览' });
+    const checklist = preview.getByRole('listitem');
+    await expect(checklist).toHaveCount(2);
+    for (const item of await checklist.all()) {
+      await expect(item).toHaveCSS('list-style-type', 'none');
+      const checkbox = item.getByRole('checkbox');
+      const label = item.locator('p');
+      await expect(label).toHaveCSS('display', 'inline');
+      const checkboxBounds = (await checkbox.boundingBox())!;
+      const labelBounds = (await label.boundingBox())!;
+      expect(labelBounds.x).toBeGreaterThanOrEqual(checkboxBounds.x + checkboxBounds.width);
+      const checkboxCenter = checkboxBounds.y + checkboxBounds.height / 2;
+      const labelCenter = labelBounds.y + labelBounds.height / 2;
+      expect(Math.abs(checkboxCenter - labelCenter)).toBeLessThanOrEqual(2);
+    }
     const image = preview.getByRole('img', { name: '宽幅示意图' });
+    const firstTask = checklist.first().getByRole('checkbox');
+    await firstTask.check();
+    await expect(firstTask).toBeChecked();
+    await win.getByRole('radio', { name: '分屏', exact: true }).click();
+    await expect(win.getByRole('textbox', { name: 'Markdown 正文' })).toHaveValue(/- \[x\] 的/);
+    await firstTask.uncheck();
+    await expect(win.getByRole('textbox', { name: 'Markdown 正文' })).toHaveValue(/- \[ \] 的/);
+    await win.getByRole('radio', { name: '预览', exact: true }).click();
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1800);
     const dimensions = await preview.evaluate(element => {
       const bounds = element.getBoundingClientRect();
