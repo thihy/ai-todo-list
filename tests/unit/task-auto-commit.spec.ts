@@ -36,8 +36,16 @@ describe('任务数据自动提交', () => {
     repo = join(dir, 'todos');
   });
 
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+  afterEach(async () => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+        return;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EBUSY' || attempt >= 9) throw error;
+        await sleep(50);
+      }
+    }
   });
 
   const makeRepo = () => {
