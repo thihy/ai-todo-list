@@ -2498,10 +2498,10 @@ const TurnView: React.FC<{ turn: Turn; onRetry?: () => void; retryDisabled?: boo
         </div>
       ))}
       <AssistantTurnContent blocks={blocks} status={status} error={turn.error} reasoningActive={turn.reasoningActive} activity={turn.activity}
-        renderSteering={(text) => {
+        renderSteering={(text, pending) => {
           const { userText, attached } = parseAttachedBlocks(text);
           return <div className="turn__steering">
-            <span className="muted">引导当前任务</span>
+            <span className="muted">{pending ? '等待 AI 接收引导' : '引导当前任务'}</span>
             <div className="bubble bubble--user">{userText}{attached.length > 0 && <span className="muted"> · {attached.map(item => item.name).join('、')}</span>}</div>
           </div>;
         }}

@@ -16,16 +16,17 @@ export const AssistantTurnContent: React.FC<{
   status: 'streaming' | 'done' | 'error' | 'cancelled';
   error?: string;
   reasoningActive?: boolean;
-  renderSteering: (text: string) => React.ReactNode;
+  renderSteering: (text: string, pending?: boolean) => React.ReactNode;
   activity?: 'waiting' | 'compacting' | 'retrying';
 }> = ({ blocks, status, error, reasoningActive = false, activity, renderSteering }) => {
   const streaming = status === 'streaming';
+  const lastResponseBlockIndex = blocks.reduce((last, block, index) => block.kind === 'steering' && block.pending ? last : index, -1);
 
   return (
     <>
       {blocks.map((block, index) => {
         if (block.kind === 'compaction') return <CompactionNotice key={`${block.notice.id}-${block.notice.phase}`} notice={block.notice} />;
-        if (block.kind === 'steering') return <React.Fragment key={`s-${index}`}>{renderSteering(block.text)}</React.Fragment>;
+        if (block.kind === 'steering') return block.pending && !streaming ? null : <React.Fragment key={`s-${index}`}>{renderSteering(block.text, block.pending)}</React.Fragment>;
         if (block.kind === 'reasoning') {
           // Reasoning rows have their own running indicator; we just pass
           // through here.
@@ -33,7 +34,7 @@ export const AssistantTurnContent: React.FC<{
             <DomainReasoningRow
               key={`r-${index}`}
               text={block.text}
-              running={streaming && reasoningActive && index === blocks.length - 1}
+              running={streaming && reasoningActive && index === lastResponseBlockIndex}
             />
           );
         }
@@ -77,7 +78,7 @@ export const AssistantTurnContent: React.FC<{
           </div>
         );
       })}
-      {streaming && (blocks.length === 0 || activity === 'retrying') && (
+      {streaming && (lastResponseBlockIndex === -1 || activity === 'retrying') && (
         <div className="aipane__thinking" role="status">
           <span className="aipane__dot" aria-hidden="true" />{activity === 'compacting' ? '正在压缩对话历史…' : activity === 'retrying' ? '模型请求失败，正在重试…' : '等待 AI 回复…'}
         </div>

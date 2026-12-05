@@ -44,7 +44,7 @@ export type ToolCallState =
 
 export type AssistantTurnBlock =
   | { kind: 'compaction'; notice: AICompactionNotice }
-  | { kind: 'steering'; text: string }
+  | { kind: 'steering'; text: string; pending?: boolean }
   | { kind: 'reasoning'; text: string }
   | {
       kind: 'tool-call';
@@ -131,6 +131,7 @@ export function projectStreamTurn(
   let bufReasoning = '';
   let reasoningActive = false;
   let activity: StreamTurnProjection['activity'];
+  let pendingSteering: string[] = [];
 
   const flushAssistant = (): void => {
     if (bufReasoning) {
@@ -285,6 +286,10 @@ export function projectStreamTurn(
     if (event.type === 'sessionEvent') {
       const raw = event.event;
       const t = raw?.type;
+      if (t === 'user/steering-queue') {
+        pendingSteering = (raw.data as { messages: string[] }).messages;
+        continue;
+      }
       if (t === 'user/steering') {
         const text = (raw.data as { text?: string } | undefined)?.text;
         if (text) {
@@ -367,7 +372,10 @@ export function projectStreamTurn(
   const normalizedBlocks = normalizeAssistantBlocks(blocks, { settled });
 
   return {
-    blocks: normalizedBlocks,
+    blocks: settled ? normalizedBlocks : [
+      ...normalizedBlocks,
+      ...pendingSteering.map((text): AssistantTurnBlock => ({ kind: 'steering', text, pending: true })),
+    ],
     ...(!settled && activity ? { activity } : {}),
     reasoningActive: !settled && reasoningActive,
     status: errorEvent ? 'error' : doneEvent ? 'done' : 'streaming',

@@ -42,6 +42,26 @@ it('uses Pi compaction before sending a prompt that crosses the reserve', async 
   expect(send).toHaveBeenCalledWith(prompt);
 });
 
+it('forwards steering queue updates and delivery in order', async () => {
+  const userMessage = (content: string): AgentSessionEvent => ({
+    type: 'message_start', message: { role: 'user', content, timestamp: 1 },
+  });
+  const { session } = fakeSession([
+    userMessage('开始'),
+    { type: 'queue_update', steering: ['调整方向'], followUp: [] },
+    { type: 'queue_update', steering: [], followUp: [] },
+    userMessage('调整方向'),
+    assistant('stop', '已调整'),
+  ]);
+  const onEvent = vi.fn();
+  await runSdkPrompt(session, '开始', new AbortController().signal, onEvent);
+  expect(onEvent.mock.calls.map(([event]) => event).filter(event => event.type.startsWith('user/steering'))).toEqual([
+    { type: 'user/steering-queue', data: { messages: ['调整方向'] } },
+    { type: 'user/steering-queue', data: { messages: [] } },
+    { type: 'user/steering', data: { text: '调整方向' } },
+  ]);
+});
+
 it('reports unresolved automation tool failures while preserving normal chat and successful retries', async () => {
   const failed = { type: 'tool_execution_end', toolCallId: 'failed', toolName: 'pwsh', isError: true, result: { content: [{ type: 'text', text: '实际命令失败' }] } } as AgentSessionEvent;
   const recovered = { type: 'tool_execution_end', toolCallId: 'retry', toolName: 'pwsh', isError: false, result: { content: [{ type: 'text', text: '执行成功' }] } } as AgentSessionEvent;
