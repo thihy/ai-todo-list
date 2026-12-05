@@ -4,7 +4,7 @@ import type { DrawingCanvasHost, DrawingCanvasTarget } from './canvas-host';
 const FIELDS = ['id', 'type', 'x', 'y', 'width', 'height', 'angle', 'text', 'originalText',
   'fontSize', 'fontFamily', 'textAlign', 'strokeColor', 'backgroundColor', 'strokeWidth',
   'fillStyle', 'strokeStyle', 'opacity', 'roughness', 'locked', 'containerId', 'boundElements',
-  'startBinding', 'endBinding', 'points', 'groupIds', 'frameId'];
+  'startBinding', 'endBinding', 'points', 'roundness', 'groupIds', 'frameId'];
 
 /** Keep text/style-only changes as well as movement. This is data, never instructions. */
 export function drawingContextData(live: LiveDrawingContext, previous?: LiveDrawingContext): string {

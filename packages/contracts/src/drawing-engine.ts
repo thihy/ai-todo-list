@@ -15,6 +15,8 @@ export type DrawingContextResult = DrawingContextRequest & (
 
 /** A small semantic editing surface. Internal Excalidraw fields are never model input. */
 export interface DrawingElementChanges {
+  points?: [number, number][];
+  pathStyle?: 'polyline' | 'curve';
   x?: number; y?: number; width?: number; height?: number; text?: string;
   fontSize?: number; strokeColor?: string; backgroundColor?: string;
   textAlign?: 'left' | 'center' | 'right'; verticalAlign?: 'top' | 'middle' | 'bottom';
@@ -23,9 +25,9 @@ export interface DrawingElementChanges {
   strokeStyle?: 'solid' | 'dashed' | 'dotted';
 }
 export type DrawingOperation =
-  | { kind: 'add'; element: DrawingElementChanges & { id: string; type: 'rectangle' | 'ellipse' | 'diamond' | 'text'; x: number; y: number; containerId?: string } }
+  | { kind: 'add'; element: DrawingElementChanges & { id: string; type: 'rectangle' | 'ellipse' | 'diamond' | 'text' | 'line' | 'arrow'; x: number; y: number; containerId?: string } }
   | { kind: 'update'; id: string; changes: DrawingElementChanges }
-  | { kind: 'connect'; id: string; from: string; to: string; label?: string; strokeColor?: string }
+  | { kind: 'connect'; id: string; from: string; to: string; label?: string; strokeColor?: string; points?: [number, number][]; pathStyle?: 'polyline' | 'curve' }
   | { kind: 'delete'; id: string };
 export type DrawingEngineCommand = DrawingContextRequest & (
   | { kind: 'apply'; baseRevision: string; operations: DrawingOperation[] }

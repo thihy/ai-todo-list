@@ -51,7 +51,9 @@ test('Pi edits the mounted canvas, deduplicates, rejects conflicts, persists, re
             applyArgs = { drawingId, opId: 'live-op', baseRevision: read.revision, operations: [
               { kind: 'update', id: selected, changes: { text: 'AI 修改的原节点', backgroundColor: '#a5d8ff' } },
               { kind: 'add', element: { id: 'ai-added', type: 'ellipse', x: firstContext.elements[0].x + 280, y: firstContext.elements[0].y, width: 140, height: 80, text: '新增节点' } },
-              { kind: 'connect', id: 'ai-edge', from: selected, to: 'ai-added', label: '下一步' },
+              { kind: 'connect', id: 'ai-edge', from: selected, to: 'ai-added', label: '下一步', pathStyle: 'curve',
+                points: [[firstContext.elements[0].x + 170, firstContext.elements[0].y - 100],
+                  [firstContext.elements[0].x + 230, firstContext.elements[0].y - 100]] },
             ] };
             call = { name: 'mcp__drawing__apply_operations', arguments: applyArgs };
           }
@@ -131,7 +133,10 @@ test('Pi edits the mounted canvas, deduplicates, rejects conflicts, persists, re
     expect(persisted.ok).toBe(true);
     const elements = (persisted as any).data.elements;
     expect(elements.filter((element: any) => element.id === 'ai-added')).toHaveLength(1);
-    expect(elements.find((element: any) => element.id === 'ai-edge')).toMatchObject({ startBinding: { elementId: firstContext.selectedElementIds[0] }, endBinding: { elementId: 'ai-added' } });
+    const edge = elements.find((element: any) => element.id === 'ai-edge');
+    expect(edge).toMatchObject({ startBinding: { elementId: firstContext.selectedElementIds[0] }, endBinding: { elementId: 'ai-added' }, roundness: expect.any(Object) });
+    expect(edge.points).toHaveLength(4);
+    expect(edge.points[0]).toEqual([0, 0]);
     expect(elements.some((element: any) => element.text === 'AI 修改的原节点')).toBe(true);
     expect(JSON.stringify(elements)).not.toContain('MUST_NOT_APPEAR');
     await expect(handle.win.getByRole('button', { name: '撤销 AI 修改', exact: true })).toBeVisible();
