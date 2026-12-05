@@ -47,12 +47,24 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
     expect(await action('status')).toMatchObject({
       ok: true,
       data: {
-        editors: { office: true, drawing: true, mindmap: true },
-        catalog: { office: { name: 'Office', contribution: { editorEntries: [
-          expect.objectContaining({ documentKinds: ['docx'] }),
-          expect.objectContaining({ documentKinds: ['xlsx'] }),
-          expect.objectContaining({ documentKinds: ['pptx'] }),
-        ] } } },
+        managed: true,
+        packages: {
+          office: {
+            installed: true,
+            metadata: {
+              name: 'Office',
+              contribution: {
+                editorEntries: [
+                  expect.objectContaining({ documentKinds: ['docx'] }),
+                  expect.objectContaining({ documentKinds: ['xlsx'] }),
+                  expect.objectContaining({ documentKinds: ['pptx'] }),
+                ],
+              },
+            },
+          },
+          drawing: { installed: true },
+          mindmap: { installed: true },
+        },
       },
     });
     for (const page of ['office-word.html', 'office-sheets.html', 'office-slides.html']) {
@@ -141,9 +153,9 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
       });
       throw error;
     }
-    expect(await action('remove')).toMatchObject({ ok: true, data: { editors: { office: false } } });
+    expect(await action('remove')).toMatchObject({ ok: true, data: { packages: { office: { installed: false } } } });
     expect(existsSync(installed)).toBe(false);
-    expect(await action('install')).toMatchObject({ ok: true, data: { editors: { office: true } } });
+    expect(await action('install')).toMatchObject({ ok: true, data: { packages: { office: { installed: true } } } });
     expect(await app.evaluate(({ session }) =>
       Reflect.get(session.fromPartition('office-editor'), 'officeNetworkRequests'),
     )).toEqual([]);
@@ -177,7 +189,10 @@ test('loads independently installed editors and preserves documents on removal',
     await win.evaluate(hash => { location.hash = hash; }, taskHash);
   };
   try {
-    expect(await action('status')).toMatchObject({ ok: true, data: { managed: true, drawing: true, mindmap: true } });
+    expect(await action('status')).toMatchObject({ ok: true, data: {
+      managed: true,
+      packages: { drawing: { installed: true }, mindmap: { installed: true } },
+    } });
     await expect(action('remove', 'drawing')).resolves.toMatchObject({ ok: true });
     await expect(action('remove', 'mindmap')).resolves.toMatchObject({ ok: true });
     await win.evaluate(async () => {
@@ -483,7 +498,7 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
     if (!(await action('status')).ok) throw new Error('Office plugin status failed');
     expect(await action('install')).toMatchObject({
       ok: true,
-      data: { editors: { office: true } },
+      data: { packages: { office: { installed: true } } },
     });
 
     await openAiPane(win);
