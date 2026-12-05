@@ -369,7 +369,7 @@ export const MarkdownText = memo(function MarkdownText({
         );
       case 'listItem':
         return (
-          <li key={key}>
+          <li key={key} className={node.checked != null ? 'markdown-task-item' : undefined}>
             {node.checked != null && (
               <input
                 type="checkbox"

@@ -17,6 +17,11 @@ vi.mock('mermaid', () => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('application Markdown renderer', () => {
+  it('marks only checklist rows for checkbox layout', () => {
+    const html = renderToStaticMarkup(<MarkdownText text={'- [ ] 待办\n- [x] 完成\n- 普通项'} />);
+    expect(html.match(/class="markdown-task-item"/g)).toHaveLength(2);
+    expect(html).toContain('<li><p>普通项</p></li>');
+  });
   it('renders GFM, math and footnotes while treating raw HTML as text', () => {
     const html = renderToStaticMarkup(<MarkdownText text={'# 标题\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n$x^2$\n\n脚注[^1]\n\n[^1]: 说明\n\n<script>alert(1)</script>'} />);
     expect(html).toContain('<h1>标题</h1>');
