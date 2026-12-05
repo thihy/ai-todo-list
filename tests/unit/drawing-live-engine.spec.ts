@@ -66,9 +66,37 @@ describe('live drawing engine with official Excalidraw conversion', () => {
     const after = await h.context();
     expect(after.elements.find((e: any) => e.id === 'user')).toEqual(before.elements.find((e: any) => e.id === 'user'));
     expect(after.elements.find((e: any) => e.id === 'label-a')).toMatchObject({ text: '新的内容', containerId: 'a' });
-    expect(after.elements.find((e: any) => e.id === 'edge')).toMatchObject({ startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' } });
+    const edge = after.elements.find((e: any) => e.id === 'edge') as { points: number[][]; width: number; height: number };
+    expect(edge).toMatchObject({ startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' } });
+    expect(edge.points[0]).toEqual([0, 0]);
+    expect(edge.width).toBeCloseTo(Math.abs(edge.points[1]![0]!));
+    expect(edge.height).toBeCloseTo(Math.abs(edge.points[1]![1]!));
     expect(after.selectedElementIds).toEqual(['a']); expect(after.viewport).toEqual(before.viewport);
     expect(h.save).toHaveBeenCalledWith('d1', expect.objectContaining({ elements: after.elements, appState: expect.not.objectContaining({ selectedElementIds: expect.anything(), width: expect.anything() }) }));
+  });
+
+  it('creates and edits multi-point paths, preserving bound waypoints when nodes move', async () => {
+    const h = harness();
+    expect(await h.engine.execute(await h.command([
+      { kind: 'add', element: { id: 'line', type: 'line', x: 10, y: 20, points: [[2, 3], [20, 40], [-8, 10]], pathStyle: 'polyline' } },
+      { kind: 'connect', id: 'curve', from: 'a', to: 'b', points: [[120, -100], [180, -100]], pathStyle: 'curve' },
+    ]))).toMatchObject({ ok: true, durable: true });
+    const read = async (id: string) => (await h.context()).elements.find((element: any) => element.id === id) as any;
+    expect(await read('line')).toMatchObject({ x: 12, y: 23, width: 28, height: 37, points: [[0, 0], [18, 37], [-10, 7]], roundness: null });
+    const curve = await read('curve');
+    expect(curve).toMatchObject({ startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' }, roundness: expect.any(Object) });
+    expect(curve.points).toHaveLength(4);
+    expect(await h.engine.execute(await h.command([
+      { kind: 'update', id: 'curve', changes: { points: [[0, 0], [120 - curve.x, -160 - curve.y], curve.points[3]], pathStyle: 'polyline' } },
+      { kind: 'update', id: 'a', changes: { x: 50 } },
+    ]))).toMatchObject({ ok: true, durable: true });
+    const updated = await read('curve');
+    expect(updated).toMatchObject({ startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' }, roundness: null });
+    expect(updated.points).toHaveLength(3);
+    expect(updated.points[0]).toEqual([0, 0]);
+    expect(updated.x + updated.points[1][0]).toBeCloseTo(120);
+    expect(updated.y + updated.points[1][1]).toBeCloseTo(-160);
+    expect(updated.y).not.toBe(curve.y);
   });
 
   it('rejects a later invalid operation atomically and rejects unsafe internal fields', async () => {

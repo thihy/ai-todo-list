@@ -26,6 +26,8 @@
 
 | 字段 | 必填 | 输入类型与范围 |
 | --- | --- | --- |
+| `points` | 否 | array，2–128 条 |
+| `pathStyle` | 否 | `polyline` / `curve` |
 | `x` | 是 | 数值；兼容纯数字字符串；≥ -1000000，≤ 1000000 |
 | `y` | 是 | 数值；兼容纯数字字符串；≥ -1000000，≤ 1000000 |
 | `width` | 否 | 数值；兼容纯数字字符串；> 0，≤ 100000 |
@@ -42,7 +44,7 @@
 | `fillStyle` | 否 | `hachure` / `cross-hatch` / `solid` / `zigzag` |
 | `strokeStyle` | 否 | `solid` / `dashed` / `dotted` |
 | `id` | 是 | string，长度 ≥ 1，长度 ≤ 128 |
-| `type` | 是 | `rectangle` / `ellipse` / `diamond` / `text` |
+| `type` | 是 | `rectangle` / `ellipse` / `diamond` / `text` / `line` / `arrow` |
 | `containerId` | 否 | string，长度 ≥ 1，长度 ≤ 128 |
 
 containerId 仅适用于 type=text，且 text 必须非空，目标容器不能已有绑定文字。已有容器文字请用 update。
@@ -72,6 +74,8 @@ containerId 仅适用于 type=text，且 text 必须非空，目标容器不能�
 
 | 字段 | 必填 | 输入类型与范围 |
 | --- | --- | --- |
+| `points` | 否 | array，2–128 条 |
+| `pathStyle` | 否 | `polyline` / `curve` |
 | `x` | 否 | 数值；兼容纯数字字符串；≥ -1000000，≤ 1000000 |
 | `y` | 否 | 数值；兼容纯数字字符串；≥ -1000000，≤ 1000000 |
 | `width` | 否 | 数值；兼容纯数字字符串；> 0，≤ 100000 |
@@ -112,6 +116,8 @@ changes 至少包含一个字段。下表字段是否可用还取决于目标类
 | `to` | 是 | string，长度 ≥ 1，长度 ≤ 128 |
 | `label` | 否 | string，长度 ≤ 10000 |
 | `strokeColor` | 否 | string，长度 ≥ 1，长度 ≤ 64 |
+| `points` | 否 | array，1–126 条 |
+| `pathStyle` | 否 | `polyline` / `curve` |
 
 只用于创建新箭头。from/to 必须是不同的矩形、椭圆或菱形节点，节点不能重叠到无法计算连线。可引用前面已 add 的节点。不能用重复 connect 修改已有箭头标签。
 
@@ -121,7 +127,18 @@ changes 至少包含一个字段。下表字段是否可用还取决于目标类
   "id": "new-edge",
   "from": "existing-node",
   "to": "other-node",
-  "label": "数据流"
+  "label": "数据流",
+  "points": [
+    [
+      200,
+      80
+    ],
+    [
+      380,
+      80
+    ]
+  ],
+  "pathStyle": "curve"
 }
 ```
 

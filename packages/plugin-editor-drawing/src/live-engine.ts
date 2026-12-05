@@ -1,4 +1,4 @@
-import { convertToExcalidrawElements, newElementWith, CaptureUpdateAction } from '@excalidraw/excalidraw';
+import { convertToExcalidrawElements, newElementWith, CaptureUpdateAction, ROUNDNESS } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import { drawingEngineCommandSchema } from '@ai-todo/contracts';
 import type { DrawingElementChanges, DrawingEngineCommand, DrawingEngineResult, DrawingOperation } from '@ai-todo/contracts';
@@ -16,9 +16,36 @@ const update = (element: Element, changes: Record<string, unknown>): Element => 
 const convert = (skeletons: unknown[]): Element[] => convertToExcalidrawElements(skeletons as never, { regenerateIds: false });
 const shapeTypes = new Set(['rectangle', 'ellipse', 'diamond']);
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
+type Point = readonly [number, number];
+const linear = (type: string) => type === 'line' || type === 'arrow';
+const roundness = (style: DrawingElementChanges['pathStyle']) =>
+  style === 'curve' ? { type: ROUNDNESS.PROPORTIONAL_RADIUS } : null;
+
+function pathGeometry(x: number, y: number, points: readonly Point[]) {
+  const [offsetX, offsetY] = points[0]!;
+  const xs = points.map(point => point[0]);
+  const ys = points.map(point => point[1]);
+  return {
+    x: x + offsetX, y: y + offsetY,
+    width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys),
+    points: points.map(([px, py]): [number, number] => [px - offsetX, py - offsetY]),
+  };
+}
+
+function waypoint([x, y]: Point): Pick<Element, 'x' | 'y' | 'width' | 'height'> {
+  return { x, y, width: 0, height: 0 };
+}
+
+/** Rebase the points after native binding adjusts the endpoints. */
+function normalizeBoundArrow(element: Element): Element {
+  if (element.type !== 'arrow' || !element.points.length) return element;
+  const [offsetX, offsetY] = element.points[0]!;
+  if (offsetX === 0 && offsetY === 0) return element;
+  return update(element, pathGeometry(element.x, element.y, element.points));
+}
 
 /** Centre-to-perimeter ray, in the node's own coordinates, including rotation. */
-function endpoint(node: Element, other: Element): [number, number] {
+function endpoint(node: Element, other: Pick<Element, 'x' | 'y' | 'width' | 'height'>): [number, number] {
   const angle = node.angle || 0;
   const dx = other.x + other.width / 2 - node.x - node.width / 2;
   const dy = other.y + other.height / 2 - node.y - node.height / 2;
@@ -37,6 +64,7 @@ function endpoint(node: Element, other: Element): [number, number] {
 export function prepareDrawingOperations(before: Element[], operations: DrawingOperation[]): Element[] {
   const elements = new Map(before.map(element => [element.id, element]));
   const changedGeometry = new Set<string>();
+  const changedPaths = new Set<string>();
   const get = (key: string): Element => {
     const element = elements.get(key);
     if (!element) throw Error(`绘图元素不存在：${key}`);
@@ -92,7 +120,8 @@ export function prepareDrawingOperations(before: Element[], operations: DrawingO
   for (const operation of operations) {
     if (operation.kind === 'add') {
       if (elements.has(operation.element.id)) throw Error(`绘图元素 id 已存在：${operation.element.id}`);
-      const { text, fontSize, textAlign, verticalAlign, containerId, ...base } = operation.element;
+      const { text, fontSize, textAlign, verticalAlign, containerId, points, pathStyle, ...base } = operation.element;
+      if (linear(base.type) !== Boolean(points) || (pathStyle && !points)) throw Error('line/arrow 必须提供 points，其他类型不支持路径');
       if (containerId) {
         if (base.type !== 'text') throw Error('containerId 只适用于新增绑定文字');
         const container = get(containerId);
@@ -101,19 +130,30 @@ export function prepareDrawingOperations(before: Element[], operations: DrawingO
         editText(container, { text, fontSize, textAlign, verticalAlign, strokeColor: base.strokeColor, opacity: base.opacity }, base.id);
         continue;
       }
-      const skeleton = base.type === 'text' ? { ...base, text: text ?? '', fontSize, textAlign, verticalAlign } : { ...base, ...(text ? { label: { text, fontSize, textAlign, verticalAlign } } : {}) };
+      if (base.type === 'line' && text) throw Error('line 不支持绑定文字，请使用 arrow');
+      const geometry = points ? { ...pathGeometry(base.x, base.y, points), roundness: roundness(pathStyle) } : {};
+      const skeleton = base.type === 'text' ? { ...base, text: text ?? '', fontSize, textAlign, verticalAlign } : { ...base, ...geometry, ...(text ? { label: { text, fontSize, textAlign, verticalAlign } } : {}) };
       for (const element of convert([skeleton])) {
         if (elements.has(element.id)) throw Error(`转换产生重复元素 id：${element.id}`);
         put(element);
       }
     } else if (operation.kind === 'update') {
       const target = get(operation.id);
-      if (!shapeTypes.has(target.type) && target.type !== 'text' && target.type !== 'arrow') throw Error(`暂不支持修改此元素类型：${target.type}`);
-      const { text, fontSize, textAlign, verticalAlign, ...changes } = operation.changes;
-      if (target.type === 'arrow' && ['x', 'y', 'width', 'height'].some(key => key in changes)) throw Error('请通过修改端点节点来调整绑定连线');
+      if (!shapeTypes.has(target.type) && target.type !== 'text' && !linear(target.type)) throw Error(`暂不支持修改此元素类型：${target.type}`);
+      const { text, fontSize, textAlign, verticalAlign, points, pathStyle, ...changes } = operation.changes;
+      if ((points || pathStyle) && (!linear(target.type) || record(target).elbowed)) throw Error('仅普通 line/arrow 支持路径编辑');
+      if (linear(target.type) && ('width' in changes || 'height' in changes)) throw Error('路径尺寸由 points 决定');
+      if (target.type === 'arrow' && ('x' in changes || 'y' in changes)) throw Error('请通过修改端点节点或路径点来调整箭头');
       if (target.type === 'text' && target.containerId && ['x', 'y', 'width', 'height'].some(key => key in changes)) throw Error('请移动文字所属的容器');
       if (target.type === 'text' && ('width' in changes || 'height' in changes)) throw Error('文字大小由内容和字号决定');
       revise(target.id, changes);
+      if (points) {
+        const position = get(target.id);
+        revise(target.id, pathGeometry(position.x, position.y, points));
+        changedPaths.add(target.id);
+        changedGeometry.add(target.id);
+      }
+      if (pathStyle) revise(target.id, { roundness: roundness(pathStyle) });
       if (['x', 'y', 'width', 'height'].some(key => key in changes)) changedGeometry.add(target.id);
       const current = get(target.id);
       if (text !== undefined || fontSize !== undefined || textAlign !== undefined || verticalAlign !== undefined || (labelFor(current) && changedGeometry.has(current.id))) {
@@ -125,17 +165,20 @@ export function prepareDrawingOperations(before: Element[], operations: DrawingO
       const from = get(operation.from), to = get(operation.to);
       if (from.id === to.id) throw Error('不能将节点连接到自身');
       if (!shapeTypes.has(from.type) || !shapeTypes.has(to.type)) throw Error('连线端点必须是矩形、椭圆或菱形节点');
-      const start = endpoint(from, to), end = endpoint(to, from);
+      const route = operation.points ?? [];
+      const start = endpoint(from, route.length ? waypoint(route[0]!) : to);
+      const end = endpoint(to, route.length ? waypoint(route.at(-1)!) : from);
       if (!start.every(Number.isFinite) || !end.every(Number.isFinite) || Math.hypot(start[0] - end[0], start[1] - end[1]) < 1) throw Error('连线节点重叠，请先移动节点');
       const result = convert([
         clone(record(from)), clone(record(to)),
-        { id: operation.id, type: 'arrow', x: start[0], y: start[1], points: [[0, 0], [end[0] - start[0], end[1] - start[1]]],
+        { id: operation.id, type: 'arrow', ...pathGeometry(0, 0, [start, ...route, end]),
+          ...(operation.pathStyle ? { roundness: roundness(operation.pathStyle) } : {}),
           start: { ...record(from), id: from.id }, end: { ...record(to), id: to.id }, strokeColor: operation.strokeColor,
           ...(operation.label ? { label: { text: operation.label } } : {}) },
       ]);
       for (const element of result) {
         if (element.id === from.id || element.id === to.id) revise(element.id, { boundElements: element.boundElements });
-        else put(element);
+        else put(normalizeBoundArrow(element));
       }
     } else {
       const target = get(operation.id);
@@ -151,19 +194,19 @@ export function prepareDrawingOperations(before: Element[], operations: DrawingO
     if (arrow.type !== 'arrow') continue;
     const from = arrow.startBinding && elements.get(arrow.startBinding.elementId);
     const to = arrow.endBinding && elements.get(arrow.endBinding.elementId);
-    if (!(from && changedGeometry.has(from.id)) && !(to && changedGeometry.has(to.id))) continue;
+    if (!from && !to) continue;
+    if (!changedPaths.has(arrow.id) && !(from && changedGeometry.has(from.id)) && !(to && changedGeometry.has(to.id))) continue;
     get(arrow.id);
     if ((from && !shapeTypes.has(from.type)) || (to && !shapeTypes.has(to.type)) || record(arrow).elbowed) throw Error(`暂不支持自动调整此连线：${arrow.id}`);
-    const points = arrow.points.map(point => [point[0] + arrow.x, point[1] + arrow.y]);
-    if (from) points[0] = endpoint(from, to ?? { x: points.at(-1)![0], y: points.at(-1)![1], width: 0, height: 0 } as Element);
-    if (to) points[points.length - 1] = endpoint(to, from ?? { x: points[0]![0], y: points[0]![1], width: 0, height: 0 } as Element);
-    const origin = points[0]!;
+    const points = arrow.points.map(([x, y]): [number, number] => [x + arrow.x, y + arrow.y]);
+    if (from) points[0] = endpoint(from, points.length === 2 && to ? to : waypoint(points[1]!));
+    if (to) points[points.length - 1] = endpoint(to, points.length === 2 && from ? from : waypoint(points.at(-2)!));
     const anchors = [from, to].filter((value): value is Element => !!value);
     const result = convert([...new Map(anchors.map(value => [value.id, clone(record(value))])).values(),
-      { ...record(arrow), x: origin[0], y: origin[1], points: points.map(point => [point[0]! - origin[0]!, point[1]! - origin[1]!]), startBinding: null, endBinding: null,
+      { ...record(arrow), ...pathGeometry(0, 0, points), startBinding: null, endBinding: null,
         ...(from ? { start: record(from) } : {}), ...(to ? { end: record(to) } : {}) },
     ]);
-    const converted = result.find(value => value.id === arrow.id);
+    const converted = result.map(normalizeBoundArrow).find(value => value.id === arrow.id);
     if (!converted || converted.type !== 'arrow') throw Error(`连线转换失败：${arrow.id}`);
     revise(arrow.id, { x: converted.x, y: converted.y, points: converted.points, width: converted.width, height: converted.height, startBinding: converted.startBinding, endBinding: converted.endBinding });
     if (labelFor(arrow)) editText(get(arrow.id), {});

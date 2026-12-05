@@ -28,22 +28,49 @@
               "element": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "anyOf": [
-                      {
-                        "type": "number",
-                        "minimum": -1000000,
-                        "maximum": 1000000
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-                      }
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                            }
+                          ],
+                          "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                        },
+                        {
+                          "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0"
+                        }
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 128,
+                    "description": "仅 line/arrow。相对于元素 x/y 的完整路径点，绑定端点由引擎重算。"
+                  },
+                  "pathStyle": {
+                    "type": "string",
+                    "enum": [
+                      "polyline",
+                      "curve"
                     ],
-                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                    "description": "polyline 使用直线段，curve 将中间折点渲染为平滑曲线。"
+                  },
+                  "x": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0"
                   },
                   "y": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/x"
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0"
                   },
                   "width": {
                     "anyOf": [
@@ -185,7 +212,9 @@
                       "rectangle",
                       "ellipse",
                       "diamond",
-                      "text"
+                      "text",
+                      "line",
+                      "arrow"
                     ]
                   },
                   "containerId": {
@@ -206,7 +235,7 @@
               "element"
             ],
             "additionalProperties": false,
-            "description": "新增：必填 kind=add 与 element；element 必填 id/type/x/y。只支持 rectangle/ellipse/diamond/text。"
+            "description": "新增：必填 kind=add 与 element；element 必填 id/type/x/y。line 和 arrow 另需 points。"
           },
           {
             "type": "object",
@@ -221,12 +250,18 @@
               "changes": {
                 "type": "object",
                 "properties": {
+                  "points": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points"
+                  },
+                  "pathStyle": {
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/pathStyle"
+                  },
                   "x": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/x",
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0",
                     "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "y": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/x",
+                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0",
                     "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "width": {
@@ -305,6 +340,19 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items"
+                },
+                "minItems": 1,
+                "maxItems": 126,
+                "description": "画布绝对坐标中的中间路径点，不含绑定起点和终点。"
+              },
+              "pathStyle": {
+                "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/pathStyle",
+                "description": "polyline 使用直线段，curve 将中间折点渲染为平滑曲线。"
               }
             },
             "required": [

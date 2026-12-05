@@ -36,6 +36,7 @@ export function createDrawingSkill(
       '只有用户明确要求新建独立绘图，或已确认目标待办没有绘图且用户要求画图时，才用 drawing_draw 新建。继续绘制、调整布局、激活失败或版本冲突都不是新建理由。',
       '新图或完整子图优先使用 drawing_draw 的 layout=auto，由程序计算分支、汇聚、回边和避障。一次批次以完整逻辑单元为边界，先提交节点与完整关系，再读回真实坐标做局部修饰。',
       'apply_operations 支持 add、update、connect、delete。保留无关元素，不清空整图，复用真实元素 ID，新增节点 ID 在本批内唯一。文本绑定使用 containerId；容器已有文字时更新容器 text。',
+      '用 points 创建或更新 line/arrow 的完整相对坐标路径。connect 的 points 是画布上的绝对坐标中间点，绑定端点由引擎计算。pathStyle=polyline 生成折线，pathStyle=curve 平滑中间折点。',
       '不传 Excalidraw 内部 version、seed 或 boundElements。组合、层级、对齐、分布和原生撤销等先查询 get_actions，再调用 execute_action，不猜 action 名称。',
       '场景版本就是 baseRevision，并且必须来自刚读取的 revision。一次有明确意图的修改使用唯一 opId。成功后用返回的新 revision 继续；冲突时重新读取并重新规划，修订请求使用新 opId。',
       '结果清单 truncated 时不能把未列出的元素判定为不存在。成功回执也要核对真实目标；工具成功而状态不一致时只读一次，仍不一致就停止并报告。',
