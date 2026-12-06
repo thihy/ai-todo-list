@@ -4,7 +4,7 @@
 // confirmation.
 //
 // Tool names use the underscored form registered in
-// src/main/ai/runtime.ts registerDomainTools() — keep them in sync.
+// packages/desktop/app/main/ai/runtime.ts registerDomainTools() — keep them in sync.
 
 export const SAFE_TOOLS: ReadonlySet<string> = new Set([
   'automation_list',

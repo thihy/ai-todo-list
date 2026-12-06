@@ -356,7 +356,7 @@ export interface AIConversationConfirmDeleteManyReq { count: number; titles?: st
 export interface AIConversationConfirmDeleteManyRes { confirmed: boolean }
 
 export interface AIConversationHistoryReq { id: string }
-/** Mirrors AIRuntime.HistoryTurn — see src/main/ai/runtime.ts.
+/** Mirrors AIRuntime.HistoryTurn — see packages/desktop/app/main/ai/runtime.ts.
  *  The `intent` field on user turns is preserved through foldHistory so the
  *  renderer can render the create-task operation card for older turns too
  *  (not just the live one). Absent on non-create-task turns.
@@ -751,7 +751,7 @@ export interface IpcRegistry {
   // Opens a native folder picker; on confirm, persists dataDir and relaunches.
   'settings.chooseDataDir': IpcChannel<undefined, IpcResult<SettingsChooseDataDirRes>>;
 
-  // Tag catalog management. The v17 migration (src/main/db/schema.ts)
+  // Tag catalog management. The v17 migration (packages/desktop/app/main/db/schema.ts)
   // hoisted the tag directory into the DB; these channels are the
   // user-facing surface for rename / merge / cleanup. Counts in `list`
   // are computed from the tasks' todo.json files + COUNT(DISTINCT) so
@@ -889,7 +889,7 @@ export interface IpcRegistry {
   // Snapshot query — returns the current startup state. Renderer calls this
   // once on boot BEFORE wiring the `app:startup` event listener to avoid
   // missing the transition that fires between page-load and listener-ready.
-  // See src/main/startup-state.ts for the source of truth.
+  // See packages/desktop/app/main/startup-state.ts for the source of truth.
   'app.startup.get': IpcChannel<undefined, IpcResult<StartupSnapshot>>;
 
   // Auto-updater (electron-updater). `status` is a sync read of the
@@ -913,7 +913,7 @@ export interface IpcRegistry {
    *  generated) capability token so the settings UI can display it
    *  once for the user to copy. Toggling requires a restart for the
    *  actual socket to start/stop — the handler records the intent;
-   *  `src/main/index.ts` reads it on next boot. */
+   *  `packages/desktop/app/main/index.ts` reads it on next boot. */
   'app.sdkBridge.setEnabled': IpcChannel<
     { enabled: boolean },
     IpcResult<{ enabled: boolean; token: string | null }>
@@ -1042,7 +1042,7 @@ export type StartupStatus = 'pending' | 'loading' | 'ready' | 'failed';
 
 /** OBS-01 — redacted snapshot of the app + DB state for attaching to
  *  a bug report. The mirror lives here so the renderer can import it
- *  without reaching into `src/main/` (which the web tsconfig doesn't
+ *  without reaching into `packages/desktop/app/main/` (which the web tsconfig doesn't
  *  include). Main builds an object that satisfies this interface. */
 export interface DiagnosticsBundle {
   generatedAt: string;
@@ -1078,8 +1078,8 @@ export interface DiagnosticsBundle {
 }
 
 /** QUALITY-01 — deterministic health issue kinds. Mirror of
- *  src/main/health/rules.ts → HealthIssue; the web tsconfig doesn't
- *  include src/main/ so we duplicate the union here. The two stay
+ *  packages/desktop/app/main/health/rules.ts → HealthIssue; the web tsconfig doesn't
+ *  include packages/desktop/app/main/ so we duplicate the union here. The two stay
  *  in sync via the `kind` literal — adding a kind requires a
  *  change in both files (and is intentionally not type-pinned
  *  because the rules module is the canonical source). */

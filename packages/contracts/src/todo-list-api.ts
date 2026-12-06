@@ -456,7 +456,7 @@ export interface TodoListApi {
 
     rendererReady(): Promise<IpcResponse<'app.renderer.ready'>>;
     /** Auto-updater (electron-updater → GitCode releases feed).
-     *  See src/main/updates/updater.ts. dev mode returns
+     *  See packages/desktop/app/main/updates/updater.ts. dev mode returns
      *  `devMode: true` so the renderer can disable the button. */
     updaterStatus(): Promise<IpcResponse<'app.updater.status'>>;
     updaterCheck(): Promise<IpcResponse<'app.updater.check'>>;
@@ -487,7 +487,7 @@ export interface TodoListApi {
     }): Promise<IpcResponse<'ai.ask'>>;
     /** Fire-and-forget tag recommendation for the TagInput popover. Advisory
      *  only — failure paths collapse to `{tags: []}` so the popover is never
-     *  blocked on the AI. See ai-handlers.ts / src/main/ipc/ai-handlers.ts
+     *  blocked on the AI. See packages/desktop/app/main/ipc/ai-handlers.ts
      *  for the actual implementation (5s timeout, default limit 4 / max 8,
      *  existingTags steering). */
     suggestTags(req: {

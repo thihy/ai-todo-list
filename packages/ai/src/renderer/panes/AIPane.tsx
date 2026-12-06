@@ -719,7 +719,7 @@ export const AIPane: React.FC<{
   useAppEvent('ai:user-approval-timeout', ({ reqId }) => {
     setActiveApproval((request) => request?.reqId === reqId ? null : request);
   });
-  // Cancel bridges from main (see src/main/ai/runtime.ts
+  // Cancel bridges from main (see packages/desktop/app/main/ai/runtime.ts
   // drainPendingForConversation + approval listener settle('cancelled')).
   // Fired when a pending approval / question is abandoned via:
   //   - the 90 s INTERACTION_TIMEOUT_MS timer (then settle('unavailable')

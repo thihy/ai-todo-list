@@ -44,7 +44,7 @@ import {
 import { WORKING_COPY_VERSION, type DocumentVersion, type DocumentVersionWorkingCopy } from '../../shared/document-versions';
 import { normalizeWebLink } from '../../shared/web-links';
 
-/** Resolver injected from src/main/index.ts so handlers don't reach back into
+/** Resolver injected from packages/desktop/app/main/index.ts so handlers don't reach back into
  *  the wiring layer. Mirrors the same closure given to MarkdownStore. */
 export type ResolveTaskDir = (todoId: ULID) => string;
 

@@ -1,5 +1,5 @@
 // Tag input — chips + a (+) affordance that opens an autocomplete popover.
-// Tag colours come from the tag catalog (src/main/tags/tag-service.ts,
+// Tag colours come from the tag catalog (packages/desktop/app/main/tags/tag-service.ts,
 // config-file backed since v35) via useTagCatalog() in useTodoListApi.ts.
 // Chips fall back to a neutral colour for legacy tags not in the catalog.
 //

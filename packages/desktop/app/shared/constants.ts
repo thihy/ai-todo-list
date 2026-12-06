@@ -69,6 +69,6 @@ export const SKILL_SUMMARIZE = 'summarize';
 export const SKILL_DATA_ANALYSIS = 'dataAnalysis';
 
 // AI tool permission tiers live in ./permission-tiers.ts (underscored tool names
-// matching the registry in src/main/ai/runtime.ts). The snake_case
+// matching the registry in packages/desktop/app/main/ai/runtime.ts). The snake_case
 // names that used to live here drifted from the registry; they were never
 // imported by any production code.

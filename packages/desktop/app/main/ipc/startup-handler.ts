@@ -10,7 +10,7 @@ import { okResult, failResult, register } from './router';
 import { startupState } from '../startup-state';
 import { logger } from '../logger';
 
-/** Hooks supplied by the caller (`src/main/index.ts`) — the closures
+/** Hooks supplied by the caller (`packages/desktop/app/main/index.ts`) — the closures
  *  need access to the runtime deps and the boot orchestrator.
  *
  *  `retryAi` is dereferenced on every call so a later reassignment
