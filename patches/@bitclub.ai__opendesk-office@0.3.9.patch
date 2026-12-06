@@ -304,3 +304,219 @@ index a78c28ceb35e41a5e6f4173b6bd86759a168eba2..d2d3e566a88bf28e08ce94c51566f4dd
    body {
      font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Hiragino Sans GB',
        'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+diff --git a/dist/sheets-main.js b/dist/sheets-main.js
+index 53e64b5be5b05d48db519b9e1331446fb80daf31..f24e4ba9cc403bdbde9a20f562e6ce5c1c7d2d41 100644
+--- a/dist/sheets-main.js
++++ b/dist/sheets-main.js
+@@ -238640,6 +238640,7 @@ async function readBasicWorkbook(buffer2) {
+   const sheets = [];
+   const sheetNamesById = {};
+   const rowOutlinesBySheet = {};
++  const worksheetLayoutsBySheet = {};
+   const styleIndexesBySheet = {};
+   const styles = await zip.has("xl/styles.xml") ? parseWorkbookStyles(await zip.readText("xl/styles.xml")) : [];
+   const sheetPattern = /<sheet\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\/?>/g;
+@@ -238668,12 +238669,14 @@ async function readBasicWorkbook(buffer2) {
+     sheetNamesById[id] = decodedName;
+     styleIndexesBySheet[id] = styleIndexes;
+     rowOutlinesBySheet[id] = parseRowOutline(worksheet);
++    worksheetLayoutsBySheet[id] = parseWorksheetLayout(worksheet);
+   }
+   if (sheets.length === 0) throw new Error("Workbook contains no readable worksheets.");
+   return {
+     snapshot: { revision: 0, sheets },
+     sheetNamesById,
+     rowOutlinesBySheet,
++    worksheetLayoutsBySheet,
+     styles,
+     styleIndexesBySheet
+   };
+@@ -240375,6 +240378,42 @@ function parseRowOutline(worksheetXml) {
+   }
+   return rows;
+ }
++function parseWorksheetLayout(worksheetXml) {
++  const columnWidths = [];
++  const columnsXml = /<cols\b[^>]*>([\s\S]*?)<\/cols>/.exec(worksheetXml)?.[1] ?? "";
++  for (const match of columnsXml.matchAll(/<col\b([^>]*?)(?:\/>|>[\s\S]*?<\/col>)/g)) {
++    const attributes2 = match[1] ?? "";
++    const startColumn = Number(readXmlAttribute2(attributes2, "min")) - 1;
++    const endColumn = Number(readXmlAttribute2(attributes2, "max")) - 1;
++    if (!Number.isInteger(startColumn) || !Number.isInteger(endColumn) || startColumn < 0 || endColumn < startColumn) {
++      continue;
++    }
++    const width = readNonnegativeNumber2(attributes2, "width");
++    const outlineLevel = Number(readXmlAttribute2(attributes2, "outlineLevel"));
++    const styleIndex = Number(readXmlAttribute2(attributes2, "style"));
++    columnWidths.push({
++      startColumn,
++      endColumn,
++      hidden: readXmlAttribute2(attributes2, "hidden") === "1",
++      ...width === null ? {} : { width },
++      ...Number.isInteger(outlineLevel) && outlineLevel >= 1 && outlineLevel <= 7 ? { outlineLevel } : {},
++      ...readXmlAttribute2(attributes2, "collapsed") === "1" ? { collapsed: true } : {},
++      ...Number.isInteger(styleIndex) && styleIndex >= 1 ? { styleIndex } : {}
++    });
++  }
++  const formatAttributes = /<sheetFormatPr\b([^>]*?)\/?>/.exec(worksheetXml)?.[1] ?? "";
++  return {
++    columnWidths,
++    defaultColumnWidth: readNonnegativeNumber2(formatAttributes, "defaultColWidth"),
++    baseColumnWidth: readNonnegativeNumber2(formatAttributes, "baseColWidth")
++  };
++}
++function readNonnegativeNumber2(attributes2, name) {
++  const raw = readXmlAttribute2(attributes2, name);
++  if (raw === void 0) return null;
++  const value = Number(raw);
++  return Number.isFinite(value) && value >= 0 ? value : null;
++}
+ function parseWorksheetCells(worksheetXml, sharedStrings, styleIndexes) {
+   const cells = {};
+   const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+@@ -249278,9 +249317,10 @@ var PortableXlsxClient = class {
+         id: sheet.id,
+         name: sheet.name,
+         ...sheetExtent(sheet.cells),
+-        columnWidths: [],
++        columnWidths: imported.worksheetLayoutsBySheet[sheet.id]?.columnWidths ?? [],
+         defaultRowHeight: null,
+-        defaultColumnWidth: null,
++        defaultColumnWidth: imported.worksheetLayoutsBySheet[sheet.id]?.defaultColumnWidth ?? null,
++        baseColumnWidth: imported.worksheetLayoutsBySheet[sheet.id]?.baseColumnWidth ?? null,
+         freeze: null,
+         hidden: false,
+         tabColor: null,
+@@ -253059,6 +253099,7 @@ function createOpenDeskOfficeSheetsHost(options) {
+   };
+ }
+ export {
++  PortableXlsxClient,
+   authorizeMcpSheetWrite,
+   createOpenDeskOfficeSheetsHost
+ };
+diff --git a/dist/vendor/packages/xlsx-gateway/src/gateway/xlsx-gateway.ts b/dist/vendor/packages/xlsx-gateway/src/gateway/xlsx-gateway.ts
+index 215ffc31f22f2499dc44a9f5c708a44987f9e96e..d7ec785f9ffdab8c1177b55e71092b8057fce78c 100644
+--- a/dist/vendor/packages/xlsx-gateway/src/gateway/xlsx-gateway.ts
++++ b/dist/vendor/packages/xlsx-gateway/src/gateway/xlsx-gateway.ts
+@@ -244,10 +244,27 @@ export interface WorkbookRowOutline {
+   readonly hidden?: boolean
+ }
+ 
++export interface ImportedWorksheetColumn {
++  readonly startColumn: number
++  readonly endColumn: number
++  readonly width?: number
++  readonly hidden: boolean
++  readonly outlineLevel?: number
++  readonly collapsed?: boolean
++  readonly styleIndex?: number
++}
++
++export interface ImportedWorksheetLayout {
++  readonly columnWidths: readonly ImportedWorksheetColumn[]
++  readonly defaultColumnWidth: number | null
++  readonly baseColumnWidth: number | null
++}
++
+ export interface ImportedXlsx {
+   readonly snapshot: WorkbookSnapshot
+   readonly sheetNamesById: Readonly<Record<string, string>>
+   readonly rowOutlinesBySheet: Readonly<Record<string, readonly WorkbookRowOutline[]>>
++  readonly worksheetLayoutsBySheet: Readonly<Record<string, ImportedWorksheetLayout>>
+   readonly styles: readonly WorkbookCellStyle[]
+   readonly styleIndexesBySheet: Readonly<Record<string, Readonly<Record<string, number>>>>
+ }
+@@ -544,6 +561,7 @@ export async function readBasicWorkbook(buffer: Buffer): Promise<ImportedXlsx> {
+   const sheets: WorksheetState[] = []
+   const sheetNamesById: Record<string, string> = {}
+   const rowOutlinesBySheet: Record<string, WorkbookRowOutline[]> = {}
++  const worksheetLayoutsBySheet: Record<string, ImportedWorksheetLayout> = {}
+   const styleIndexesBySheet: Record<string, Record<string, number>> = {}
+   const styles = (await zip.has('xl/styles.xml'))
+     ? parseWorkbookStyles(await zip.readText('xl/styles.xml'))
+@@ -576,12 +594,14 @@ export async function readBasicWorkbook(buffer: Buffer): Promise<ImportedXlsx> {
+     sheetNamesById[id] = decodedName
+     styleIndexesBySheet[id] = styleIndexes
+     rowOutlinesBySheet[id] = parseRowOutline(worksheet)
++    worksheetLayoutsBySheet[id] = parseWorksheetLayout(worksheet)
+   }
+   if (sheets.length === 0) throw new Error('Workbook contains no readable worksheets.')
+   return {
+     snapshot: { revision: 0, sheets },
+     sheetNamesById,
+     rowOutlinesBySheet,
++    worksheetLayoutsBySheet,
+     styles,
+     styleIndexesBySheet,
+   }
+@@ -3428,6 +3448,51 @@ function parseRowOutline(worksheetXml: string): WorkbookRowOutline[] {
+   return rows
+ }
+ 
++function parseWorksheetLayout(worksheetXml: string): ImportedWorksheetLayout {
++  const columnWidths: ImportedWorksheetColumn[] = []
++  const columnsXml = /<cols\b[^>]*>([\s\S]*?)<\/cols>/.exec(worksheetXml)?.[1] ?? ''
++  for (const match of columnsXml.matchAll(/<col\b([^>]*?)(?:\/>|>[\s\S]*?<\/col>)/g)) {
++    const attributes = match[1] ?? ''
++    const startColumn = Number(readXmlAttribute(attributes, 'min')) - 1
++    const endColumn = Number(readXmlAttribute(attributes, 'max')) - 1
++    if (
++      !Number.isInteger(startColumn) ||
++      !Number.isInteger(endColumn) ||
++      startColumn < 0 ||
++      endColumn < startColumn
++    ) {
++      continue
++    }
++    const width = readNonnegativeNumber(attributes, 'width')
++    const outlineLevel = Number(readXmlAttribute(attributes, 'outlineLevel'))
++    const styleIndex = Number(readXmlAttribute(attributes, 'style'))
++    columnWidths.push({
++      startColumn,
++      endColumn,
++      hidden: readXmlAttribute(attributes, 'hidden') === '1',
++      ...(width === null ? {} : { width }),
++      ...(Number.isInteger(outlineLevel) && outlineLevel >= 1 && outlineLevel <= 7
++        ? { outlineLevel }
++        : {}),
++      ...(readXmlAttribute(attributes, 'collapsed') === '1' ? { collapsed: true } : {}),
++      ...(Number.isInteger(styleIndex) && styleIndex >= 1 ? { styleIndex } : {}),
++    })
++  }
++  const formatAttributes = /<sheetFormatPr\b([^>]*?)\/?>/.exec(worksheetXml)?.[1] ?? ''
++  return {
++    columnWidths,
++    defaultColumnWidth: readNonnegativeNumber(formatAttributes, 'defaultColWidth'),
++    baseColumnWidth: readNonnegativeNumber(formatAttributes, 'baseColWidth'),
++  }
++}
++
++function readNonnegativeNumber(attributes: string, name: string): number | null {
++  const raw = readXmlAttribute(attributes, name)
++  if (raw === undefined) return null
++  const value = Number(raw)
++  return Number.isFinite(value) && value >= 0 ? value : null
++}
++
+ function parseWorksheetCells(
+   worksheetXml: string,
+   sharedStrings: readonly string[],
+diff --git a/src/xlsx-client.ts b/src/xlsx-client.ts
+index 30cdacd9ac3c7e06d68550ea58426a2b59720cf8..2f05f42c1246334c206d59851ed14586d6049578 100644
+--- a/src/xlsx-client.ts
++++ b/src/xlsx-client.ts
+@@ -239,9 +239,11 @@ export class PortableXlsxClient {
+         id: sheet.id,
+         name: sheet.name,
+         ...sheetExtent(sheet.cells),
+-        columnWidths: [],
++        columnWidths: imported.worksheetLayoutsBySheet[sheet.id]?.columnWidths ?? [],
+         defaultRowHeight: null,
+-        defaultColumnWidth: null,
++        defaultColumnWidth:
++          imported.worksheetLayoutsBySheet[sheet.id]?.defaultColumnWidth ?? null,
++        baseColumnWidth: imported.worksheetLayoutsBySheet[sheet.id]?.baseColumnWidth ?? null,
+         freeze: null,
+         hidden: false,
+         tabColor: null,
