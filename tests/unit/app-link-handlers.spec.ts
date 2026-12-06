@@ -7,7 +7,6 @@ import { LinkAppStore } from '../../packages/desktop/app/main/settings/link-app-
 import { SettingsStore } from '../../packages/desktop/app/main/settings/store';
 import { DocumentStore, LinkStore } from '../../packages/desktop/app/main/files/documents';
 import { TaskMetaStore } from '../../packages/desktop/app/main/files/task-meta';
-import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import { APP_LINK_PRESETS } from '../../packages/desktop/app/shared/app-links';
 import { registerAppLinkHandlers, registrySchemes } from '../../packages/desktop/app/main/ipc/app-link-handlers';
 import { registerDocumentHandlers } from '../../packages/desktop/app/main/ipc/document-handlers';
@@ -54,7 +53,6 @@ describe('application link IPC boundaries', () => {
     repo = new LinkAppStore(new SettingsStore(join(dir, 'userData')));
     const todosDir = join(dir, 'todos');
     const taskMeta = new TaskMetaStore(todosDir);
-    const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
     todoId = new TodoRepo(undefined, { store: taskMeta }).create({ title: '协议连接' }).id;
     registerAppLinkHandlers(repo, links);

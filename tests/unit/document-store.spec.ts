@@ -30,7 +30,6 @@ import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
 
 import { DocumentStore, LinkStore, fileVersion } from '../../packages/desktop/app/main/files/documents';
 import { TaskMetaStore } from '../../packages/desktop/app/main/files/task-meta';
-import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import { TaskFileIndex } from '../../packages/desktop/app/main/files/task-files';
 import * as paths from '../../packages/desktop/app/main/files/paths';
 import {
@@ -397,7 +396,6 @@ describe('LinkStore CRUD（schema v21）', () => {
     const todosDir = join(dir, 'todos');
     taskMeta = new TaskMetaStore(todosDir);
     repo = new TodoRepo(undefined, { store: taskMeta });
-    const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
   });
   afterEach(() => {

@@ -1310,7 +1310,7 @@ const BridgePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
 
 /** 每日计划提醒面板 — 控制 `dailyPlanReminderTime`（HH:MM）。到点且今天
  *  还没安排任何任务时，主进程会弹一次系统通知（参见
- *  src/main/notification/plan-reminder.ts）。时间的修改立即生效：调度器读
+ *  packages/desktop/app/main/notification/plan-reminder.ts）。时间的修改立即生效：调度器读
  *  settings.get() 在每次 tick 时拿最新值。 */
 const ReminderPane: React.FC<PaneProps> = ({ data, patch }) => {
   // HTML time input expects `HH:MM`。空字符串 → 退回默认 09:00（与 store DEFAULTS 一致）。

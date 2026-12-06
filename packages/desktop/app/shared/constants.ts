@@ -5,7 +5,7 @@ export const APP_NAME = 'todo-list';
 // package.json 的版本决定安装包文件名（ai-todo-list-Setup-${version}.exe），
 // 而这里决定运行时上报的版本和"检查更新"看到的版本。两者不同步会让
 // 安装包文件名和应用内显示的版本对不上。
-export const APP_VERSION = '2.0.6';
+export const APP_VERSION = '2.0.7';
 export const APP_USER_AGENT = `${APP_NAME}/${APP_VERSION}`;
 
 // User-facing brand shown in the Windows taskbar right-click menu and the
@@ -69,6 +69,6 @@ export const SKILL_SUMMARIZE = 'summarize';
 export const SKILL_DATA_ANALYSIS = 'dataAnalysis';
 
 // AI tool permission tiers live in ./permission-tiers.ts (underscored tool names
-// matching the registry in src/main/ai/runtime.ts). The snake_case
+// matching the registry in packages/desktop/app/main/ai/runtime.ts). The snake_case
 // names that used to live here drifted from the registry; they were never
 // imported by any production code.

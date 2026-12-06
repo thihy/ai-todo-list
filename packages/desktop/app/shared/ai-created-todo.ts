@@ -3,7 +3,7 @@
 // 放在 shared 而不是 main/ipc/ai-handlers.ts：这个解析只需要知道
 // result 的形状，不碰 BrowserWindow、不碰 logger。留在 main 里会连带
 // 拉进 `import { app } from 'electron'`，Vitest 环境下 app.getPath 直接
-// 抛错（src/main/logger.ts 的已知问题），纯函数因此无法单测。
+// 抛错（packages/desktop/app/main/logger.ts 的已知问题），纯函数因此无法单测。
 //
 // 两个易错点：
 //   1. 工具名是**下划线** `todo_create`，不是点号 `todo.create`。

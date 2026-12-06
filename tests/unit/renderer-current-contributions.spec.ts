@@ -30,7 +30,7 @@ describe('current renderer contribution composition', () => {
       '标签',
       '链接',
       '插件管理',
-      '快捷键',
+      'PPT 模板',
       '提醒',
       '外部访问',
       'AI 文件与技能',

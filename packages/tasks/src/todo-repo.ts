@@ -1,7 +1,7 @@
 import { TaskRepo, type TaskRepoDeps } from './task-repo.js';
 import type { TaskMetaStore } from './task-meta.js';
 
-export interface TodoRepoOptions extends TaskRepoDeps {}
+export type TodoRepoOptions = TaskRepoDeps;
 
 export class TodoRepo extends TaskRepo {
   constructor(

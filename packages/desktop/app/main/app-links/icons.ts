@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, nativeImage } from 'electron';
+import type { BrowserWindow } from 'electron';
+import { app, dialog, nativeImage } from 'electron';
 import { basename, extname } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';

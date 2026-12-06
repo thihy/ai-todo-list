@@ -285,8 +285,7 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
       const lastUserIndex = messages.findLastIndex(message => message.role === 'user');
       const turnMessages = messages.slice(lastUserIndex + 1);
       const tools = turnMessages.filter(message => message.role === 'tool');
-      const prompt = messages
-        [lastUserIndex]
+      const prompt = messages[lastUserIndex]
         ? messageText(messages[lastUserIndex]?.content)
         : '';
       let call: { name: string; arguments: Record<string, unknown> } | undefined;
@@ -543,7 +542,7 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
       }, format), { timeout: 30_000, message: label }).toBe('ready');
     };
     const ask = async (prompt: string) => {
-      const result = await win.evaluate(async ({ prompt: text, portValue }) => {
+      const result = await win.evaluate(async ({ prompt: text }) => {
         const conversation = await window.todoList.conversation.create({
           title: text,
         });

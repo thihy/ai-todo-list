@@ -69,7 +69,6 @@ async function bootstrap(): Promise<void> {
       );
     },
     log(message) {
-      // eslint-disable-next-line no-console
       console.log(`[renderer:startup] ${message}`);
     },
   });

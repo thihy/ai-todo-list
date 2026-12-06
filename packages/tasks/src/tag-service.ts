@@ -198,7 +198,7 @@ export class TagService {
 
     this.writeCatalog(nextCatalog);
 
-    let affectedTodoIds: ULID[] = [];
+    let affectedTodoIds: ULID[];
     try {
       const affected = new Set<string>();
       for (const meta of this.store.all()) {

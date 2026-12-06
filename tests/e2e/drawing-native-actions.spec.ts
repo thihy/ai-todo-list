@@ -1,9 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { installDocumentPlugin, launchApp, type AppHandle } from './helpers';
-import { DECLARED_NATIVE_ACTIONS, nativeActionGuidance } from '../../packages/contracts/src/drawing-native-actions';
 
 async function installAckRecorder(handle: AppHandle) {
   await handle.app.evaluate(({ ipcMain }) => {

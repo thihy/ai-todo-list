@@ -14,14 +14,30 @@ const nodeGlobals = {
   console: 'readonly',
   process: 'readonly',
   setTimeout: 'readonly',
+  fetch: 'readonly',
 };
 
 export default tseslint.config(
-  { ignores: ['out/**', 'dist/**', 'coverage/**', 'node_modules/**', '.codegraph/**'] },
+  {
+    ignores: [
+      '**/out/**',
+      '**/dist/**',
+      '**/coverage/**',
+      '**/node_modules/**',
+      '**/out-tsc/**',
+      '**/.codegraph/**',
+      '**/.agent-teams/**',
+      '**/.temp/**',
+      '**/test-results/**',
+      '**/playwright-report/**',
+      '**/artifacts/**',
+      '**/.claude/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['packages/desktop/app/renderer/**/*.{ts,tsx}'],
+    files: ['packages/**/src/**/*.tsx', 'packages/desktop/app/renderer/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
@@ -32,14 +48,50 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'module' },
     rules: {
+      // TypeScript already resolves globals and undefined identifiers.
+      'no-undef': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'error',
-      '@typescript-eslint/consistent-type-imports': ['error', { prefer: 'type-imports' }],
+      '@typescript-eslint/consistent-type-imports': [
+        'error',
+        { prefer: 'type-imports', disallowTypeAnnotations: false },
+      ],
+    },
+  },
+  {
+    // These modules deliberately strip or reject control characters supplied
+    // by users, so matching the control-character range is the behavior under test.
+    files: [
+      'packages/contracts/src/app-links.ts',
+      'packages/contracts/src/web-links.ts',
+      'packages/documents/src/document-paths.ts',
+      'packages/documents/src/documents.ts',
+      'packages/documents/src/inbox.ts',
+      'packages/plugin-editor-drawing/src/main/drawing-store.ts',
+      'packages/plugin-editor-mindmap/src/mind-map-export.ts',
+      'packages/tasks/src/task-paths.ts',
+    ],
+    rules: {
+      'no-control-regex': 'off',
+    },
+  },
+  {
+    // Test doubles intentionally use broad values to stand in for Electron,
+    // browser, and plugin boundaries that production code types more narrowly.
+    files: ['tests/**/*.{ts,tsx}', 'packages/**/tests/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-unsafe-function-type': 'off',
     },
   },
   {
     // Node ESM helper scripts.
-    files: ['resources/**/*.mjs'],
+    files: [
+      'resources/**/*.mjs',
+      'scripts/**/*.mjs',
+      'build/**/*.mjs',
+      'packages/**/examples/**/*.mjs',
+    ],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -53,7 +105,7 @@ export default tseslint.config(
   },
   {
     // CommonJS Electron helper scripts (run via `electron resources/...`).
-    files: ['resources/**/*.cjs'],
+    files: ['resources/**/*.cjs', 'scripts/**/*.cjs', 'build/**/*.cjs', 'packages/**/examples/**/*.cjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',

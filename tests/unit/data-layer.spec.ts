@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
 import { MarkdownStore } from '../../packages/desktop/app/main/files/markdown';
-import * as paths from '../../packages/desktop/app/main/files/paths';
 import { writeTodoJson } from '../../packages/desktop/app/main/files/rename-hooks';
 import { TaskMetaStore } from '../../packages/desktop/app/main/files/task-meta';
 

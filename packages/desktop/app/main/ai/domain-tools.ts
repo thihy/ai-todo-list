@@ -27,7 +27,7 @@ type SkillRegistry = { list(options: { cwd?: string }): Promise<Array<{ name: st
 export function registerDomainTools(
   tools: { register(def: unknown): () => void },
 
-  defineTool: (d: any) => unknown,
+  defineTool: (d: unknown) => unknown,
   deps: DomainToolDeps,
   ctx: ToolServices,
 ): () => void {

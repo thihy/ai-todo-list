@@ -55,7 +55,7 @@ export interface PersistedSettings {
   pptTemplatePath: string | null;
   /** 「今日待办」 reminder time (HH:MM, 24h). When the clock matches and the
    *  user hasn't planned any tasks for today, the main process fires an OS
-   *  notification (see src/main/notification/plan-reminder.ts). Default
+   *  notification (see packages/desktop/app/main/notification/plan-reminder.ts). Default
    *  09:00 — a gentle morning nudge. */
   dailyPlanReminderTime: string;
   /** Last day the startup guide was either shown or skipped/completed,
@@ -85,7 +85,7 @@ export interface PersistedSettings {
    *  launch). Manual "检查更新" still works — that path is the user's
    *  explicit opt-in and is unaffected. Defaults to true so existing
    *  installs keep their auto-update behaviour. Read by
-   *  `src/main/updates/updater.ts#setUpAutoUpdater` at boot and by
+   *  `packages/desktop/app/main/updates/updater.ts#setUpAutoUpdater` at boot and by
    *  `applyAutoUpdatePreference` for runtime toggling. */
   autoUpdate: boolean;
   /** AI 助手「对话列表」容量上限：未归档对话超过此数时，新建会自动物理

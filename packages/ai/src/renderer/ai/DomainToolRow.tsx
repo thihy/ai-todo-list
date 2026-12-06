@@ -175,7 +175,7 @@ function toCardModels(
   }
 }
 
-export const DomainToolRow: React.FC<{
+interface DomainToolRowProps {
   callId?: string
   toolName: string
   /** Human-readable title supplied by the MCP/plugin tool definition. */
@@ -207,7 +207,9 @@ export const DomainToolRow: React.FC<{
    * `state` is provided it takes precedence.
    */
   running?: boolean | undefined
-}> = (props) => {
+}
+
+const StandardDomainToolRow: React.FC<DomainToolRowProps> = (props) => {
   const {
     callId,
     toolName,
@@ -221,14 +223,6 @@ export const DomainToolRow: React.FC<{
     state,
     running,
   } = props
-  const ToolPresentation = useToolPresentation(toolName)
-  if (ToolPresentation) {
-    return (
-      <Suspense fallback={<div role="status">加载插件工具界面…</div>}>
-        <ToolPresentation {...props} />
-      </Suspense>
-    )
-  }
   const outputRecorded = resultKnown ?? result != null;
   const outputHint = state === 'running' || running
     ? '等待工具返回…'
@@ -357,4 +351,16 @@ export const DomainToolRow: React.FC<{
       diagnosticsText={!argsKnown || state === 'missing-result' || (!outputRecorded && state !== 'running' && !running) ? JSON.stringify({ toolName: toolName || '未记录', callId: callId || '未记录', state: state ?? 'missing-result', argsKnown, resultKnown: outputRecorded, ok, missing: [...(!argsKnown ? ['工具调用事件 / 输入参数未记录'] : []), ...(!outputRecorded || state === 'missing-result' ? ['未收到工具结果；不能据此判断命令成功或失败，也不应自动重跑可能产生副作用的命令'] : [])] }, null, 2) : undefined}
     />
   )
+}
+
+export const DomainToolRow: React.FC<DomainToolRowProps> = (props) => {
+  const ToolPresentation = useToolPresentation(props.toolName)
+  if (ToolPresentation) {
+    return (
+      <Suspense fallback={<div role="status">加载插件工具界面…</div>}>
+        <ToolPresentation {...props} />
+      </Suspense>
+    )
+  }
+  return <StandardDomainToolRow {...props} />
 }

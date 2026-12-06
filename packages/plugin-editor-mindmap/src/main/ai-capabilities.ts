@@ -7,7 +7,7 @@ import {
   mindMapToolDescriptors,
 } from '../protocol/index.js';
 
-export interface MindMapAICapabilityDependencies extends MindMapToolDependencies {}
+export type MindMapAICapabilityDependencies = MindMapToolDependencies;
 
 export function createMindMapMcpContribution(
   dependencies: MindMapAICapabilityDependencies,

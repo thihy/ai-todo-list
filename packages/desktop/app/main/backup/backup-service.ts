@@ -131,7 +131,7 @@ export function buildManifest(opts: {
  *  备份清单要如实报告附件数量 —— 数磁盘上的文件最贴近备份内容）。 */
 function countAttachmentFiles(todosDir: string): number {
   let total = 0;
-  let taskDirs: string[] = [];
+  let taskDirs: string[];
   try {
     taskDirs = readdirSync(todosDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

@@ -14,7 +14,6 @@ import {
 import type { DomainToolDeps } from '../../packages/desktop/app/main/ai/domain-types';
 import { AIContributionHost } from '@ai-todo/ai';
 import { TaskMetaStore } from '../../packages/desktop/app/main/files/task-meta';
-import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import { APP_LINK_PRESETS, renderAppLink, validateApplication } from '../../packages/desktop/app/shared/app-links';
 import { tierFor } from '../../packages/desktop/app/shared/permission-tiers';
 import { presentToolCall } from '../../packages/desktop/app/shared/tool-presentation';
@@ -51,7 +50,6 @@ describe('application tools exposed through the real SDK adapter', () => {
     settings = new SettingsStore(settingsDir);
     allowed = true;
     vi.clearAllMocks();
-    const directories = new TaskDirectoryStore(todosDir, taskMeta);
     links = new LinkStore(taskMeta);
     const deps = {
       repo,

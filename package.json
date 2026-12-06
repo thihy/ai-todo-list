@@ -26,7 +26,7 @@
     "check:packages": "pnpm typecheck:packages && pnpm test:packages && pnpm check:boundaries",
     "pretypecheck": "pnpm --dir packages/pet-agent build",
     "lint": "eslint . --ext .ts,.tsx,.mjs,.cjs",
-    "format": "prettier --write \"src/**/*.{ts,tsx,md,json}\"",
+    "format": "prettier --write \"{packages,tests,resources,scripts,build}/**/*.{ts,tsx,js,mjs,cjs,css,html,md,json,yaml,yml}\" \"*.{ts,js,mjs,cjs,json,md,yaml,yml}\"",
     "test": "vitest run",
     "test:packages": "pnpm -r --filter \"./packages/*\" run test",
     "test:watch": "vitest",

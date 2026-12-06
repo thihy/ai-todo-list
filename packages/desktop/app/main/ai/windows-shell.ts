@@ -86,13 +86,20 @@ async function existingLocalDirectories(paths: string[]): Promise<string[]> {
   return available.filter(path => path !== null);
 }
 
-/** Windows drive letters are the only stable proxy for the local read scope. */
+/** Existing volume roots plus the local profile and temp roots bound broad reads. */
 export function windowsReadableRoots(): string[] {
   if (process.platform !== 'win32') return [];
-  return 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const driveRoots = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
     .split('')
     .map(letter => `${letter}:\\`)
     .filter(root => existsSync(root));
+  const userProfile = process.env.USERPROFILE;
+  const temporaryDirectory = process.env.TEMP || process.env.TMP;
+  return [...new Set([
+    ...(userProfile && existsSync(userProfile) ? [userProfile] : []),
+    ...(temporaryDirectory && existsSync(temporaryDirectory) ? [temporaryDirectory] : []),
+    ...driveRoots,
+  ])];
 }
 
 export function powerShellPath(): string {
@@ -185,7 +192,6 @@ export function createWindowsShellOperations(config: WindowsShellOptions): Power
       const optionalRootKeys = new Set(optionalRoots.map(path => resolve(path).toLowerCase()));
       const extraWritePaths = policy.allowWrite
         ? await writableDirectories(policy.writableDirectories ?? [], [
-            ...readonlyPaths.filter(path => !optionalRootKeys.has(resolve(path).toLowerCase())),
             ...(policy.protectedWritePaths ?? []),
           ])
         : [];

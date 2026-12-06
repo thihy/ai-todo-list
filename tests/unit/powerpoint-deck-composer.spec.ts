@@ -256,9 +256,10 @@ describe('PPT Master deck composer', () => {
       currentBytes: styledTemplate.bytes,
       currentRevision: styledTemplate.revision.after,
       expectedRevision: styledTemplate.revision.after,
-      program: `deck.addSlide();
+      program: `const layout = deck.slide(0).inspect().layout;
+        deck.addSlide({ layout });
         const title = deck.slide(1).findOne({ role: 'ctrTitle' });
-        if (!title) return null;
+        if (!title) return { missingTitle: true };
         title.update({ text: '手工标题' });
         return null;`,
     });

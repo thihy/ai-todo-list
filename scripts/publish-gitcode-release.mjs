@@ -54,7 +54,7 @@ async function api(token, route, init = {}) {
   const url = `${API}${route}${route.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`;
   const response = await fetch(url, init);
   const text = await response.text();
-  let payload = null;
+  let payload;
   try { payload = text ? JSON.parse(text) : null; } catch { payload = text; }
   if (!response.ok) {
     const detail = typeof payload === 'string' ? payload : JSON.stringify(payload);
@@ -78,7 +78,7 @@ async function ensureRelease(token, repo, tag, notes, prerelease) {
     // 创建接口会对正文做内容审核，完整正文有时会被误判拦下（报错文案说
     // 「名称存在违规内容」，实际查的是 body）。先用一句最小正文把 release
     // 建出来，完整正文走 PATCH —— PATCH 走的是另一条校验路径，能过。
-    const created = await api(token, `/repos/${repo}/releases`, {
+    await api(token, `/repos/${repo}/releases`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

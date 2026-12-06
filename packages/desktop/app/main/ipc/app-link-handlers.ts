@@ -4,7 +4,7 @@ export { registrySchemes } from '../app-links/discovery';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { register, okResult } from './router';
 import { broadcastDataChanged } from './broadcast';
-import { LinkAppStore } from '../settings/link-app-store';
+import type { LinkAppStore } from '../settings/link-app-store';
 import type { LinkStore } from '../files/documents';
 import { directAppLinkScheme, parseLinkConfig, renderAppLink, validateApplication } from '../../shared/app-links';
 import { extractAppIcon, listInstalledApplications } from '../app-links/icons';

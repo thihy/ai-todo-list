@@ -272,7 +272,7 @@ export interface AISettings {
   logLevel: LogLevel;
 }
 
-/** Main 进程 logger 阈值等级。值对应 src/main/logger.ts 的 LEVELS 映射：
+/** Main 进程 logger 阈值等级。值对应 packages/desktop/app/main/logger.ts 的 LEVELS 映射：
  *  debug=10 / info=20 / warn=30 / error=40，数值越小越啰嗦。
  *  渲染端控件的下拉选项直接用这个字符串字面量。 */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';

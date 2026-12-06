@@ -574,7 +574,6 @@ export const TodoEditorPane: React.FC<{
               onClick={() => {
                 void window.todoList.app.openTaskDir(todo.id).then((res) => {
                   if (!res.ok) {
-                    // eslint-disable-next-line no-alert
                     alert(`打开目录失败：${res.message ?? res.code ?? '未知错误'}`);
                   }
                 });

@@ -74,7 +74,10 @@ export default defineConfig({
     build: {
       rollupOptions: {
         external: [/^@bitclub\.ai\/opendesk-office\//],
-        input: { index: resolve('src/main/index.ts'), 'office-host': officeHost },
+        input: {
+          index: resolve('packages/desktop/app/main/index.ts'),
+          'office-host': officeHost,
+        },
       },
     },
   },
@@ -89,7 +92,10 @@ export default defineConfig({
     // the preload actually runs.
     build: {
       rollupOptions: {
-        input: { index: resolve('src/preload/index.ts'), ...officePreloads },
+        input: {
+          index: resolve('packages/desktop/app/preload/index.ts'),
+          ...officePreloads,
+        },
         output: {
           format: 'cjs',
           entryFileNames: '[name].cjs',
