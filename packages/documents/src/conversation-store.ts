@@ -127,7 +127,7 @@ export class ConversationStore {
   reindex(): void {
     this.index.clear();
     this.byTodo.clear();
-    let entries: string[] = [];
+    let entries: string[];
     try {
       entries = readdirSync(this.root, { withFileTypes: true })
         .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))

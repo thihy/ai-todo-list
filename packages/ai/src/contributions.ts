@@ -242,7 +242,7 @@ export class AIContributionHost {
       context,
     };
 
-    let allowed = false;
+    let allowed: boolean;
     try {
       allowed = PERMISSION_TIERS.has(tool.permissionTier) &&
         await this.authorizeTool(permissionRequest);

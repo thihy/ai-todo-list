@@ -16,7 +16,6 @@ import { join } from 'node:path';
 import { TodoRepo } from '../../packages/desktop/app/main/files/todo-repo';
 import { renameTaskDir, writeTodoJson } from '../../packages/desktop/app/main/files/rename-hooks';
 import * as paths from '../../packages/desktop/app/main/files/paths';
-import { TaskDirectoryStore } from '../../packages/desktop/app/main/files/task-directories';
 import { TaskMetaStore } from '../../packages/desktop/app/main/files/task-meta';
 
 describe('renameTaskDir', () => {

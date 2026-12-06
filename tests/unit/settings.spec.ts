@@ -38,7 +38,7 @@ describe('SettingsStore', () => {
   });
   it('drops retired outside-read controls while keeping writable sandbox directories', () => {
     const writable = join(dir, 'writable');
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({
+    writeFileSync(configPath(), JSON.stringify({
       externalFileAccess: 'deny',
       externalReadDirs: [dir],
       sandboxReadDirs: [dir],
@@ -50,7 +50,7 @@ describe('SettingsStore', () => {
     expect(reloaded.get()).not.toHaveProperty('sandboxReadDirs');
     expect(reloaded.get().sandboxWriteDirs).toEqual([writable]);
     reloaded.patch({ streaming: false });
-    const saved = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    const saved = JSON.parse(readFileSync(configPath(), 'utf8'));
     expect(saved).not.toHaveProperty('externalFileAccess');
     expect(saved).not.toHaveProperty('externalReadDirs');
     expect(saved).not.toHaveProperty('sandboxReadDirs');

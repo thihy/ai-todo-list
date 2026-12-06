@@ -144,7 +144,7 @@ describe('task package storage', () => {
     const store = new TaskMetaStore(todosDir);
     const repo = new TodoRepo(undefined, { store });
     const todo = repo.create({ title: '处理中' });
-    let now = 1_700_000_000_000;
+    const now = 1_700_000_000_000;
     const changed = (): void => undefined;
 
     new TaskWorkService(store, changed, () => now).command(todo.id, 'start');

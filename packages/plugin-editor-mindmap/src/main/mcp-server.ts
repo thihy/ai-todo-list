@@ -15,7 +15,7 @@ import {
   readMindMapSuggestions,
 } from '../protocol/index.js';
 
-export interface MindMapMcpDependencies extends MindMapToolDependencies {}
+export type MindMapMcpDependencies = MindMapToolDependencies;
 
 const response = (value: unknown, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],

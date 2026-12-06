@@ -29,7 +29,7 @@ import type { TaskMetaStore } from '../files/task-meta';
 import * as gitHistory from '../git-history';
 import type { ULID } from '../../shared/todo-types';
 import { logger } from '../logger';
-import { LinkAppStore } from '../settings/link-app-store';
+import type { LinkAppStore } from '../settings/link-app-store';
 import { directAppLinkSchema, directAppLinkScheme, recognizeAppLink, renderAppLink } from '../../shared/app-links';
 import { dialog, BrowserWindow, shell } from 'electron';
 import {
@@ -335,6 +335,7 @@ export function registerDocumentHandlers(
         } catch (error) {
           throw new Error(
             `${basename(path)}：${error instanceof Error ? error.message : String(error)}`,
+            { cause: error },
           );
         }
       }

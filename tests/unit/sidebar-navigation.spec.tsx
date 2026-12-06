@@ -8,7 +8,7 @@ vi.mock('../../packages/desktop/app/renderer/components/PlanGuideModal', () => (
 vi.mock('../../packages/desktop/app/renderer/hooks/useTodoListApi', () => ({ useTodos: () => ({ data: [
   { plannedFor: '2026-11-02' }, { plannedFor: null }, { plannedFor: '2026-11-01' },
 ] }) }));
-it('显示真实分区数量并复用筛选、设置与宠物切换', async () => {
+it('显示任务数量并复用筛选、设置与宠物切换', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const host = document.createElement('div');
   document.body.append(host);
@@ -18,9 +18,9 @@ it('显示真实分区数量并复用筛选、设置与宠物切换', async () =
   Object.assign(window, { todoList: { pet: { configure, snapshot } } });
   try {
     act(() => root.render(<Sidebar listFilter={{ kind: 'all' }} onSelectFilter={select} onOpenSettings={settings} />));
-    expect([...host.querySelectorAll('.sidebar__count')].map(e => e.textContent)).toEqual(['1', '2', '3']);
-    act(() => host.querySelector<HTMLButtonElement>('[aria-label="今日"]')!.click());
-    expect(select).toHaveBeenCalledWith({ kind: 'today' });
+    expect([...host.querySelectorAll('.sidebar__count')].map(e => e.textContent)).toEqual(['3']);
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="任务"]')!.click());
+    expect(select).toHaveBeenCalledWith({ kind: 'all' });
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="设置"]')!.click());
     expect(settings).toHaveBeenCalledOnce();
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="显示 / 隐藏桌宠"]')!.click());

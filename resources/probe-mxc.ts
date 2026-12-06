@@ -31,7 +31,7 @@ if (!support.availableMethods.includes('processcontainer')) {
   const operations = createWindowsShellOperations({
     workspace, tempRoot: join(root, 'temp'),
     onIsolationTier: tier => { selectedTier = tier; },
-    policy: () => ({ allowWrite, readAllFiles: true, readonlyPaths: [join(root, 'missing-skill-root')], writableDirectories: [writable], networkMode }),
+    policy: () => ({ allowWrite, readAllFiles: true, readonlyPaths: [root, join(root, 'missing-skill-root')], writableDirectories: [writable], networkMode }),
   });
   const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
   const execute = async (command: string, timeout = 15, signal?: AbortSignal) => {

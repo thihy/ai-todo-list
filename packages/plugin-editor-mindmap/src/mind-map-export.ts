@@ -10,7 +10,7 @@ export type MindMapExportFormat = 'png' | 'svg' | 'pdf' | 'md' | 'opml' | 'xmind
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
 function markdownPlain(text: string): string {
-  return text.replace(/[\\`*_{}\[\]<>()#+.!|~&-]/g, '\\$&');
+  return text.replace(/[\\`*_{}[\]<>()#+.!|~&-]/g, '\\$&');
 }
 
 export function mindMapMarkdown(tree: MindMapNode): string {

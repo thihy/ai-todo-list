@@ -47,6 +47,6 @@ it('finds the bare imports Excalidraw relies on', () => {
 
 it('keeps the renderer config wired to the shared dependency list', () => {
   const config = readFileSync('electron.vite.config.ts', 'utf8');
-  expect(config).toContain("exclude: ['@excalidraw/excalidraw']");
+  expect(config).toMatch(/exclude:\s*\[[\s\S]*?['"]@excalidraw\/excalidraw['"][\s\S]*?\],/);
   expect(config).toContain('include: [...EXCALIDRAW_CJS_RUNTIME_DEPS]');
 });

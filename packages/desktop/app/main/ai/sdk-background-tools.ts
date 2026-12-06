@@ -1,6 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { BackgroundJobRegistry } from './background-jobs';
+import type { BackgroundJobRegistry } from './background-jobs';
 
 // SDK registries contain heterogeneous tool schemas and result details.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

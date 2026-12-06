@@ -1,4 +1,4 @@
-import {
+import type {
   mindMapLayouts,
   mindMapThemes,
 } from './mind-map-appearance-options.js';

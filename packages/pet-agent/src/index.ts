@@ -198,7 +198,13 @@ export class PetAgent {
           this.options.repository.update(state => {
             const r = state.outbox[receipt.notice.id]; r.attempts++; r.error = String(error); r.nextAt = this.now() + Math.min(60000, 1000 * 2 ** r.attempts);
           });
-          for (const listener of this.listeners) { try { listener({ type: 'delivery.failed', notice: receipt.notice, error: String(error) }); } catch {} }
+          for (const listener of this.listeners) {
+            try {
+              listener({ type: 'delivery.failed', notice: receipt.notice, error: String(error) });
+            } catch {
+              // A diagnostic listener must not interrupt outbox retries.
+            }
+          }
         }
       }
     } finally {

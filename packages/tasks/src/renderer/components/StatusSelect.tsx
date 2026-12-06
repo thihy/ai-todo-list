@@ -126,7 +126,6 @@ export const StatusSelect: React.FC<{
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, variant, pos]);
 
   // Close on outside click / Escape. The menu is portalled out of the trigger

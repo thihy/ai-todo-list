@@ -33,14 +33,15 @@ describe('conversation-owned native jobs', () => {
     await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce());
   });
   it('does not claim cancellation until cleanup settles and leaves another conversation running', async () => {
-    let cleaned!: () => void; let release!: () => void;
+    let release!: () => void;
     const cleanup = new Promise<void>(resolve => { release = resolve; });
+    const cleaned = vi.fn();
     const jobs = new BackgroundJobRegistry();
     const a = jobs.start('a', 'pwsh', (signal, update) => new Promise<JobResult>(resolve => {
       signal.addEventListener('abort', () => { void cleanup.then(() => { update(result('cleaned')); cleaned(); resolve(result('cleaned')); }); });
     }));
     const b = jobs.start('b', 'pwsh', signal => new Promise<JobResult>(resolve => { signal.addEventListener('abort', () => resolve(result('b stopped'))); }));
-    cleaned = vi.fn(); await Promise.resolve();
+    await Promise.resolve();
     const stopping = jobs.stopConversation('a');
     expect(jobs.list('a')[0]!.status).toBe('stopping');
     expect((await jobs.wait(a.id, 'a', 1)).status).toBe('stopping');

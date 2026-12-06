@@ -8,7 +8,7 @@ import { installDocumentPlugin, launchApp } from './helpers';
 
 const suggestion = '更新文档内容';
 const test = base.extend<{ versionModel: { url: string; requests: string[] } }>({
-  versionModel: async ({}, use) => {
+  versionModel: async (_fixtures, use) => {
     const requests: string[] = [];
     const server = createServer(async (request, response) => {
       if (request.method !== 'POST') { response.end(JSON.stringify({ data: [] })); return; }
