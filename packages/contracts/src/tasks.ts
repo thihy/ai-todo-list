@@ -113,6 +113,8 @@ export interface TaskDirectAppLink {
   icon: string;
 }
 
+export type LocalLinkKind = 'file' | 'directory';
+
 export interface Todo {
   workSession?: TaskWorkSession;
   workEvents?: TaskWorkEvent[];
@@ -233,6 +235,7 @@ export interface TaskFileEntry {
 export interface TodoLink {
   appLink?: TaskAppLinkSnapshot | null;
   directAppLink?: TaskDirectAppLink;
+  localKind?: LocalLinkKind;
   id: ULID;
   todoId: ULID;
   title: string | null;

@@ -306,7 +306,7 @@ export interface TodoListApi {
     export(id: string): Promise<IpcResponse<'drawing.export'>>;
   };
   link: {
-    pickFile(): Promise<IpcResponse<'link.pickFile'>>;
+    pickFile(kind?: import('./index.js').LocalLinkKind): Promise<IpcResponse<'link.pickFile'>>;
     openLocal(id: string, action: 'open' | 'reveal'): Promise<IpcResponse<'link.openLocal'>>;
     openWeb(url: string): Promise<IpcResponse<'link.openWeb'>>;
     /** A task's saved links. Links live in their own table — they have no

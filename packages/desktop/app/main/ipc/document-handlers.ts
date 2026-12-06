@@ -510,14 +510,18 @@ export function registerDocumentHandlers(
     }
   });
 
-  register('link.pickFile', async (event) => {
+  register('link.pickFile', async (event, req) => {
     try {
+      const localKind = req?.kind === 'directory' ? 'directory' : 'file';
       const owner = BrowserWindow.fromWebContents(event.sender);
-      const options = { title: '选择本地文件链接', properties: ['openFile'] as Array<'openFile'> };
+      const options = {
+        title: localKind === 'directory' ? '选择本地目录链接' : '选择本地文件链接',
+        properties: [localKind === 'directory' ? 'openDirectory' : 'openFile'] as Array<'openFile' | 'openDirectory'>,
+      };
       const selected = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
       if (selected.canceled || !selected.filePaths[0]) return okResult(null);
       const path = selected.filePaths[0];
-      return okResult({ url: pathToFileURL(path).href, title: basename(path) });
+      return okResult({ url: pathToFileURL(path).href, title: basename(path), localKind });
     } catch (error) { return failResult('file_select_failed', (error as Error).message); }
   });
 
@@ -535,9 +539,10 @@ export function registerDocumentHandlers(
   register('link.openLocal', async (_event, req) => {
     try {
       const link = links.get(req.id);
-      if (!link || !link.url.startsWith('file:')) throw new Error('不是本地文件链接');
+      if (!link || !link.url.startsWith('file:')) throw new Error('不是本地文件或目录链接');
       const path = fileURLToPath(link.url);
-      if (!statSync(path).isFile()) throw new Error('本地文件不存在或已移动');
+      const stat = statSync(path);
+      if (!stat.isFile() && !stat.isDirectory()) throw new Error('本地文件或目录不存在或已移动');
       if (req.action === 'reveal') shell.showItemInFolder(path);
       else if (req.action === 'open') {
         const error = await shell.openPath(path);
@@ -566,7 +571,8 @@ export function registerDocumentHandlers(
       }
       const url = snapshot ? renderAppLink(snapshot.template, snapshot.app.scheme, snapshot.parameters) : req.url;
       if (!snapshot && !/^(https?|file):/i.test(url)) directAppLinkScheme(url);
-      const link = links.add(req.todoId, url, req.title || snapshot?.template.name || (direct ? url : null), req.description ?? null, snapshot, direct);
+      const localKind = req.localKind === 'file' || req.localKind === 'directory' ? req.localKind : undefined;
+      const link = links.add(req.todoId, url, req.title || snapshot?.template.name || (direct ? url : null), req.description ?? null, snapshot, direct, localKind);
       const usedAppId = snapshot?.app.id ?? recognizedAppId;
       if (usedAppId) appLinks?.used(usedAppId);
       broadcastDataChanged('content');

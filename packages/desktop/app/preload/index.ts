@@ -157,7 +157,7 @@ const api: TodoListApi = {
   link: {
     update: (req) => invoke('link.update', req),
     openApp: (id) => invoke('link.openApp', { id }),
-    pickFile: () => invoke('link.pickFile', {}),
+    pickFile: (kind) => invoke('link.pickFile', kind ? { kind } : {}),
     openLocal: (id, action) => invoke('link.openLocal', { id, action }),
     openWeb: (url) => (
       navigator as Navigator & {

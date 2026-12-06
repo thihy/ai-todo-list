@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -312,6 +312,25 @@ describe('local document and link IPC', () => {
     expect(harness.open).toHaveBeenCalledWith(path);
     expect((await call('link.openLocal', { id: link.id, action: 'reveal' })).ok).toBe(true);
     expect(harness.reveal).toHaveBeenCalledWith(path);
+    const directory = join(root, '资料目录');
+    mkdirSync(directory);
+    harness.pick.mockResolvedValueOnce({ canceled: false, filePaths: [directory] });
+    const selectedDirectory = await call('link.pickFile', { kind: 'directory' });
+    expect(harness.pick).toHaveBeenLastCalledWith(expect.objectContaining({ properties: ['openDirectory'] }));
+    expect(selectedDirectory.data).toMatchObject({
+      url: pathToFileURL(directory).href,
+      title: '资料目录',
+      localKind: 'directory',
+    });
+    const directoryLink = await call('link.add', {
+      todoId: taskId,
+      url: selectedDirectory.data.url,
+      title: selectedDirectory.data.title,
+      localKind: selectedDirectory.data.localKind,
+    });
+    expect(directoryLink.data.localKind).toBe('directory');
+    expect((await call('link.openLocal', { id: directoryLink.data.id, action: 'open' })).ok).toBe(true);
+    expect(harness.open).toHaveBeenLastCalledWith(directory);
     // 链接记录住在任务目录的 todo.json 里（v36 起），但它不是文档 ——
     // 目录里除了 todo.json 不该多出任何文件。
     expect(readdirSync(taskDir)).toEqual(['todo.json']);
