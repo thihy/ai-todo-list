@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
@@ -71,6 +71,17 @@ test('local documents refresh current contents and import through a dialog', asy
     await expect(handle.win.getByRole('menuitem', { name: '在文件夹中显示', exact: true })).toBeVisible();
     await expect(handle.win.getByRole('menuitem', { name: '删除链接', exact: true })).toBeVisible();
     await expect(handle.win.getByRole('menuitem', { name: '复制链接', exact: true }).locator('svg')).toBeVisible();
+    await handle.win.keyboard.press('Escape');
+    const directory = join(sources, '资料目录');
+    mkdirSync(directory);
+    await handle.app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+    }, directory);
+    await handle.win.getByRole('button', { name: '添加链接', exact: true }).click();
+    await handle.win.getByRole('tab', { name: '本地目录', exact: true }).click();
+    await handle.win.getByRole('button', { name: '选择本地目录链接', exact: true }).click();
+    await handle.win.getByRole('button', { name: '保存', exact: true }).last().click();
+    await expect(handle.win.getByRole('link', { name: '资料目录', exact: true })).toBeVisible();
     expect(taskFiles()).toEqual(beforeLinks);
     // Exercise webUtils across the real context bridge with a genuine File.
     const result = await handle.win.evaluate(() => {

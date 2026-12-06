@@ -73,6 +73,7 @@ const LinksView: React.FC<{ todoId: string }> = ({ todoId }) => {
         description: vals.description || null,
         appLink: vals.appLink,
         directAppLink: vals.directAppLink,
+        localKind: vals.localKind,
       });
       if (!res.ok) throw new Error(res.message ?? '添加链接失败');
       await refresh();
@@ -108,6 +109,7 @@ const LinkRow: React.FC<{ link: TodoLink; onChanged: () => Promise<void> }> = ({
   const [editing, setEditing] = useState(false);
   const menuAnchor = useRef<HTMLDivElement>(null);
   const isLocal = /^file:/i.test(link.url);
+  const isDirectory = link.localKind === 'directory';
   const isWeb = /^https?:/i.test(link.url) && !link.directAppLink;
   const isApplication = !isLocal && !/^https?:/i.test(link.url);
   const run = async (action: () => Promise<unknown>) => {
@@ -125,7 +127,7 @@ const LinkRow: React.FC<{ link: TodoLink; onChanged: () => Promise<void> }> = ({
     title={link.url}
   >
     <div className="links-view__main">
-      {link.directAppLink ? <AppLinkIcon value={link.directAppLink.icon} size={16} /> : <IconLink size={14} />}
+      {link.directAppLink ? <AppLinkIcon value={link.directAppLink.icon} size={16} /> : isDirectory ? <IconFolder size={14} /> : <IconLink size={14} />}
       {isApplication ? <button type="button" className="links-view__url links-view__app-action" onClick={() => void run(open)}>
         {link.title || link.url}
       </button> : isLocal ? <a className="links-view__url" href={link.url} target="_blank" rel="noreferrer" title={link.url}
@@ -148,7 +150,7 @@ const LinkRow: React.FC<{ link: TodoLink; onChanged: () => Promise<void> }> = ({
               setEditing(true);
             }}><IconPencil size={15} />编辑链接</button>}
             {isLocal && <button type="button" role="menuitem" onClick={() => void run(() => open('reveal'))}>
-              <IconFolder size={15} />在文件夹中显示
+              <IconFolder size={15} />{isDirectory ? '打开所在位置' : '在文件夹中显示'}
             </button>}
             <button type="button" role="menuitem" onClick={() => void run(() => navigator.clipboard.writeText(link.url))}>
               <IconCopy size={15} />复制链接

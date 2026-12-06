@@ -7,6 +7,7 @@ import type {
   DocumentFileType,
   DocumentKind,
   DocumentVersionCodec,
+  LocalLinkKind,
   TaskAppLinkSnapshot,
   TaskDirectAppLink,
   TaskFileEntry,
@@ -335,6 +336,7 @@ export class LinkStore<
     description?: string | null,
     appLink?: TaskAppLinkSnapshot | null,
     directAppLink?: TaskDirectAppLink,
+    localKind?: LocalLinkKind,
   ): TodoLink {
     const id = newId();
     const now = Date.now();
@@ -348,6 +350,7 @@ export class LinkStore<
       updatedAt: now,
       appLink: appLink ?? null,
       ...(directAppLink ? { directAppLink } : {}),
+      ...(localKind ? { localKind } : {}),
     };
     this.store.update(todoId, (meta) => {
       meta.links.push(link);

@@ -11,6 +11,7 @@ import type {
   DrawingMeta,
   GitHistoryEntry,
   InboxAttachment,
+  LocalLinkKind,
   ProgressLogEntry,
   SearchFilters,
   TagDef,
@@ -126,7 +127,7 @@ export interface DocumentImportReq {
 // never an error, so the user can still type the fields manually.
 
 export interface LinkListReq { todoId: ULID }
-export interface LinkAddReq { todoId: ULID; title?: string | null; url: string; description?: string | null; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput }
+export interface LinkAddReq { todoId: ULID; title?: string | null; url: string; description?: string | null; appLink?: AppLinkInput; directAppLink?: DirectAppLinkInput; localKind?: LocalLinkKind }
 export interface LinkRemoveReq { id: ULID }
 export interface LinkFetchMetaReq { url: string }
 export interface LinkFetchMetaRes {
@@ -636,7 +637,7 @@ export interface IpcRegistry {
   'appLink.import': IpcChannel<void, IpcResult<LinkAppEntry[] | null>>;
   'appLink.export': IpcChannel<{ id: string }, IpcResult<boolean>>;
   'appLink.test': IpcChannel<{ application: LinkApplication; templateId: string; parameters: Record<string, string> }, IpcResult<void>>;
-  'link.pickFile': IpcChannel<Record<string, never>, IpcResult<{ url: string; title: string } | null>>;
+  'link.pickFile': IpcChannel<{ kind?: LocalLinkKind }, IpcResult<{ url: string; title: string; localKind: LocalLinkKind } | null>>;
   'link.openLocal': IpcChannel<{ id: string; action: 'open' | 'reveal' }, IpcResult<void>>;
   'link.openWeb': IpcChannel<{ url: string }, IpcResult<void>>;
   'link.add': IpcChannel<LinkAddReq, IpcResult<TodoLink>>;

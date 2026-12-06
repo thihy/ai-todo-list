@@ -23,6 +23,7 @@ import type {
   LinkApplication,
   LinkAppEntry,
   LinkDiscovery,
+  LocalLinkKind,
   PetAnimationInput,
   PetConfigureInput,
   PetSendInput,
@@ -203,6 +204,7 @@ export interface RendererTodoListApi {
       description?: string | null;
       appLink?: AppLinkInput;
       directAppLink?: DirectAppLinkInput;
+      localKind?: LocalLinkKind;
     }): Promise<RendererIpcResult<TodoLink>>;
     update(
       input: { id: string; title: string; description: string } & (
@@ -214,7 +216,7 @@ export interface RendererTodoListApi {
     openApp(id: string): Promise<RendererIpcResult<void>>;
     openLocal(id: string, action: 'open' | 'reveal'): Promise<RendererIpcResult<void>>;
     openWeb(url: string): Promise<RendererIpcResult>;
-    pickFile(): Promise<RendererIpcResult<{ url: string; title: string } | null>>;
+    pickFile(kind?: LocalLinkKind): Promise<RendererIpcResult<{ url: string; title: string; localKind: LocalLinkKind } | null>>;
     fetchMeta(
       url: string,
     ): Promise<RendererIpcResult<{ title: string; description: string; resolvedUrl: string }>>;
