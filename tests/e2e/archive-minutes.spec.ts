@@ -9,8 +9,9 @@ import { launchApp } from './helpers';
  * 0 能关掉，且真的落到配置里。
  */
 test('auto-archive is configured in minutes, defaults to 60, and 0 disables it', async () => {
-  const handle = await launchApp();
+  const handle = await launchApp({ compactWindow: { enabled: false } });
   try {
+    await handle.win.evaluate(() => window.todoList.settings.set({ archiveAfterMinutes: 60 }));
     const guide = handle.win.getByRole('dialog', { name: '今日待办', exact: true });
     if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
 
@@ -19,15 +20,22 @@ test('auto-archive is configured in minutes, defaults to 60, and 0 disables it',
     await expect(dialog).toBeVisible({ timeout: 10000 });
 
     // 「自动归档」在「数据」分类下。
-    await dialog.getByRole('button', { name: '数据', exact: true }).click();
+    await dialog.getByRole('button', { name: '数据与备份', exact: true }).click();
 
     const field = dialog.locator('.field', { hasText: '自动归档' }).first();
     await expect(field).toBeVisible({ timeout: 10000 });
 
     const input = field.locator('input[type=number]');
+    await expect(field.getByLabel('归档位置')).toHaveValue('当前任务目录');
 
     // 默认 60 分钟。
-    await expect(input).toHaveValue('60');
+    const policy = field.getByLabel('归档策略');
+    await expect(policy).toHaveValue('60');
+    await policy.selectOption('129600');
+    await expect(policy).toHaveValue('129600');
+    await expect(input).toHaveCount(0);
+    await policy.selectOption('custom');
+    await expect(input).toHaveValue('129600');
     await expect(field).toContainText('分钟');
 
     // 能改成任意分钟数。
@@ -44,13 +52,23 @@ test('auto-archive is configured in minutes, defaults to 60, and 0 disables it',
 
     // 0 = 不归档。
     await input.fill('0');
-    await expect(input).toHaveValue('0');
+    await expect(policy).toHaveValue('off');
     const savedZero = await handle.win.evaluate(async () => {
       const result = await window.todoList.settings.get();
       if (!result.ok) throw Error(result.message);
       return result.data.archiveAfterMinutes;
     });
     expect(savedZero).toBe(0);
+    const toggle = field.getByRole('switch', { name: '启用自动归档' });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await policy.selectOption('129600');
+    await expect(policy).toHaveValue('129600');
+    await toggle.click();
+    await expect(policy).toHaveValue('off');
+    await toggle.click();
+    await expect(policy).toHaveValue('129600');
   } finally {
     await handle.app.close();
   }

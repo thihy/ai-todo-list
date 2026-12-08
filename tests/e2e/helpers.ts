@@ -49,7 +49,8 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   // Isolate Chromium state and the process-singleton lock from the user's
   // running app. Seed the dataDir and its config directory too: config now
   // travels with the selected data root instead of living in userData.
-  const userDataDir = mkdtempSync(join(tmpdir(), 'ai-todo-e2e-'));
+  const testRoot = mkdtempSync(join(tmpdir(), 'ai-todo-e2e-'));
+  const userDataDir = join(testRoot, 'profile');
   // Keep standard user skill roots inside the test profile as well.
   const appDataDir = join(userDataDir, 'AppData', 'Roaming');
   const localAppDataDir = join(userDataDir, 'AppData', 'Local');
@@ -65,6 +66,12 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
   const source = configPath ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
   const connection = Object.fromEntries(['provider', 'apiKey', 'model', 'streaming', 'customProviders', 'customProviderId', 'userAgent'].filter(key => key in source).map(key => [key, source[key]]));
   const dataDir = join(userDataDir, 'data');
+  // Bootstrap looks beside userData for the default root before reading dataDir.
+  for (const rootName of ['.todo-list', '.todo-list-dev']) {
+    const bootstrapDir = join(testRoot, rootName, 'config');
+    mkdirSync(bootstrapDir, { recursive: true });
+    writeFileSync(join(bootstrapDir, 'config.json'), JSON.stringify({ dataDir }), 'utf8');
+  }
   mkdirSync(join(dataDir, 'config'), { recursive: true });
   await prepareData?.(dataDir);
   writeFileSync(
@@ -104,7 +111,7 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
     win.on('close', () => processOutput.push(`window closed while loading: ${windowUrl}`));
     await win.waitForLoadState('domcontentloaded');
     app.on('close', () => {
-      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      rmSync(testRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     });
     return { app, win, userDataDir, dataDir: join(userDataDir, 'data') };
   } catch (error) {
@@ -112,7 +119,7 @@ export async function launchApp(seed: { compactWindow?: Partial<import('../../pa
     const appLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
     await app.close().catch(() => undefined);
     try {
-      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      rmSync(testRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     } catch {
       // Keep the original launch error; the OS may briefly retain cache locks.
     }

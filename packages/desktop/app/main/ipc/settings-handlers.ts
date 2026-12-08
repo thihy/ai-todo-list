@@ -103,6 +103,9 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
         ...(req.dailyPlanReminderTime !== undefined
           ? { dailyPlanReminderTime: req.dailyPlanReminderTime }
           : {}),
+        ...(typeof req.dailyPlanReminderEnabled === 'boolean'
+          ? { dailyPlanReminderEnabled: req.dailyPlanReminderEnabled }
+          : {}),
         ...(req.lastPlanGuideDate !== undefined
           ? { lastPlanGuideDate: req.lastPlanGuideDate }
           : {}),

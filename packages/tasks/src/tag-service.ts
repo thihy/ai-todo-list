@@ -149,6 +149,16 @@ export class TagService {
     }
   }
 
+  create(name: string, color: string): void {
+    const trimmed = name.trim();
+    const hex = color.trim().toLowerCase();
+    if (!trimmed) throw new Error('标签名称不能为空');
+    if (!/^#[0-9a-f]{6}$/.test(hex)) throw new Error('标签颜色格式无效');
+    const catalog = this.catalog();
+    if (catalog.some(entry => entry.name === trimmed)) throw new Error('该标签已存在');
+    this.writeCatalog([...catalog, { name: trimmed, color: hex, retiredAt: null }]);
+  }
+
   recolor(name: string, color: string): void {
     const normalizedName = name.trim();
     const normalizedColor = color.trim().toLowerCase();

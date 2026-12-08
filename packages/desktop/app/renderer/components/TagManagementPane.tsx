@@ -37,6 +37,7 @@ import { createPortal } from 'react-dom';
 import { useTagList } from '../hooks/useTodoListApi';
 import { useToastBus } from './Toast';
 import { TagColorPicker } from './TagInput';
+import { IconPencil, IconTrash } from './icons';
 import type {
   CleanupActions,
   CleanupApplyResult,
@@ -51,6 +52,11 @@ export const TagManagementPane: React.FC = () => {
   const { data: retired, refresh: refreshRetired } = useTagList({ activeOnly: false });
   const [tab, setTab] = useState<'active' | 'retired'>('active');
   const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#6366f1');
+  const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState('');
   const [editing, setEditing] = useState<{
     originalName: string;
     row: TagCatalogEntry;
@@ -100,16 +106,43 @@ export const TagManagementPane: React.FC = () => {
     <div className="settings-pane settings-tags-pane">
       <header className="settings-tags__header">
         <div>
-          <h3 className="settings-tags__title">标签管理</h3>
-          <p className="settings-tags__description">
-            管理标签名称、查看使用情况，或合并和停用不再需要的标签。
-          </p>
+          <h3 className="settings-tags__title">标签目录</h3>
         </div>
-        <button type="button" className="btn-secondary" onClick={openCleanup}>
-          扫描清理
-        </button>
+        <div className="row">
+          <button type="button" className="btn-primary" onClick={() => setCreating(true)}>＋ 新建标签</button>
+        </div>
       </header>
+      {creating && <form className="settings-tags__create" onSubmit={async event => {
+        event.preventDefault();
+        setSaving(true);
+        setCreateError('');
+        try {
+          const result = await window.todoList.tag.create(name, color);
+          if (!result.ok) throw new Error(result.message ?? '创建失败');
+          setCreating(false);
+          setName('');
+          setSearch('');
+          setTab('active');
+          void refresh();
+        } catch (error) {
+          setCreateError(error instanceof Error ? error.message : '创建失败');
+        } finally {
+          setSaving(false);
+        }
+      }}>
+        <input className="input" aria-label="标签名称" placeholder="标签名称" autoFocus required
+          value={name} disabled={saving} onChange={event => setName(event.target.value)} />
+        <input type="color" aria-label="标签颜色" value={color} disabled={saving} onChange={event => setColor(event.target.value)} />
+        <button type="button" className="btn-secondary" disabled={saving} onClick={() => {
+          setCreating(false);
+          setCreateError('');
+        }}>取消</button>
+        <button type="submit" className="btn-primary" disabled={saving || !name.trim()}>创建</button>
+        {createError && <span role="alert">{createError}</span>}
+      </form>}
 
+      <details className="settings-tags__filters">
+        <summary>搜索与清理</summary>
       <div className="settings-tags__toolbar">
         <label className="settings-tags__search">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -144,9 +177,14 @@ export const TagManagementPane: React.FC = () => {
             已停用 <span className="settings-tags__tab-count">{retiredRows.length}</span>
           </button>
         </div>
+        <button type="button" className="btn-secondary" onClick={openCleanup}>扫描清理</button>
       </div>
+      </details>
 
       <div className="settings-tags">
+        <div className="settings-tags__table-heading" aria-hidden="true">
+          <span>标签名称</span><span>颜色</span><span>操作</span>
+        </div>
         {loading && <div className="settings-tags__empty">正在加载标签…</div>}
         {!loading && visible.length === 0 && (
           <div className="settings-tags__empty">
@@ -286,6 +324,24 @@ interface TagRowProps {
   onReactivate(row: TagCatalogEntry): Promise<void>;
 }
 
+const MergeIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
+  <svg
+    viewBox="0 0 16 16"
+    width={size}
+    height={size}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 4h2.3c1 0 1.7.4 2.3 1.2l1.1 1.5c.6.8 1.3 1.2 2.3 1.2H13" />
+    <path d="M3 12h2.3c1 0 1.7-.4 2.3-1.2l1.1-1.5c.6-.8 1.3-1.2 2.3-1.2H13" />
+    <path d="m11.2 3.8 1.8 2.1-1.8 2.1M11.2 9.9l1.8 2.1-1.8 2.1" />
+  </svg>
+);
+
 const TagRow: React.FC<TagRowProps> = ({
   row,
   editing,
@@ -324,15 +380,11 @@ const TagRow: React.FC<TagRowProps> = ({
           className="settings-tags__name"
           title={row.name}
         >
-          #{row.name}
+          {row.name}
         </span>
       )}
-      <span className={`settings-tags__status${row.activeCount === 0 ? ' is-unused' : ''}`} title={`有效任务 ${row.activeCount} · 历史任务 ${row.historicalCount}`}>
-        {row.activeCount === 0
-          ? (isRetired
-              ? '已停用'
-              : row.historicalCount > 0 ? '仅历史使用' : '未使用')
-          : `${row.activeCount} 个有效任务`}
+      <span className="settings-tags__color" title={`有效任务 ${row.activeCount} · 历史任务 ${row.historicalCount}`}>
+        <code>{row.color.toUpperCase()}</code>
       </span>
       {!isRetired && (
         <div className="settings-tags__actions">
@@ -340,24 +392,28 @@ const TagRow: React.FC<TagRowProps> = ({
             type="button"
             className="settings-tags__action"
             onClick={() => onStartEdit(row)}
+            aria-label="重命名"
+            title="重命名"
           >
-            重命名
+            <IconPencil size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
             className="settings-tags__action"
             onClick={() => onStartMerge(row)}
+            aria-label="合并"
             title="合并到其他标签"
           >
-            合并
+            <MergeIcon size={16} />
           </button>
           <button
             type="button"
             className="settings-tags__action settings-tags__action--danger"
             onClick={() => void onRetire(row)}
+            aria-label="停用"
             title="停用 — 仅从管理列表隐藏,不影响历史任务"
           >
-            停用
+            <IconTrash size={16} aria-hidden="true" />
           </button>
         </div>
       )}

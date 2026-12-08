@@ -151,6 +151,7 @@ export interface SettingsPatchArgs {
   tags?: TagDef[];
   /** Daily reminder time for the 「今日待办」 push, format `HH:MM` (24h). */
   dailyPlanReminderTime?: string;
+  dailyPlanReminderEnabled?: boolean;
   /** Last day the startup plan-guide was resolved (ISO `YYYY-MM-DD`,
    *  local time). Written by the guide modal after a confirm/skip. */
   lastPlanGuideDate?: string | null;
@@ -532,6 +533,7 @@ export interface TodoListApi {
     list(opts?: { activeOnly?: boolean }): Promise<IpcResponse<'tag.list'>>;
     activeCatalog(): Promise<IpcResponse<'tag.activeCatalog'>>;
     rename(oldName: string, newName: string): Promise<IpcResponse<'tag.rename'>>;
+    create(name: string, color: string): Promise<IpcResponse<'tag.create'>>;
     recolor(name: string, color: string): Promise<IpcResponse<'tag.recolor'>>;
     merge(sources: string[], target: string, newColor?: string): Promise<IpcResponse<'tag.merge'>>;
     previewCleanup(): Promise<IpcResponse<'tag.previewCleanup'>>;

@@ -55,7 +55,8 @@ test('security settings persist sandbox directories and diagnose saved policy', 
     const settings = win.getByRole('dialog', { name: '设置', exact: true });
     const openSecurity = async () => {
       await win.evaluate(() => { location.hash = '/settings'; });
-      await settings.getByRole('button', { name: '安全', exact: true }).click();
+      await settings.getByRole('button', { name: '沙箱', exact: true }).click();
+      await settings.getByLabel('管理沙箱可读写目录').click();
     };
     await openSecurity();
     await expect(settings.getByLabel('工作区外的文件读取', { exact: true })).toHaveCount(0);

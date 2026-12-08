@@ -34,7 +34,7 @@ test('resource rows wrap, menus remain visible and security footer stays fixed',
     await win.screenshot({ path: test.info().outputPath('compact-resources.png') });
     await win.evaluate(() => { location.hash = '/settings'; });
     const settings = win.getByRole('dialog', { name: '设置', exact: true });
-    await settings.getByRole('button', { name: '安全', exact: true }).click();
+    await settings.getByRole('button', { name: '沙箱', exact: true }).click();
     const save = settings.getByRole('button', { name: '保存沙箱策略', exact: true });
     await expect(save).toBeInViewport();
     await settings.locator('.settings-security__body').evaluate(e => { e.scrollTop = e.scrollHeight; });

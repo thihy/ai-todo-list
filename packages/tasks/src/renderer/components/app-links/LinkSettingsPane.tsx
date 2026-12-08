@@ -177,64 +177,8 @@ export function LinkSettingsPane({
             <IconSearch size={16} />
             {discovering ? '扫描中…' : '自动发现'}
           </button>
-          <div className="al-menu-anchor">
-            <button
-              type="button"
-              className="al-button al-button--primary"
-              aria-haspopup="menu"
-              aria-expanded={menu}
-              onClick={() => setMenu(!menu)}
-            >
-              <IconPlus size={16} />
-              新增应用
-              <IconChevronDown size={16} />
-            </button>
-            {menu && (
-              <>
-                <button
-                  type="button"
-                  className="al-menu-dismiss"
-                  aria-label="关闭新增菜单"
-                  onClick={() => setMenu(false)}
-                />
-                <div role="menu" className="al-dropdown">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenu(false);
-                      setPreset(true);
-                    }}
-                  >
-                    从模板创建
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenu(false);
-                      setEditor({ app: makeApp(), isNew: true });
-                    }}
-                  >
-                    手动创建
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
         </div>
       </header>
-      {feedback && (
-        <div
-          role={feedback.error ? 'alert' : 'status'}
-          className={`app-link-feedback${feedback.error ? ' is-error' : ' is-success'}`}
-        >
-          {feedback.text}
-          <button type="button" onClick={() => setFeedback(null)} aria-label="关闭提示">
-            <IconClose size={14} />
-          </button>
-        </div>
-      )}
       {error && (
         <div className="app-link-feedback is-error" role="alert">
           {error}
@@ -318,9 +262,54 @@ export function LinkSettingsPane({
       )}
       <div className="link-settings__workspace">
         <aside className="link-settings__apps">
-          <h3>
-            应用 <span>· {apps.length}</span>
-          </h3>
+          <div className="link-settings__apps-heading">
+            <h3>应用</h3>
+            <div className="al-menu-anchor">
+              <button
+                type="button"
+                className="al-button al-button--primary"
+                aria-haspopup="menu"
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                <IconPlus size={16} />
+                新增应用
+                <IconChevronDown size={16} />
+              </button>
+              {menu && (
+                <>
+                  <button
+                    type="button"
+                    className="al-menu-dismiss"
+                    aria-label="关闭新增菜单"
+                    onClick={() => setMenu(false)}
+                  />
+                  <div role="menu" className="al-dropdown">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        setPreset(true);
+                      }}
+                    >
+                      从模板创建
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        setEditor({ app: makeApp(), isNew: true });
+                      }}
+                    >
+                      手动创建
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
           <div className="link-settings__app-list">
             {loading ? (
               <div className="app-links-skeleton" />
@@ -363,6 +352,11 @@ export function LinkSettingsPane({
         <div className="link-settings__detail">
           {selected ? (
             <>
+              <LinkDetailsForm key={JSON.stringify([selected.id, selected.name, selected.templates[0]?.content])}
+                application={applicationConfig(selected)} busy={busy}
+                onSave={app => void run(async () => { await save(app); })} />
+              <details className="link-settings__advanced">
+              <summary>管理应用与模板</summary>
               <div className="link-settings__identity">
                 <Mark value={selected.icon} large />
                 <div>
@@ -527,6 +521,7 @@ export function LinkSettingsPane({
               <div className="app-link-feedback">
                 停用阻止新建连接；删除应用或模板不会移除任务中已保存的连接。
               </div>
+              </details>
             </>
           ) : (
             !loading && (
@@ -548,7 +543,12 @@ export function LinkSettingsPane({
         </div>
       </div>
       <footer className="link-settings__footer">
-        <span>配置保存在本机 · 支持离线导入 / 导出</span>
+        <div className="link-settings__footer-status">
+          <span role={feedback?.error ? 'alert' : 'status'}>{feedback?.text ?? '配置保存在本机 · 支持离线导入 / 导出'}</span>
+          {feedback && <button type="button" className="icon-btn" onClick={() => setFeedback(null)} aria-label="关闭提示">
+            <IconClose size={14} />
+          </button>}
+        </div>
         {selected && (
           <button
             type="button"
@@ -590,6 +590,43 @@ export function LinkSettingsPane({
       )}
     </section>
   );
+}
+
+function LinkDetailsForm({ application, busy, onSave }: {
+  application: LinkApplication;
+  busy: boolean;
+  onSave: (application: LinkApplication) => void;
+}) {
+  const template = application.templates[0];
+  const [draftName, setDraftName] = useState<string>();
+  const [draftContent, setDraftContent] = useState<string>();
+  const name = draftName ?? application.name;
+  const content = draftContent ?? template?.content ?? '';
+  const dirty = name !== application.name || content !== (template?.content ?? '');
+
+  return <form className="link-settings__summary-form" onSubmit={event => {
+    event.preventDefault();
+    const templates = template
+      ? application.templates.map(item => item.id === template.id ? { ...item, content } : item)
+      : application.templates;
+    onSave({ ...application, name, templates });
+  }}>
+    <h3>应用详情</h3>
+    <label>应用名称
+      <input className="al-input" value={name} required maxLength={100}
+        onChange={event => setDraftName(event.target.value)} disabled={busy} />
+    </label>
+    {template && <label>链接模板
+      <input className="al-input" value={content} required maxLength={8192}
+        onChange={event => setDraftContent(event.target.value)} disabled={busy} />
+      {template.parameters.length > 0 && <small>参数：{template.parameters.map(parameter => parameter.label).join('、')}</small>}
+    </label>}
+    <div className="al-actions">
+      <button type="button" className="al-button" disabled={busy || !dirty}
+        onClick={() => { setDraftName(undefined); setDraftContent(undefined); }}>取消</button>
+      <button type="submit" className="al-button al-button--primary" disabled={busy || !dirty}>保存</button>
+    </div>
+  </form>;
 }
 
 function IconPicker({

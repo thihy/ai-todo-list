@@ -42,9 +42,16 @@ export function registerBackupHandlers(opts: {
   // familiar navigation root; the user can navigate elsewhere.
   register('app.backup.chooseDest', async () => {
     try {
+      let defaultPath: string | undefined;
+      try {
+        defaultPath = app.getPath('documents');
+      } catch {
+        // Minimal Windows profiles can omit a Documents known folder.
+        // The dialog itself can still open without a preferred path.
+      }
       const path = await pickDirectory(BrowserWindow.getFocusedWindow(), {
         title: '选择备份目录',
-        defaultPath: app.getPath('documents'),
+        ...(defaultPath ? { defaultPath } : {}),
       }, true);
       return okResult(path === null ? { canceled: true } : { canceled: false, path });
     } catch (err) {

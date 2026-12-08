@@ -426,6 +426,7 @@ export interface SettingsSetReq {
   tags?: TagDef[];
   // Daily reminder time for the 「今日待办」 guide / OS notification, format HH:MM.
   dailyPlanReminderTime?: string;
+  dailyPlanReminderEnabled?: boolean;
   // Last day the startup guide was resolved (shown + confirmed/skipped).
   // ISO `YYYY-MM-DD` in local time. Renderer writes this after a guide session.
   lastPlanGuideDate?: string | null;
@@ -453,6 +454,7 @@ export interface SettingsGetRes extends AISettings {
   // read tags via tag.activeCatalog instead.
   tags: TagDef[];
   dailyPlanReminderTime: string;
+  dailyPlanReminderEnabled?: boolean;
   lastPlanGuideDate: string | null;
   snoozePlanGuideUntil: number | null;
   /** SEC-01 — current bridge state. `enabled` reflects persistence;
@@ -770,6 +772,7 @@ export interface IpcRegistry {
     { oldName: string; newName: string },
     IpcResult<void>
   >;
+  'tag.create': IpcChannel<{ name: string; color: string }, IpcResult<void>>;
   'tag.recolor': IpcChannel<
     { name: string; color: string },
     IpcResult<void>

@@ -113,6 +113,10 @@ export function schedulePlanReminder(deps: PlanReminderDeps): PlanReminderHandle
     if (stopped) return;
     try {
       const settings = deps.settings.get();
+      if (settings.dailyPlanReminderEnabled === false) {
+        lastTarget = null;
+        return;
+      }
       const target = normalizeReminderTime(settings.dailyPlanReminderTime);
       const todayKey = todayDateKey();
       const now = new Date();
