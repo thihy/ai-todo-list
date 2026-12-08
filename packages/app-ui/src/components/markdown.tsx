@@ -1,4 +1,5 @@
-import { memo, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
@@ -108,6 +109,7 @@ function MermaidBlock({ code }: { code: string }) {
   const rawId = useId();
   const [svg, setSvg] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,11 +150,73 @@ function MermaidBlock({ code }: { code: string }) {
     );
   }
   return (
-    <div className="ai-mermaid">
-      {svg
-        ? <div dangerouslySetInnerHTML={{ __html: svg }} />
-        : <pre><code>{code}</code></pre>}
-    </div>
+    <>
+      <div
+        className="ai-mermaid ai-mermaid--openable"
+        onClick={() => { if (svg) setOpen(true); }}
+        role="button"
+        tabIndex={0}
+        onKeyDown={event => { if (svg && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setOpen(true); } }}
+      >
+        {svg
+          ? <div dangerouslySetInnerHTML={{ __html: svg }} />
+          : <pre><code>{code}</code></pre>}
+      </div>
+      {open && svg ? <MermaidLightbox svg={svg} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function MermaidLightbox({ svg, onClose }: { svg: string; onClose: () => void }) {
+  const [zoom, setZoom] = useState(1);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      setZoom(current => Math.min(8, Math.max(1, current * (event.deltaY < 0 ? 1.2 : 1 / 1.2))));
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    overlay.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      overlay.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div ref={overlayRef} className="ai-mermaid-lightbox" onClick={onClose}>
+      <div
+        ref={bodyRef}
+        className="ai-mermaid-lightbox__body"
+        style={{ ['--ai-mermaid-zoom']: zoom } as CSSProperties}
+        onClick={event => event.stopPropagation()}
+        onDoubleClick={() => setZoom(1)}
+        onPointerDown={event => {
+          drag.current = { x: event.clientX, y: event.clientY, left: bodyRef.current!.scrollLeft, top: bodyRef.current!.scrollTop };
+          bodyRef.current!.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          if (!drag.current) return;
+          bodyRef.current!.scrollLeft = drag.current.left - (event.clientX - drag.current.x);
+          bodyRef.current!.scrollTop = drag.current.top - (event.clientY - drag.current.y);
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}
+      >
+        <div dangerouslySetInnerHTML={{ __html: svg }} />
+      </div>
+      <button type="button" className="ai-mermaid-lightbox__close" onClick={onClose}>×</button>
+    </div>,
+    document.body,
   );
 }
 

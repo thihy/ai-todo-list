@@ -7339,6 +7339,9 @@ a:hover {
   margin: 0.5em 0;
   text-align: center;
 }
+.ai-mermaid--openable {
+  cursor: zoom-in;
+}
 .ai-mermaid svg {
   max-width: 100%;
   height: auto;
@@ -7353,6 +7356,46 @@ a:hover {
   color: var(--accent-danger);
   font-family: var(--font-mono);
   font-size: var(--font-xs);
+}
+.ai-mermaid-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.62);
+}
+.ai-mermaid-lightbox__body {
+  width: calc(100vw - 96px);
+  height: calc(100vh - 96px);
+  overflow: auto;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--bg-canvas);
+  cursor: grab;
+  user-select: none;
+}
+.ai-mermaid-lightbox__body:active {
+  cursor: grabbing;
+}
+.ai-mermaid-lightbox__body svg {
+  width: calc(100% * var(--ai-mermaid-zoom, 1));
+  max-width: none !important;
+  height: auto;
+}
+.ai-mermaid-lightbox__close {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: var(--bg-canvas);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
 }
 .md-preview .mermaid--error {
   font-family: var(--font-mono);
