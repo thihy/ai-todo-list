@@ -58,6 +58,7 @@ export interface PersistedSettings {
    *  notification (see packages/desktop/app/main/notification/plan-reminder.ts). Default
    *  09:00 — a gentle morning nudge. */
   dailyPlanReminderTime: string;
+  dailyPlanReminderEnabled: boolean;
   /** Last day the startup guide was either shown or skipped/completed,
    *  format `YYYY-MM-DD`. Read by App.tsx to suppress re-prompting the same
    *  day; the daily reminder still fires even after the guide has been
@@ -127,6 +128,7 @@ const DEFAULTS: PersistedSettings = {
   linkApplications: [],
   pptTemplatePath: null,
   dailyPlanReminderTime: '09:00',
+  dailyPlanReminderEnabled: true,
   lastPlanGuideDate: null,
   snoozePlanGuideUntil: null,
   sdkBridge: { enabled: false, token: null },
@@ -501,6 +503,7 @@ export class SettingsStore {
       pptTemplatePath: v.pptTemplatePath,
       pptTemplateName: v.pptTemplatePath ? basename(v.pptTemplatePath) : null,
       dailyPlanReminderTime: v.dailyPlanReminderTime,
+      dailyPlanReminderEnabled: v.dailyPlanReminderEnabled,
       lastPlanGuideDate: v.lastPlanGuideDate,
       snoozePlanGuideUntil: v.snoozePlanGuideUntil,
       // 透传 logger 阈值给渲染端。SettingsModal 把它接成 GeneralPane 的下拉。

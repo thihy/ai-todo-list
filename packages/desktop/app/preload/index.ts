@@ -320,6 +320,7 @@ const api: TodoListApi = {
     list: (opts) => invoke('tag.list', { activeOnly: opts?.activeOnly }),
     activeCatalog: () => invoke('tag.activeCatalog', undefined as never),
     rename: (oldName, newName) => invoke('tag.rename', { oldName, newName }),
+    create: (name, color) => invoke('tag.create', { name, color }),
     recolor: (name, color) => invoke('tag.recolor', { name, color }),
     merge: (sources, target, newColor) =>
       invoke('tag.merge', { sources, target, ...(newColor ? { newColor } : {}) }),

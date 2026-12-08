@@ -93,6 +93,13 @@ export const shellRendererManifests = [
         lazyLoadKey: 'current/settings-security',
       },
       {
+        id: 'renderer-settings-file-access',
+        title: '文件访问',
+        group: 'security',
+        order: 95,
+        lazyLoadKey: 'current/settings-file-access',
+      },
+      {
         id: 'renderer-settings-health',
         title: '健康',
         group: 'data',

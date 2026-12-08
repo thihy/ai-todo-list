@@ -27,7 +27,9 @@ import {
 import { TagManagementPane } from './TagManagementPane';
 import { DEFAULT_MODEL_TOKEN_LIMITS, normaliseModelTokenLimits, resolveModelTokenLimits, type ModelTokenLimits } from '../../shared/model-token-limits';
 import type { SandboxDiagnostic, SandboxNetworkMode, ShellExecutionMode } from '../../shared/shell-execution';
-import { IconFolder, IconTrash } from './icons';
+import { IconActivity, IconBell, IconCheck, IconChevronRight, IconCopy, IconFolder, IconLink, IconPresentation, IconSettings, IconSparkle, IconTrash } from './icons';
+import './settings-dialog.css';
+import { IconDoc, IconImage, IconSearch } from './icons';
 import { LinkSettingsPane } from './app-links/LinkSettingsPane';
 import { initialSettingsSectionId } from '../contributions/current-renderer-contributions';
 
@@ -36,6 +38,51 @@ export interface SettingsModalProps {
   readonly onClose: () => void;
   readonly contributions: ComposedRendererContributions;
 }
+
+function navigationIcon(path: string) {
+  return ({ size }: { size: number }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
+
+const PluginIcon = navigationIcon('M4 9V5h5V4a3 3 0 0 1 6 0v1h5v5h1a2 2 0 0 1 0 4h-1v5h-5v-1a3 3 0 0 0-6 0v1H4v-5h1a3 3 0 0 0 0-6Z');
+const ModelIcon = navigationIcon('m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5M12 12 3 7m9 5v10');
+const FolderIcon = navigationIcon('M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z');
+const AccessIcon = navigationIcon('M4 8h16m-5-5 5 5-5 5M20 16H4m5-5-5 5 5 5');
+const SandboxIcon = navigationIcon('M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6Z');
+const DataIcon = navigationIcon('M4 5a8 3 0 1 0 16 0A8 3 0 1 0 4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0');
+const TagIcon = navigationIcon('M3 12 12 3h9v9l-9 9a1.4 1.4 0 0 1-2 0l-7-7a1.4 1.4 0 0 1 0-2Zm14-5h.01');
+const AboutIcon = navigationIcon('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 9v6m0-10h.01');
+const MindMapIcon = navigationIcon('M9.5 7.5 5.5 14m9-6.5 4 6.5M15 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm16 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
+
+const settingsNavigation = [
+  { title: '应用', items: [
+    ['general', '通用', IconSettings, '应用的基础行为设置。'],
+    ['reminder', '提醒', IconBell, '设置每日提醒，帮助你按时处理待办事项。'],
+    ['links', '链接', IconLink, '配置常用应用的链接模板，快速打开或创建内容。'],
+    ['document-plugins', '插件管理', PluginIcon, '管理文档编辑插件。'],
+    ['ppt-template', 'PPT 模板', IconPresentation, '设置新建 PowerPoint 演示文稿时使用的模板，支持 .pptx 格式。'],
+  ] },
+  { title: 'AI', items: [
+    ['model', '模型', ModelIcon, '配置 AI 模型的提供商与访问参数。'],
+    ['ai-access', '技能', IconSparkle, '管理 AI 可用的标准技能目录与自定义目录。'],
+  ] },
+  { title: '权限', items: [
+    ['file-access', '文件访问', FolderIcon, '查看 AI 工作区并管理已授权的沙箱可写目录。'],
+    ['integration', '外部访问', AccessIcon, '配置外部脚本与插件对 AI 待办的访问能力。'],
+    ['security', '沙箱', SandboxIcon, '配置 AI 执行命令与处理文件时的隔离环境。'],
+  ] },
+  { title: '数据', items: [
+    ['data', '数据与备份', DataIcon, '管理本地数据目录、备份与 AI 对话保留策略。'],
+    ['tags', '标签', TagIcon, '管理任务使用的标签。'],
+  ] },
+  { title: '', items: [
+    ['about', '关于', AboutIcon, ''],
+  ] },
+] as const;
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
@@ -75,13 +122,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const ActiveSettingsSection = activeSection
     ? SETTINGS_SECTION_ADAPTERS[activeSection.lazyLoadKey]
     : undefined;
+  const visibleGroups = settingsNavigation.map(group => ({
+    title: group.title,
+    items: group.items.flatMap(([key, title, Icon, description]) => {
+      const section = sections.find(entry => entry.lazyLoadKey === `current/settings-${key}`);
+      return section ? [{ section, title, Icon, description }] : [];
+    }),
+  }));
+  const navigationItems = visibleGroups.flatMap(group => group.items);
+  const activeItem = navigationItems.find(item => item.section === activeSection);
+  const otherSections = sections.filter(section =>
+    !navigationItems.some(item => item.section === section) && section.lazyLoadKey !== 'current/settings-health',
+  );
 
   return (
     <div className="settings-modal" role="dialog" aria-modal="true" aria-label="设置">
       <div className="settings-modal__backdrop" onClick={onClose} />
-      <div className={`settings-modal__dialog${activeSection?.lazyLoadKey === 'current/settings-links' ? ' settings-modal__dialog--links' : ''}`}>
+      <div className={`settings-modal__dialog settings-dialog${activeSection?.lazyLoadKey === 'current/settings-links' ? ' settings-modal__dialog--links' : ''}`}>
         <header className="settings-modal__header">
-          <h2 className="settings-modal__title">设置</h2>
+          {activeSection?.lazyLoadKey === 'current/settings-about' ? (
+            <h2 className="settings-modal__title"><IconSettings size={20} aria-hidden="true" /> 设置</h2>
+          ) : (
+            <h2 className="settings-modal__title settings-dialog__brand">
+              <span aria-hidden="true"><IconCheck size={13} /></span> AI待办
+            </h2>
+          )}
           <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M4 4L12 12 M12 4L4 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -90,7 +155,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </header>
         <div className="settings-modal__body">
           <nav className="settings-modal__nav" aria-label="设置分类">
-            {sections.map((section) => (
+            {activeSection?.lazyLoadKey !== 'current/settings-about' && <div className="settings-dialog__nav-heading">设置</div>}
+            {visibleGroups.filter(group => group.items.length > 0).map(group => (
+              <div className="settings-dialog__group" key={group.title}>
+                {group.title && <div className="settings-dialog__group-title">{group.title}</div>}
+                {group.items.map(({ section, title, Icon }) => (
+                  <button key={section.id} type="button"
+                    className={`settings-modal__nav-item${activeSection?.id === section.id ? ' is-active' : ''}`}
+                    aria-current={activeSection?.id === section.id ? 'page' : undefined}
+                    onClick={() => setActiveSectionId(section.id)}>
+                    <Icon size={17} aria-hidden="true" /> {title}
+                  </button>
+                ))}
+              </div>
+            ))}
+            {otherSections.map((section) => (
               <button
                 key={section.id}
                 type="button"
@@ -102,7 +181,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             ))}
           </nav>
-          <div className="settings-modal__content">
+          <div className="settings-modal__content" key={activeSection?.id} data-section={activeSection?.lazyLoadKey}>
+            {activeSection && <div className="settings-dialog__page-heading">
+              <h3>{activeSection.lazyLoadKey === 'current/settings-ppt-template' ? 'PowerPoint 模板' : activeItem?.title ?? activeSection.title}</h3>
+              {activeItem?.description && <p>{activeItem.description}</p>}
+            </div>}
             {!activeSection ? (
               <SettingsUnavailable />
             ) : !data ? (
@@ -114,6 +197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 patch={patch}
                 patchWithToast={patchWithToast}
                 chooseDataDir={chooseDataDir}
+                showHealth={sections.some(section => section.lazyLoadKey === 'current/settings-health')}
               />
             ) : (
               <SettingsUnavailable />
@@ -134,6 +218,7 @@ interface SettingsSectionAdapterProps extends PaneProps {
   section: RendererSettingsSectionContribution;
   patchWithToast: (patch: SettingsPatchArgs) => Promise<void>;
   chooseDataDir: () => Promise<string | null>;
+  showHealth: boolean;
 }
 
 const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
@@ -191,6 +276,13 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
   const directories = (label: string, hint: string, paths: string[], setPaths: React.Dispatch<React.SetStateAction<string[]>>) => (
     <section className="settings-security__directory" aria-label={label}>
       <h4>{label}</h4>
+      <p className="muted">{hint}</p>
+      <details className="settings-security__picker">
+        <summary aria-label={`管理${label}`}>
+          <IconFolder size={16} aria-hidden="true" />
+          <span title={paths.join('、')}>{paths.length ? `${paths.length} 个目录 · ${paths.join('、')}` : '尚未添加目录'}</span>
+          <IconChevronRight size={16} aria-hidden="true" />
+        </summary>
       <button type="button" className="btn-secondary" aria-label={`选择${label}`} disabled={!!busy} onClick={() => void pick(setPaths)}><IconFolder size={16} /> 选择目录</button>
       {paths.length ? <ul className="settings-sandbox-directories" aria-label={label}>
         {paths.map(path => <li key={path}>
@@ -198,8 +290,8 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
           <button type="button" className="btn-secondary" aria-label={`移除 ${path}`} disabled={!!busy}
             title={`移除 ${path}`} onClick={() => setPaths(previous => previous.filter(item => item !== path))}><IconTrash size={16} /></button>
         </li>)}
-      </ul> : <p className="muted">尚未添加目录</p>}
-      <p className="muted">{hint}</p>
+      </ul> : null}
+      </details>
     </section>
   );
   return <div className="settings-pane settings-pane--security">
@@ -214,7 +306,6 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
       </select>
     </Field>
     </div>
-    <h3>写入目录</h3>
     <Field label="AI 工作区" hint="工作区写入由当前会话权限控制。">
       <input className="input mono" aria-label="AI 工作区" value={data.aiWorkspaceDir ?? ''} readOnly />
     </Field>
@@ -245,19 +336,36 @@ const SandboxPane: React.FC<PaneProps> = ({ data, patch }) => {
     </div>
     <footer className="settings-security__footer">
       <div className="settings-security__actions">
-        <span className="muted">{dirty ? '有未保存的修改' : '配置与已保存策略一致'}</span>
+        {dirty && <span className="muted">有未保存的修改</span>}
         <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void check()}>{busy === 'check' ? '正在检查…' : '检查沙箱'}</button>
-        <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void save()}>{busy === 'save' ? '保存中…' : '保存沙箱策略'}</button>
+        <button type="button" className="btn-primary" aria-label="保存沙箱策略" disabled={!!busy}
+          onClick={() => void save()}>{busy === 'save' ? '保存中…' : '保存'}</button>
       </div>
       {notice && <p className={`settings-security__feedback ${noticeError ? 'is-error' : 'is-success'}`} role={noticeError ? 'alert' : 'status'}>{notice}</p>}
     </footer>
   </div>;
 };
 
-const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => (
-  <div className="settings-pane">
+const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => {
+  const [enterAction, setEnterAction] = useState(data.aiEnterAction ?? 'queue');
+  const [logLevel, setLogLevel] = useState(data.logLevel);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  return (
+  <form className="settings-dialog__form" onSubmit={async event => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await patch({ aiEnterAction: enterAction, logLevel });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  }}>
     <Field label="AI 消息快捷键" hint="AI 回复期间，排队消息在当前回复结束后依次发送；Steer 在下一步引导当前任务。空闲时两种按键都直接发送，Shift+Enter 换行。">
-      <select className="input" aria-label="AI 消息快捷键" value={data.aiEnterAction ?? 'queue'} onChange={(event) => void patch({ aiEnterAction: event.target.value as 'queue' | 'steer' })}>
+      <select className="input" aria-label="AI 消息快捷键" value={enterAction} disabled={saving} onChange={event => setEnterAction(event.target.value as 'queue' | 'steer')}>
         <option value="queue">Enter 排队 · Ctrl+Enter 引导</option>
         <option value="steer">Enter 引导 · Ctrl+Enter 排队</option>
       </select>
@@ -271,8 +379,10 @@ const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => (
     >
       <select
         className="input"
-        value={data.logLevel}
-        onChange={(e) => void patch({ logLevel: e.target.value as 'debug' | 'info' | 'warn' | 'error' })}
+        aria-label="日志级别"
+        value={logLevel}
+        disabled={saving}
+        onChange={event => setLogLevel(event.target.value as typeof logLevel)}
       >
         <option value="debug">debug · 详细诊断</option>
         <option value="info">info · 默认</option>
@@ -280,8 +390,18 @@ const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => (
         <option value="error">error · 仅错误</option>
       </select>
     </Field>
-  </div>
-);
+    {error && <p className="notice notice--error" role="alert">{error}</p>}
+    <div className="settings-dialog__actions">
+      <button type="button" className="btn-secondary" disabled={saving} onClick={() => {
+        setEnterAction(data.aiEnterAction ?? 'queue');
+        setLogLevel(data.logLevel);
+        setError('');
+      }}>取消</button>
+      <button type="submit" className="btn-primary" disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+    </div>
+  </form>
+  );
+};
 
 const PptTemplatePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
   const [busy, setBusy] = useState<'choose' | 'clear' | null>(null);
@@ -323,8 +443,7 @@ const PptTemplatePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
   return (
     <div className="settings-pane">
       <Field
-        label="PowerPoint 模板"
-        hint="选择一个 .pptx 文件。之后从任意任务新建 PowerPoint 文档时，都会复制此模板作为起点。模板中的现有幻灯片、母版和主题都会保留。"
+        label="模板文件路径"
       >
         <div className="row">
           <input
@@ -336,14 +455,23 @@ const PptTemplatePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
           />
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-primary"
             disabled={busy !== null}
             onClick={() => void choose()}
           >
-            <IconFolder size={16} />
-            {busy === 'choose' ? '选择中…' : '选择模板…'}
+            {busy === 'choose' ? '选择中…' : '选择模板'}
           </button>
-          {data.pptTemplatePath && (
+        </div>
+      </Field>
+      {data.pptTemplatePath && (
+        <section aria-labelledby="settings-ppt-selected">
+          <h4 id="settings-ppt-selected" className="settings-dialog__table-title">已选择的模板</h4>
+          <div className="settings-dialog__template">
+            <IconPresentation size={26} aria-hidden="true" />
+            <div>
+              <strong>{data.pptTemplateName}</strong>
+              <div className="field-hint">Microsoft PowerPoint 演示文稿</div>
+            </div>
             <button
               type="button"
               className="btn-secondary"
@@ -351,12 +479,11 @@ const PptTemplatePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
               aria-label="移除 PowerPoint 模板"
               onClick={() => void clear()}
             >
-              <IconTrash size={16} /> 移除
+              移除
             </button>
-          )}
-        </div>
-      </Field>
-      <p className="muted">模板只影响之后新建的文档，不会改动已经创建的文件。</p>
+          </div>
+        </section>
+      )}
       {notice && (
         <div
           className={`notice${noticeError ? ' notice--error' : ''}`}
@@ -480,6 +607,36 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
     }
   };
 
+  const connectionOptions = (
+    <>
+      <Field label="流式响应">
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={data.streaming}
+            onChange={(e) => void onStreamingChange(e.target.checked)}
+          />
+          <span>启用流式输出</span>
+        </label>
+      </Field>
+
+      <Field
+        label="User-Agent"
+        hint="发送给 LLM 提供商的 User-Agent 请求头。默认 TodoList；留空回退到适配器内置值 (Pi SDK 默认值)。"
+      >
+        <input
+          type="text"
+          className="input mono"
+          value={userAgent}
+          onChange={(e) => setUserAgent(e.target.value)}
+          onBlur={() => void onUserAgentBlur()}
+          placeholder="TodoList"
+          autoComplete="off"
+        />
+      </Field>
+    </>
+  );
+
   return (
     <div className="settings-pane">
       <Field label="模型提供商" hint="支持本机、局域网和在线模型服务。">
@@ -497,7 +654,7 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
       </Field>
 
       {isCustom ? (
-        <CustomProvidersEditor data={data} patch={patch} />
+        <CustomProvidersEditor data={data} patch={patch} connectionOptions={connectionOptions} />
       ) : (
         <>
           <Field label="模型">
@@ -563,31 +720,10 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
         </>
       )}
 
-      <Field label="流式响应">
-        <label className="toggle">
-          <input
-            type="checkbox"
-            checked={data.streaming}
-            onChange={(e) => void onStreamingChange(e.target.checked)}
-          />
-          <span>启用流式输出</span>
-        </label>
-      </Field>
-
-      <Field
-        label="User-Agent"
-        hint="发送给 LLM 提供商的 User-Agent 请求头。默认 TodoList；留空回退到适配器内置值 (Pi SDK 默认值)。"
-      >
-        <input
-          type="text"
-          className="input mono"
-          value={userAgent}
-          onChange={(e) => setUserAgent(e.target.value)}
-          onBlur={() => void onUserAgentBlur()}
-          placeholder="TodoList"
-          autoComplete="off"
-        />
-      </Field>
+      {data.provider !== 'custom' && <details className="settings-model__advanced">
+        <summary>连接选项</summary>
+        {connectionOptions}
+      </details>}
     </div>
   );
 };
@@ -598,7 +734,7 @@ const ModelPane: React.FC<PaneProps> = ({ data, patch }) => {
  * the active one. Saves send the whole list back; the store preserves API keys
  * for entries the user didn't re-type, so redacted keys are never wiped.
  */
-const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
+const CustomProvidersEditor: React.FC<PaneProps & { connectionOptions: React.ReactNode }> = ({ data, patch, connectionOptions }) => {
   const custom = data.customProviders;
   const activeId = data.customProviderId ?? custom[0]?.id ?? null;
 
@@ -841,24 +977,6 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
             />
           </Field>
 
-          <ModelTokenLimitFields contextWindow={contextWindow} maxTokens={maxTokens}
-            setContextWindow={setContextWindow} setMaxTokens={setMaxTokens} disabled={busy} />
-
-          <Field
-            label="支持图片输入"
-            hint="勾选后，AI 助手才能直接看图：粘贴的图片会以原始图像内容发给模型（原生视觉理解），而不是把图里的文字抠出来。不勾选时 AI 读图会被明确拒绝并提示换模型 —— 这是为了避免把图片发给纯文本模型换来一个 400。自定义路由的模型档案由我们自己声明视觉能力，所以需要你如实勾选。"
-          >
-            <label className="row checkbox-row">
-              <input
-                type="checkbox"
-                checked={supportsImageInput}
-                onChange={(e) => setSupportsImageInput(e.target.checked)}
-                disabled={busy}
-              />
-              <span>该实例的模型接受图片输入（视觉模型）</span>
-            </label>
-          </Field>
-
           <Field label="API Key" hint="仅保存在本地；渲染层只看到脱敏后的版本。留空保存则保留原 Key。">
             <div className="row">
               <input
@@ -873,6 +991,30 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
               <button type="button" className="btn-secondary" onClick={() => setShowKey((v) => !v)} disabled={busy}>
                 {showKey ? '隐藏' : '显示'}
               </button>
+            </div>
+          </Field>
+          <details className="settings-model__advanced">
+            <summary>高级模型设置</summary>
+            {connectionOptions}
+            <ModelTokenLimitFields contextWindow={contextWindow} maxTokens={maxTokens}
+              setContextWindow={setContextWindow} setMaxTokens={setMaxTokens} disabled={busy} />
+
+            <Field
+              label="支持图片输入"
+              hint="勾选后，AI 助手才能直接看图：粘贴的图片会以原始图像内容发给模型（原生视觉理解），而不是把图里的文字抠出来。不勾选时 AI 读图会被明确拒绝并提示换模型 —— 这是为了避免把图片发给纯文本模型换来一个 400。自定义路由的模型档案由我们自己声明视觉能力，所以需要你如实勾选。"
+            >
+              <label className="row checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={supportsImageInput}
+                  onChange={(e) => setSupportsImageInput(e.target.checked)}
+                  disabled={busy}
+                />
+                <span>该实例的模型接受图片输入（视觉模型）</span>
+              </label>
+            </Field>
+          </details>
+          <div className="settings-dialog__actions">
               <button
                 type="button"
                 className="btn-primary"
@@ -881,8 +1023,7 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
               >
                 {busy ? '保存中…' : '保存'}
               </button>
-            </div>
-          </Field>
+          </div>
           {saveError && (
             <div className="field-hint" role="status" aria-live="polite" style={{ color: 'var(--accent-danger)' }}>
               保存失败：{saveError}（草稿已保留，可直接重试）
@@ -890,9 +1031,15 @@ const CustomProvidersEditor: React.FC<PaneProps> = ({ data, patch }) => {
           )}
         </>
       ) : (
-        <div className="field-hint">
-          尚未创建自定义实例。点击「新建」添加一个，填写其协议、Base URL、模型与 API Key。
-        </div>
+        <>
+          <div className="field-hint">
+            尚未创建自定义实例。点击「新建」添加一个，填写其协议、Base URL、模型与 API Key。
+          </div>
+          <details className="settings-model__advanced">
+            <summary>连接选项</summary>
+            {connectionOptions}
+          </details>
+        </>
       )}
     </>
   );
@@ -967,7 +1114,7 @@ const ModelLimitsEditor: React.FC<{ value: ModelTokenLimits; onSave: (limits: Mo
   </div>;
 };
 
-const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
+const SkillsPane: React.FC<PaneProps> = ({ data, patch }) => {
   const [skills, setSkills] = useState((data.skillDirs ?? []).join('\n'));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -994,6 +1141,52 @@ const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
   </div>;
 };
 
+const FileAccessPane: React.FC<PaneProps> = ({ data, patch }) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const paths = data.sandboxWriteDirs ?? [];
+  const revoke = async (path: string): Promise<void> => {
+    setBusy(true);
+    setError('');
+    try {
+      await patch({ sandboxWriteDirs: paths.filter(entry => entry !== path) });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '撤销失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <section aria-label="已授权目录">
+    <h4 className="settings-dialog__table-title">已授权目录</h4>
+    <div className="settings-dialog__table">
+      <table>
+        <thead><tr><th scope="col">目录路径</th><th scope="col">访问范围</th><th scope="col">操作</th></tr></thead>
+        <tbody>
+          {data.aiWorkspaceDir && <tr>
+            <td><IconFolder size={16} aria-hidden="true" /> {data.aiWorkspaceDir}</td>
+            <td><span className="settings-dialog__access-scope">AI 工作区</span></td>
+            <td>—</td>
+          </tr>}
+          {paths.map(path => <tr key={path}>
+            <td><IconFolder size={16} aria-hidden="true" /> {path}</td>
+            <td>
+              <select className="input settings-dialog__access-scope" aria-label={`${path} 的访问范围`}
+                value="write" disabled={busy} onChange={() => void revoke(path)}>
+                <option value="write">沙箱可读写</option>
+                <option value="read">撤销写入授权</option>
+              </select>
+            </td>
+            <td><button type="button" className="btn-secondary" aria-label={`撤销 ${path}`} disabled={busy}
+              onClick={() => void revoke(path)}>撤销</button></td>
+          </tr>)}
+          {!paths.length && !data.aiWorkspaceDir && <tr><td colSpan={3}>暂无目录</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    {error && <p className="notice notice--error" role="alert">{error}</p>}
+  </section>;
+};
+
 const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | null> }> = ({
   data,
   patch,
@@ -1007,6 +1200,9 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
   // hot-backup is in flight (a large attachments dir can take
   // seconds to copy).
   const [backupBusy, setBackupBusy] = useState(false);
+  const [archiveInterval, setArchiveInterval] = useState(data.archiveAfterMinutes || 60);
+  const [editArchiveMinutes, setEditArchiveMinutes] = useState(false);
+  const archivePreset = [60, 1440, 10080, 129600].includes(data.archiveAfterMinutes);
   const [lastBackup, setLastBackup] = useState<{ path: string; manifest: BackupManifest } | null>(null);
 
   const onChangeDataDir = async (): Promise<void> => {
@@ -1057,10 +1253,10 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
   };
 
   return (
-    <div className="settings-pane">
+    <div className="settings-pane settings-data">
       <Field
         label="数据目录"
-        hint="TODO、Markdown、绘图、附件与 AI 对话都保存在此目录。更改后将自动重启应用以从新位置加载。"
+        hint="存放任务、文档、附件和 AI 对话。更改后应用会重启。"
       >
         <div className="row">
           <input className="input mono" value={data.dataDir} readOnly aria-label="当前数据目录" />
@@ -1077,12 +1273,12 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
 
       <Field
         label="数据备份"
-        hint="立即把任务 / 绘图 / 附件 / 对话 / 配置复制一份到新文件夹。不包含 AI 会话日志（可在下次使用时重新生成）。恢复与删除将在下一版本提供。"
+        hint="将当前数据和配置备份到新文件夹。"
       >
         <div className="row">
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-primary"
             disabled={backupBusy}
             onClick={() => void onBackup()}
             aria-label="立即备份"
@@ -1102,7 +1298,7 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
           落到 store。 */}
       <Field
         label="AI 对话保留数量"
-        hint="单个工作区最多保留多少条未归档 AI 对话（0 = 不限）。新建对话后若超过此数，最老的会被自动物理删除。归档里的对话不受此限制。默认 100。"
+        hint="超过上限时清理最早的未归档对话。0 表示不限。"
       >
         <input
           className="input mono"
@@ -1123,13 +1319,37 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
       {/* 自动归档 —— 2.0.1 起按分钟配置。0 = 不归档。 */}
       <Field
         label="自动归档"
-        hint="任务在完成或取消后超过设定分钟数，将自动移入「归档」。默认 60 分钟，设为 0 可关闭自动归档。可在「过滤 → 归档」中查看与恢复。"
+        hint="完成或取消的任务超过设定时间后自动归档，可在「过滤 → 归档」中恢复。"
       >
+        <input type="checkbox" role="switch" className="settings-dialog__switch" aria-label="启用自动归档"
+          checked={data.archiveAfterMinutes > 0}
+          onChange={event => {
+            if (!event.target.checked && data.archiveAfterMinutes > 0) setArchiveInterval(data.archiveAfterMinutes);
+            void patch({ archiveAfterMinutes: event.target.checked ? archiveInterval : 0 });
+          }} />
         <div className="row">
+          <label className="muted" htmlFor="settings-archive-policy">归档策略</label>
+          <select id="settings-archive-policy" className="input settings-data__archive-policy"
+            value={data.archiveAfterMinutes === 0 ? 'off' : editArchiveMinutes || !archivePreset ? 'custom' : data.archiveAfterMinutes}
+            disabled={data.archiveAfterMinutes === 0}
+            onChange={event => {
+              const custom = event.target.value === 'custom';
+              setEditArchiveMinutes(custom);
+              if (!custom) void patch({ archiveAfterMinutes: Number(event.target.value) });
+            }}>
+            <option value="off" disabled>已关闭</option>
+            <option value="custom">自定义间隔</option>
+            <option value={60}>超过 1 小时</option>
+            <option value={1440}>超过 1 天</option>
+            <option value={10080}>超过 7 天</option>
+            <option value={129600}>超过 90 天</option>
+          </select>
+          {data.archiveAfterMinutes > 0 && (editArchiveMinutes || !archivePreset) && <>
           <input
             className="input mono"
             type="number"
             min={0}
+            aria-label="归档间隔（分钟）"
             value={data.archiveAfterMinutes}
             onChange={(e) => {
               const n = Math.max(0, Math.floor(Number(e.target.value) || 0));
@@ -1137,6 +1357,10 @@ const DataPane: React.FC<PaneProps & { chooseDataDir: () => Promise<string | nul
             }}
           />
           <span className="muted" style={{ alignSelf: 'center' }}>分钟</span>
+          </>}
+          <label className="muted" htmlFor="settings-archive-location">归档位置</label>
+          <input id="settings-archive-location" className="input settings-data__archive-location"
+            value="当前任务目录" title="归档任务保留在原目录，可在「过滤 → 归档」中查看" readOnly />
         </div>
       </Field>
       {notice && <div className="notice">{notice}</div>}
@@ -1222,25 +1446,17 @@ const BridgePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
   // surfing while still letting the user verify they're looking at the
   // right token. Length is preserved so the user can roughly tell when
   // a rotate produced a new one.
-  const masked = freshToken
-    ? `${freshToken.slice(0, 4)}${'*'.repeat(Math.max(freshToken.length - 8, 0))}${freshToken.slice(-4)}`
-    : null;
+  const masked = freshToken ? '•'.repeat(freshToken.length) : '';
 
   return (
-    <div className="settings-pane">
+    <div className="settings-pane settings-bridge">
       <Field
         label="外部脚本 / 插件访问"
         hint="JSON-RPC 桥接（Unix socket / Windows named pipe）。默认关闭；启用后外部脚本可以查询和修改任务，但必须提供本地生成的 token。"
       >
-        <label className="row" style={{ gap: 8 }}>
-          <input
-            type="checkbox"
-            checked={data.sdkBridge.enabled}
-            disabled={busy}
-            onChange={(e) => void toggle(e.target.checked)}
-          />
-          <span>{data.sdkBridge.enabled ? '已启用（重启后生效）' : '未启用'}</span>
-        </label>
+        <input className="settings-dialog__switch" type="checkbox" role="switch"
+          aria-label="外部脚本 / 插件访问" checked={data.sdkBridge.enabled} disabled={busy}
+          onChange={event => void toggle(event.target.checked)} />
       </Field>
 
       <Field
@@ -1253,48 +1469,45 @@ const BridgePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
       </Field>
 
       <Field
-        label="Capability token"
+        label="Capability 令牌"
         hint={`首次启用时自动生成；点击「重新生成」会作废旧 token 并停用桥接。token 只在重启后随桥接启动时校验。脚本必须在第一次请求时附上 auth: "<token>"。`}
       >
-        {freshToken ? (
-          <div className="row" style={{ gap: 8 }}>
+          <div className="settings-bridge__token">
+            <div className="settings-bridge__token-input">
             <input
               className="input mono"
-              value={showToken ? freshToken : masked ?? ''}
+              value={showToken ? freshToken ?? '' : masked}
+              placeholder="启用外部访问后自动生成"
               readOnly
-              aria-label="token"
-              style={{ flex: 1, minWidth: 0 }}
+              aria-label="Capability 令牌"
             />
             <button
               type="button"
               className="btn-secondary"
               onClick={() => setShowToken((v) => !v)}
-              disabled={busy}
+              disabled={busy || !freshToken}
+              aria-label={showToken ? '隐藏令牌' : '显示令牌'}
             >
               {showToken ? '隐藏' : '显示'}
             </button>
+            </div>
             <button
               type="button"
               className="btn-secondary"
               onClick={() => void copy()}
               disabled={busy || !freshToken}
             >
-              复制
+              <IconCopy size={15} aria-hidden="true" /> 复制
             </button>
-            <button
+            {freshToken && <button
               type="button"
               className="btn-secondary"
               onClick={() => void rotate()}
               disabled={busy}
             >
               重新生成
-            </button>
+            </button>}
           </div>
-        ) : (
-          <div className="muted" style={{ fontSize: 'var(--font-xs)' }}>
-            尚未生成 token；启用桥接时会自动创建。
-          </div>
-        )}
       </Field>
 
       {notice && <div className="notice">{notice}</div>}
@@ -1308,34 +1521,42 @@ const BridgePane: React.FC<{ data: SettingsGetRes }> = ({ data }) => {
 // src/renderer/components/TagManagementPane.tsx. The pane slot in
 // <SettingsModal/> now mounts <TagManagementPane/> directly.
 
-/** 每日计划提醒面板 — 控制 `dailyPlanReminderTime`（HH:MM）。到点且今天
- *  还没安排任何任务时，主进程会弹一次系统通知（参见
- *  packages/desktop/app/main/notification/plan-reminder.ts）。时间的修改立即生效：调度器读
- *  settings.get() 在每次 tick 时拿最新值。 */
 const ReminderPane: React.FC<PaneProps> = ({ data, patch }) => {
-  // HTML time input expects `HH:MM`。空字符串 → 退回默认 09:00（与 store DEFAULTS 一致）。
-  const onTimeChange = (value: string): void => {
-    const v = value && /^\d{2}:\d{2}$/.test(value) ? value : '09:00';
-    void patch({ dailyPlanReminderTime: v });
-  };
-  return (
-    <div className="settings-pane">
-      <Field
-        label="每日提醒时间"
-        hint="到点时如果今天还没有安排任何任务，主进程会发送一次系统通知；点击通知会打开计划引导窗口。默认 09:00。"
-      >
-        <input
-          className="input mono"
-          type="time"
-          value={data.dailyPlanReminderTime ?? '09:00'}
-          onChange={(e) => onTimeChange(e.target.value)}
-        />
-      </Field>
-      <div className="muted" style={{ fontSize: 'var(--font-xs)', lineHeight: 1.6 }}>
-        「今日待办」区里的「改天再提醒」会把这个引导延后 24 小时；跳过或确认后当天不再询问。
-      </div>
+  const [enabled, setEnabled] = useState(data.dailyPlanReminderEnabled ?? true);
+  const [time, setTime] = useState(data.dailyPlanReminderTime ?? '09:00');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  return <form className="settings-dialog__form" onSubmit={async event => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await patch({ dailyPlanReminderEnabled: enabled, dailyPlanReminderTime: time });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  }}>
+    <Field label="启用每日提醒" hint="开启后，应用会在设定时间发送提醒通知。">
+      <input className="settings-dialog__switch" type="checkbox" role="switch" aria-label="启用每日提醒"
+        checked={enabled} disabled={saving} onChange={event => setEnabled(event.target.checked)} />
+    </Field>
+    <Field label="每日提醒时间" hint="选择每天接收提醒的时间。">
+      <input className="input settings-dialog__time" aria-label="每日提醒时间" type="time" required
+        value={time} disabled={saving} onChange={event => setTime(event.target.value)} />
+    </Field>
+    <p className="settings-dialog__info">到达设定时间时，若今日还有待安排的任务，应用将通过系统通知提醒你。</p>
+    {error && <p className="notice notice--error" role="alert">{error}</p>}
+    <div className="settings-dialog__actions">
+      <button type="button" className="btn-secondary" disabled={saving} onClick={() => {
+        setEnabled(data.dailyPlanReminderEnabled ?? true);
+        setTime(data.dailyPlanReminderTime ?? '09:00');
+        setError('');
+      }}>取消</button>
+      <button type="submit" className="btn-primary" disabled={saving}>{saving ? '保存中…' : '保存'}</button>
     </div>
-  );
+  </form>;
 };
 
 /** QUALITY-01 — deterministic task health. The pane calls
@@ -1545,49 +1766,33 @@ const AboutPane: React.FC<PaneProps> = ({ data }) => {
 
 
   return (
-    <div className="settings-pane">
-      <p className="muted" style={{ lineHeight: 1.8 }}>
-        AI 待办 — 本地优先的 AI 辅助任务管理
-      </p>
-      <Field label="当前版本">
-        <div className="muted mono">版本 {updater.currentVersion || '—'}</div>
-      </Field>
-      <Field label="网络边界" hint="模型 API 直接联网；沙箱网络策略只约束模型调用的 PowerShell 等执行工具。升级请使用离线安装包。">
-        <div className="muted">模型直连 · 工具沙箱独立</div>
-      </Field>
-      <Field label="用量统计">
-        <div className="muted mono">
-          本月累计 ${data.monthlyCostUsd.toFixed(2)} · 心跳{' '}
-          {data.lastHeartbeatAt ? new Date(data.lastHeartbeatAt).toLocaleString() : '—'}
+    <div className="settings-about">
+      <div className="settings-about__card">
+        <div className="settings-about__row"><strong>产品名称</strong><span>AI待办</span></div>
+        <div className="settings-about__row"><strong>当前版本</strong><span>{updater.currentVersion ? `v${updater.currentVersion}` : '—'}</span></div>
+        <div className="settings-about__row"><strong>网络边界</strong><span>模型直连 · 工具沙箱独立</span></div>
+        <details>
+          <summary>用量统计 <IconChevronRight size={16} aria-hidden="true" /></summary>
+          <p>本月累计 ${data.monthlyCostUsd.toFixed(2)} USD · 心跳{' '}
+            {data.lastHeartbeatAt ? new Date(data.lastHeartbeatAt).toLocaleString() : '—'}
+          </p>
+        </details>
+      </div>
+      <h4>诊断</h4>
+      <div className="settings-about__card settings-about__card--diagnostics">
+        <div className="settings-about__row">
+          <strong>诊断包</strong>
+          <button type="button" className="btn-secondary" disabled={busy} onClick={() => void onExport()}>
+            {busy ? '生成中…' : '导出诊断包'}
+          </button>
         </div>
-      </Field>
-      <Field
-        label="诊断包"
-        hint="导出一份脱敏的应用 / 数据库 / 启动信息摘要（不含 API Key、token、附件、绝对路径、AI 会话正文），方便附在 bug 报告里。"
-      >
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={busy}
-          onClick={() => void onExport()}
-        >
-          {busy ? '生成中…' : '导出诊断包…'}
-        </button>
-      </Field>
-      <Field
-        label="日志目录"
-        hint="应用日志（todo-list.log）与数据目录都在这里。遇到问题时方便附在 bug 报告里。"
-      >
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => void onOpenLogDir()}
-        >
-          打开日志目录
-        </button>
-      </Field>
-      {notice && <div className="notice">{notice}</div>}
-      {error && <div className="notice notice--error">{error}</div>}
+        <div className="settings-about__row">
+          <strong>日志目录</strong>
+          <button type="button" className="btn-secondary" onClick={() => void onOpenLogDir()}>打开日志目录</button>
+        </div>
+      </div>
+      {notice && <div className="notice" role="status">{notice}</div>}
+      {error && <div className="notice notice--error" role="alert">{error}</div>}
     </div>
   );
 };
@@ -1610,75 +1815,84 @@ function DocumentPluginsPane() {
   ) : [];
   const busy = loading || pending !== null;
 
-  return <section className="settings-plugin-manager" aria-labelledby="settings-plugin-title">
-    <header className="settings-plugin-manager__toolbar">
-      <h3 id="settings-plugin-title">插件管理</h3>
-      <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refresh()}>
-        {loading ? '刷新中…' : '刷新状态'}
-      </button>
-    </header>
-    {status && <input
+  return <section className="settings-plugin-manager" aria-label="插件管理">
+    {status && <div className="settings-plugin-manager__search-wrap">
+      <IconSearch size={17} aria-hidden="true" />
+      <input
       className="settings-plugin-manager__search"
       type="search"
       aria-label="搜索插件"
       placeholder="搜索插件名称或功能"
       value={query}
       onChange={event => setQuery(event.currentTarget.value)}
-    />}
-    {error && <p role="alert">{error}</p>}
+      />
+    </div>}
+    {error && <div>
+      <p role="alert">{error}</p>
+      <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refresh()}>刷新状态</button>
+    </div>}
     {!status && !error && <p role="status">正在读取插件状态…</p>}
     {status && plugins.length === 0 && <p role="status">
       {search ? '没有符合条件的插件。' : '当前构建没有可管理的插件。'}
     </p>}
-    {status && plugins.length > 0 && [true, false].map(installed => {
-      const group = plugins.filter(({ id }) => (status.editors[id] === true) === installed);
-      const label = installed ? '已安装' : '可安装';
-      return <section key={label} aria-label={label}>
-        <h4>{label} <span className="field-hint">{group.length}</span></h4>
-        {group.length === 0 ? <p className="field-hint">{search ? '没有匹配项。' : '暂无插件。'}</p> :
-          <ul className="settings-plugin-manager__list">
-            {group.map(({ id, name, description, icon }) => <li key={id}>
-              <span className="settings-plugin-manager__icon" aria-hidden="true">{icon}</span>
-              <div>
-                <strong>{name}</strong>
-                <div className="field-hint">{description}</div>
-              </div>
-              <button type="button" className="btn-secondary" disabled={busy}
-                aria-label={pending?.id === id ? undefined : `${installed ? '卸载' : '安装'} ${name}`}
-                onClick={() => {
-                  if (!installed) void install(id);
-                  else if (window.confirm(`卸载「${name}」插件？现有文档和历史版本会保留。`)) void remove(id);
-                }}>
-                {pending?.id === id ? pending.action === 'install' ? '安装中…' : '卸载中…' : installed ? '卸载' : '安装'}
-              </button>
-            </li>)}
-          </ul>}
-      </section>;
-    })}
+    {status && plugins.length > 0 && <section aria-labelledby="settings-editors-title">
+      <h4 id="settings-editors-title">文档编辑插件</h4>
+      <ul className="settings-plugin-manager__list">
+        {plugins.map(({ id, name, description }) => {
+          const EditorIcon = id === 'drawing' ? IconImage : id === 'mindmap' ? MindMapIcon : IconDoc;
+          const installed = status.editors[id] === true;
+          const action = installed ? '卸载' : '安装';
+          return <li key={id}>
+            <span className="settings-plugin-manager__icon" aria-hidden="true"><EditorIcon size={30} /></span>
+            <div>
+              <strong>{name}</strong>
+              <div className="field-hint">{description}</div>
+            </div>
+            <button type="button" className={installed ? 'btn-secondary' : 'btn-primary'} disabled={busy}
+              aria-label={`${action} ${name}`}
+              onClick={() => {
+                if (!installed) void install(id);
+                else if (window.confirm(`卸载「${name}」插件？现有文档和历史版本会保留。`)) void remove(id);
+              }}>
+              {pending?.id === id ? `${action}中…` : action}
+            </button>
+          </li>;
+        })}
+      </ul>
+    </section>}
   </section>;
 }
 
 const SETTINGS_SECTION_ADAPTERS: Readonly<
   Record<string, React.FC<SettingsSectionAdapterProps>>
 > = {
-  'current/settings-general': ({ data, patchWithToast }) => (
-    <GeneralPane data={data} patch={patchWithToast} />
+  'current/settings-general': ({ data, patch }) => (
+    <GeneralPane data={data} patch={patch} />
   ),
   'current/settings-model': ({ data, patch }) => (
     <ModelPane data={data} patch={patch} />
   ),
-  'current/settings-data': ({ data, patchWithToast, chooseDataDir }) => (
-    <DataPane data={data} patch={patchWithToast} chooseDataDir={chooseDataDir} />
+  'current/settings-data': ({ data, patchWithToast, chooseDataDir, showHealth }) => (
+    <>
+      <DataPane data={data} patch={patchWithToast} chooseDataDir={chooseDataDir} />
+      {showHealth && <details className="settings-dialog__health">
+        <summary><IconActivity size={15} aria-hidden="true" /> 任务健康检查</summary>
+        <HealthPane />
+      </details>}
+    </>
   ),
   'current/settings-tags': () => <TagManagementPane />,
   'current/settings-links': () => <LinkSettingsPane />,
   'current/settings-document-plugins': () => <DocumentPluginsPane />,
   'current/settings-ppt-template': ({ data }) => <PptTemplatePane data={data} />,
-  'current/settings-reminder': ({ data, patchWithToast }) => (
-    <ReminderPane data={data} patch={patchWithToast} />
+  'current/settings-reminder': ({ data, patch }) => (
+    <ReminderPane data={data} patch={patch} />
   ),
   'current/settings-integration': ({ data }) => <BridgePane data={data} />,
   'current/settings-ai-access': ({ data, patch }) => (
+    <SkillsPane data={data} patch={patch} />
+  ),
+  'current/settings-file-access': ({ data, patch }) => (
     <FileAccessPane data={data} patch={patch} />
   ),
   'current/settings-security': ({ data, patch }) => (

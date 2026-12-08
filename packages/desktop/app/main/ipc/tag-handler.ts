@@ -55,6 +55,16 @@ export function registerTagHandlers(tags: TagService): void {
     }
   });
 
+  register('tag.create', async (_event, request) => {
+    try {
+      tags.create(request.name, request.color);
+      broadcastTagsChanged({});
+      return okResult(undefined);
+    } catch (error) {
+      return failResult('tag_create_failed', (error as Error).message);
+    }
+  });
+
   register('tag.recolor', (_e, req) => {
     try {
       tags.recolor(req.name, req.color);

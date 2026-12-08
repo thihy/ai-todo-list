@@ -51,6 +51,7 @@ test('application configuration, phone grid, parameter drafts and stable instanc
       if (!response.ok) throw Error(response.message);
     }, APP_LINK_PRESETS[1]!);
     await settings.screenshot({ path: join(visuals, '03-settings-links.png') });
+    await settings.getByText('管理应用与模板', { exact: true }).click();
     await settings.getByRole('button', { name: '编辑模板 打开笔记', exact: true }).click();
     const editor = win.getByRole('dialog', { name: '编辑链接模板', exact: true });
     await editor.getByLabel('更换模板图标').click();
@@ -106,10 +107,10 @@ test('application configuration, phone grid, parameter drafts and stable instanc
         centered: Math.abs(icon.x + icon.width / 2 - label.x - label.width / 2),
       };
     });
-    expect(geometry.width).toBe(492);
+    expect(geometry.width).toBeCloseTo(492, 2);
     expect(geometry.height).toBeLessThan(500);
     expect(geometry.cols).toBe(4);
-    expect(geometry.iconWidth).toBe(52);
+    expect(geometry.iconWidth).toBeCloseTo(52, 2);
     expect(geometry.centered).toBeLessThan(1);
     writeFileSync(join(visuals, 'geometry.json'), JSON.stringify(geometry, null, 2));
     await add.locator('.app-all').getByRole('button', { name: 'Obsidian', exact: true }).click();
@@ -252,6 +253,7 @@ test('discovery, portable import/export and application/template management rema
     await settings.getByRole('button', { name: '链接', exact: true }).click();
     await settings.getByRole('button', { name: '从本地文件导入' }).click();
     await expect(settings.locator('.link-settings__template')).toHaveCount(3);
+    await settings.getByText('管理应用与模板', { exact: true }).click();
     await settings.getByRole('button', { name: '导出配置' }).click();
     await expect
       .poll(async () => {

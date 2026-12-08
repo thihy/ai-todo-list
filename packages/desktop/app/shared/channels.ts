@@ -145,6 +145,7 @@ const RUNTIME_CHANNEL_KEYS = [
   'tag.list',
   'tag.activeCatalog',
   'tag.rename',
+  'tag.create',
   'tag.recolor',
   'tag.merge',
   'tag.previewCleanup',

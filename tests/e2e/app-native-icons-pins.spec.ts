@@ -72,6 +72,7 @@ test('extracts a real executable icon, persists it and lets users add/remove pin
     );
     const settings = win.getByRole('dialog', { name: '设置', exact: true });
     await settings.getByRole('button', { name: '链接', exact: true }).click();
+    await settings.getByText('管理应用与模板', { exact: true }).click();
     await settings.getByRole('button', { name: '编辑应用', exact: true }).click();
     const editor = win.getByRole('dialog', { name: '编辑应用', exact: true });
     await editor.getByRole('button', { name: '更换图标', exact: true }).click();
