@@ -1,7 +1,11 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
 /** Keep a portalled menu attached to its trigger without leaving the viewport. */
-export function useAnchoredMenu(open: boolean, trigger: RefObject<HTMLElement>, menu: RefObject<HTMLElement>) {
+export function useAnchoredMenu(
+  open: boolean,
+  trigger: RefObject<HTMLElement | null>,
+  menu: RefObject<HTMLElement | null>,
+) {
   const [position, setPosition] = useState({ top: 0, left: 0 });
   useLayoutEffect(() => {
     if (!open) return;

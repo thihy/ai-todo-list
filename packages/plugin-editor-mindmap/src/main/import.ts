@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import { Readable } from 'node:stream';
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, type Element } from '@xmldom/xmldom';
 import JSZip from 'jszip';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import {
@@ -148,7 +148,7 @@ function importMarkdown(text: string, fallback: string): ImportedMap {
 function readXml(text: string, name: string): Element {
   if (/<!DOCTYPE\b|<!ENTITY\b/i.test(text)) throw new Error(`${name} 不支持外部 XML 声明`);
   const invalid = () => { throw new Error(`${name} 的 XML 格式无效`); };
-  const xml = new DOMParser({ errorHandler: { warning: invalid, error: invalid, fatalError: invalid } }).parseFromString(text, 'application/xml');
+  const xml = new DOMParser({ onError: invalid }).parseFromString(text, 'application/xml');
   if (!xml.documentElement) return invalid();
   return xml.documentElement;
 }

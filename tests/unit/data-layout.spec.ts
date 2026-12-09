@@ -59,7 +59,7 @@ describe('data directory layout', () => {
   });
 
   it('never joins a retired name onto a data-root path', () => {
-    const srcRoot = join(process.cwd(), 'src', 'main');
+    const srcRoot = join(process.cwd(), 'packages', 'desktop', 'app', 'main');
     const hits: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

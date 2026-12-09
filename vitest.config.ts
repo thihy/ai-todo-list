@@ -13,7 +13,7 @@ export default defineConfig({
     include: ['tests/unit/**/*.spec.ts', 'tests/unit/**/*.spec.tsx'],
     server: {
       deps: {
-        inline: ['@excalidraw/excalidraw', 'roughjs', /@bitclub\.ai\/opendesk-office/],
+        inline: ['electron', '@excalidraw/excalidraw', 'roughjs', /@bitclub\.ai\/opendesk-office/],
       },
     },
     coverage: {

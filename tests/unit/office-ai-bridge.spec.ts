@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WebContents } from 'electron';
-import {
-  createOfficeToolBridge,
-  type OfficeGuest,
-  type OfficeToolBridge,
+import type {
+  OfficeGuest,
+  OfficeToolBridge,
 } from '../../packages/plugin-editor-office/src/ai-bridge';
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
@@ -34,7 +33,24 @@ const electron = vi.hoisted(() => {
   };
 });
 
-vi.mock('electron', () => ({ ipcMain: electron.ipcMain }));
+vi.mock('electron', () => ({
+  ipcMain: electron.ipcMain,
+  default: { ipcMain: electron.ipcMain },
+}));
+
+let createOfficeToolBridge: typeof import(
+  '../../packages/plugin-editor-office/src/ai-bridge'
+).createOfficeToolBridge;
+
+beforeAll(async () => {
+  ({ createOfficeToolBridge } = await import(
+    '../../packages/plugin-editor-office/src/ai-bridge'
+  ));
+});
+
+const createBridge = () => createOfficeToolBridge({
+  ipcMain: electron.ipcMain as never,
+});
 
 interface CommandMessage {
   requestId: string;
@@ -171,7 +187,7 @@ function inspectResult(value: unknown): {
 describe('Office live editor tool bridge', () => {
   it('reads, edits, refreshes the revision and strips control fields', async () => {
     const guest = createGuest(1, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;
@@ -235,7 +251,7 @@ describe('Office live editor tool bridge', () => {
 
   it('rejects a write when the user changed the document after the read', async () => {
     const guest = createGuest(2, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;
@@ -271,7 +287,7 @@ describe('Office live editor tool bridge', () => {
 
   it('saves back to the existing task file with overwrite enabled', async () => {
     const guest = createGuest(3, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;
@@ -312,7 +328,7 @@ describe('Office live editor tool bridge', () => {
 
   it('authorizes the active Excel guest before saving its original file', async () => {
     const guest = createGuest(11, 'D:/tasks/one/ledger.xlsx', 'sheets');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;
@@ -359,7 +375,7 @@ describe('Office live editor tool bridge', () => {
   it('rejects an old session after the focused document changes', async () => {
     const first = createGuest(4, 'D:/tasks/one/first.docx');
     const second = createGuest(5, 'D:/tasks/one/second.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(first.guest);
     bridge.attach(second.guest);
     announceReady(first);
@@ -379,7 +395,7 @@ describe('Office live editor tool bridge', () => {
 
   it('cancels pending work when the editor closes', async () => {
     const guest = createGuest(6, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;
@@ -398,7 +414,7 @@ describe('Office live editor tool bridge', () => {
 
   it('preserves a readiness signal that arrives before guest attachment', async () => {
     const guest = createGuest(10, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     announceReady(guest);
     bridge.attach(guest.guest);
     const focusedPath = () => guest.guest.path;
@@ -418,7 +434,7 @@ describe('Office live editor tool bridge', () => {
 
   it('serializes commands for the same document', async () => {
     const guest = createGuest(7, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;
@@ -468,7 +484,7 @@ describe('Office live editor tool bridge', () => {
       'slides',
       presentation,
     );
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     const focusedPath = () => guest.guest.path;
     const { session } = await inspect(bridge, guest, focusedPath);
@@ -553,7 +569,7 @@ describe('Office live editor tool bridge', () => {
 
   it('rejects Word image paths outside the current task directory', async () => {
     const guest = createGuest(9, 'D:/tasks/one/plan.docx');
-    bridge = createOfficeToolBridge();
+    bridge = createBridge();
     bridge.attach(guest.guest);
     announceReady(guest);
     const focusedPath = () => guest.guest.path;

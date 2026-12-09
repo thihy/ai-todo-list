@@ -1,4 +1,4 @@
-import { monitorEventLoopDelay, type IntervalHistogram } from 'node:perf_hooks';
+import { monitorEventLoopDelay, type ELDHistogram } from 'node:perf_hooks';
 import { logger } from '../logger';
 
 /** Snapshot of a `perf_hooks` IntervalHistogram with the percentiles
@@ -21,7 +21,7 @@ export interface EventLoopSummary {
 /** Open a histogram on the current event loop. Caller MUST call
  *  `stopLoopProbe(h)` when the measured operation finishes —
  *  otherwise the perf_hooks interval timer leaks. */
-export function startLoopProbe(): IntervalHistogram {
+export function startLoopProbe(): ELDHistogram {
   // Resolution: 20 ms. Tighter (5 ms) burns more CPU on the
   // monitoring thread; coarser (50 ms) misses short stalls.
   // 20 ms is a reasonable middle ground and matches what the
@@ -33,7 +33,7 @@ export function startLoopProbe(): IntervalHistogram {
 
 /** Stop a probe opened via `startLoopProbe` and summarise. Safe
  *  to call on a never-enabled histogram — it just returns zeros. */
-export function stopLoopProbe(h: IntervalHistogram): EventLoopSummary {
+export function stopLoopProbe(h: ELDHistogram): EventLoopSummary {
   try {
     h.disable();
   } catch {

@@ -184,16 +184,9 @@ test('loads independently installed editors and preserves documents on removal',
   const action = (action: 'status' | 'install' | 'remove', id?: 'drawing' | 'mindmap') =>
     win.evaluate(request => window.todoList.app.pluginPackages(request), { action, id });
   const refreshPluginStatus = async () => {
-    const taskHash = await win.evaluate(() => {
-      const hash = location.hash;
-      location.hash = '/settings';
-      return hash;
-    });
-    const settings = win.getByRole('dialog', { name: '设置', exact: true });
-    await settings.getByRole('button', { name: '插件管理', exact: true }).click();
-    await settings.getByRole('button', { name: '刷新状态' }).click();
-    await expect(settings.getByRole('button', { name: '刷新状态' })).toBeEnabled();
-    await settings.getByRole('button', { name: '关闭', exact: true }).click();
+    const taskHash = await win.evaluate(() => location.hash);
+    await win.reload();
+    await win.waitForLoadState('domcontentloaded');
     await win.evaluate(hash => { location.hash = hash; }, taskHash);
   };
   try {

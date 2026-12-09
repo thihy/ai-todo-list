@@ -15,10 +15,10 @@ export interface UseChatAutoFollowOpts {
    *  match `currentConversationId` must not influence this container. */
   currentConversationId: string | null;
   /** The scrollable viewport. */
-  scrollRef: React.RefObject<HTMLElement>;
+  scrollRef: React.RefObject<HTMLElement | null>;
   /** The inner content wrapper. ResizeObserver watches it so text growth /
    *  image load / reasoning-row expansion all extend the scroll viewport. */
-  contentRef: React.RefObject<HTMLElement>;
+  contentRef: React.RefObject<HTMLElement | null>;
   /** Whether the host has finished loading this conversation's history. The
    *  hook waits for `true` before doing the first bottom-pinned scroll,
    *  otherwise we'd snap to a partial height and immediately jump again

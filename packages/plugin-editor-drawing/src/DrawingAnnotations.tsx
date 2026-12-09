@@ -11,7 +11,7 @@ import './drawing-annotations.css';
 type Selection = { ids: string[]; versions: Record<string, number>; bounds: [number, number, number, number]; width: number; height: number };
 const selectionKey = (ids: string[]) => [...ids].sort().join('\0');
 
-export function DrawingAnnotations({ api, drawingId, host, onModeChange, controls }: { api: MinimalExcalidrawApi | null; drawingId: string; host: React.RefObject<HTMLDivElement>; onModeChange: (enabled: boolean) => void; controls: HTMLElement | null }) {
+export function DrawingAnnotations({ api, drawingId, host, onModeChange, controls }: { api: MinimalExcalidrawApi | null; drawingId: string; host: React.RefObject<HTMLDivElement | null>; onModeChange: (enabled: boolean) => void; controls: HTMLElement | null }) {
   const [enabled, setEnabled] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);

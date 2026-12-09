@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAnchoredMenu } from '@ai-todo/app-ui';
 
 export function LinkMenuPopup({ anchor, onClose, children }: {
-  anchor: RefObject<HTMLDivElement>;
+  anchor: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   children: React.ReactNode;
 }): React.ReactPortal {

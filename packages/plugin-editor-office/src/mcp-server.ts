@@ -158,11 +158,11 @@ export async function startOfficeMcpServer(
           afterBlockIndex: z.number().int().min(-1).optional(),
           startBlockIndex: z.number().int().min(0).optional(),
           endBlockIndex: z.number().int().min(0).optional(),
-          ops: z.array(z.record(z.unknown())).min(1).max(1_000).optional(),
+          ops: z.array(z.record(z.string(), z.unknown())).min(1).max(1_000).optional(),
           url: z.string().max(4_000).optional().describe('insert_picture 的本地或 data URL'),
           width: z.union([z.number(), z.string()]).optional(),
           height: z.union([z.number(), z.string()]).optional(),
-          float: z.record(z.unknown()).optional(),
+          float: z.record(z.string(), z.unknown()).optional(),
           dryRun: z.boolean().optional(),
         },
         annotations: {
@@ -209,7 +209,7 @@ export async function startOfficeMcpServer(
         inputSchema: {
           session: z.string().min(1).describe('office_inspect 返回的会话 ID'),
           revision: z.string().min(1).describe('sheet_read_workbook 返回的 revision'),
-          ops: z.array(z.record(z.unknown())).min(1).max(2_000),
+          ops: z.array(z.record(z.string(), z.unknown())).min(1).max(2_000),
           dryRun: z.boolean().optional(),
         },
         annotations: {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, type JSX } from 'react';
 
 const TOOL_LABELS: Record<string, string> = {
   'read': '读取文件',

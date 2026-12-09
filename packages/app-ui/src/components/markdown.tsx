@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { fromMarkdown } from 'mdast-util-from-markdown';
+import { fromMarkdown, type Options as FromMarkdownOptions } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { math } from 'micromark-extension-math';
@@ -44,6 +44,11 @@ export interface MarkdownOutlineItem {
 const defaults: MarkdownLabels = {
   code: { copyLabel: '复制', copiedLabel: '已复制' },
   footnotes: '脚注',
+};
+
+const markdownSyntaxOptions: FromMarkdownOptions = {
+  extensions: [gfm(), math()],
+  mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
 };
 
 export function CodeBlock({
@@ -249,10 +254,7 @@ export function extractMarkdownOutline(
   text: string,
   idPrefix = 'md-heading',
 ): MarkdownOutlineItem[] {
-  const tree = fromMarkdown(text, {
-    extensions: [gfm(), math()],
-    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
-  }) as unknown as MarkdownNode;
+  const tree = fromMarkdown(text, markdownSyntaxOptions) as unknown as MarkdownNode;
   const headings: MarkdownNode[] = [];
   const collect = (node: MarkdownNode): void => {
     if (node.type === 'heading') headings.push(node);
@@ -305,10 +307,7 @@ export const MarkdownText = memo(function MarkdownText({
 }) {
   const tree = useMemo(
     () =>
-      fromMarkdown(text, {
-        extensions: [gfm(), math()],
-        mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
-      }) as unknown as MarkdownNode,
+      fromMarkdown(text, markdownSyntaxOptions) as unknown as MarkdownNode,
     [text],
   );
   const definitions = new Map<string, MarkdownNode>();

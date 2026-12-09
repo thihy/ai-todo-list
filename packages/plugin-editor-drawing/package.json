@@ -112,12 +112,12 @@
     "@ai-todo/documents": "workspace:*",
     "@ai-todo/kernel": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "diff": "8.0.4",
-    "elkjs": "^0.12.1",
-    "zod": "^3.23.8"
+    "diff": "9.0.0",
+    "elkjs": "^0.12.2",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "react-dom": "^18.3.1",
-    "react": "^18.3.1"
+    "react-dom": "^19.3.1",
+    "react": "^19.3.1"
   }
 }

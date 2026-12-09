@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import ulidPkg from 'ulid';
+import { ulid } from 'ulid';
 import {
   validateTaskMetadata,
   type DocumentFileType,
@@ -26,7 +26,6 @@ import {
 } from './task-meta.js';
 import { TaskSearch } from './task-search.js';
 
-const { ulid } = ulidPkg;
 const DISPLAY_ORDER_GAP = 1_000_000;
 
 export interface TaskRepoDeps {

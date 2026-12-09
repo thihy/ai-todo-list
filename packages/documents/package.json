@@ -32,9 +32,9 @@
     "@ai-todo/contracts": "workspace:*",
     "@ai-todo/kernel": "workspace:*",
     "@ai-todo/platform": "workspace:*",
-    "ulid": "^2.3.0"
+    "ulid": "^3.0.2"
   },
   "peerDependencies": {
-    "react": "^18.3.1"
+    "react": "^19.3.1"
   }
 }

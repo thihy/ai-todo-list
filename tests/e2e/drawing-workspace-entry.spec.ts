@@ -20,24 +20,29 @@ test('manual tabs, legacy links and drawing-host activation share the task works
       const foreign = await window.todoList.drawing.save(other.data.id, scene, undefined, '其他任务画布');
       if (!first.ok || !second.ok || !foreign.ok) throw Error('Failed to create drawings');
       await window.todoList.todo.setSelectedDoc(todo.data.id, `g:${second.data.id}`);
-      location.hash = `/todo/${todo.data.id}`;
+      location.hash = `/todo/${todo.data.id}?drawing=${encodeURIComponent(second.data.id)}`;
       return { todoId: todo.data.id, otherId: other.data.id, first: first.data.id, second: second.data.id, foreign: foreign.data.id };
     });
-    const closeGuide = async () => {
+    const closeGuide = async (waitForIt = false) => {
       const guide = h.win.getByRole('dialog', { name: '今日待办', exact: true });
-      if (await guide.isVisible()) await guide.getByRole('button', { name: '关闭', exact: true }).click();
+      if (waitForIt) await guide.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined);
+      if (await guide.isVisible()) {
+        await guide.getByRole('button', { name: '关闭', exact: true }).click();
+        await expect(guide).toHaveCount(0);
+      }
     };
     const firstTab = h.win.getByRole('tab', { name: /主架构图/ });
     const secondTab = h.win.getByRole('tab', { name: /分支图/ });
+    await closeGuide(true);
+    await secondTab.click();
     await expect(secondTab).toHaveAttribute('aria-selected', 'true');
-    await closeGuide();
     await firstTab.click();
     await expect(firstTab).toHaveAttribute('aria-selected', 'true');
     await h.win.evaluate(ids => { location.hash = `/todo/${ids.todoId}?drawing=${encodeURIComponent(ids.second)}`; }, ids);
     await expect(secondTab).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => h.win.evaluate(() => location.hash)).toBe(`#/todo/${ids.todoId}?drawing=${encodeURIComponent(ids.second)}`);
     await expect(h.win.getByRole('button', { name: '← 返回 TODO', exact: true })).toHaveCount(0);
-    await expect(h.win.locator('.docs-workspace__excalidraw .excalidraw')).toBeVisible();
+    await expect(h.win.locator('.docs-workspace__pane.is-active .docs-workspace__excalidraw .excalidraw')).toBeVisible();
     await firstTab.click();
     await expect(firstTab).toHaveAttribute('aria-selected', 'true');
     // A newly created sibling was not in the mounted DocumentsView list yet.

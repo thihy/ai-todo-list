@@ -2,7 +2,7 @@
 import { closeSync, copyFileSync, constants, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import ulidPkg from 'ulid';
+import { ulid as newId } from 'ulid';
 import type {
   DocumentFileType,
   DocumentKind,
@@ -31,7 +31,6 @@ import {
 } from './document-versions.js';
 import type { TaskDocumentRecords, TaskMetaPort } from './task-meta-port.js';
 
-const { ulid: newId } = ulidPkg;
 
 export interface ImportedDocument {
   fileName: string;

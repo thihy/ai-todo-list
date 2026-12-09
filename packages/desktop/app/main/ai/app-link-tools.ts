@@ -7,7 +7,7 @@ import type { DomainToolDeps, DomainToolExecution } from './domain-types';
 
 const text = (description: string, required = true) => ({ type: 'string', description, required });
 const parameters = (value: string): Record<string, string> =>
-  z.record(z.string().max(4096)).parse(JSON.parse(value));
+  z.record(z.string(), z.string().max(4096)).parse(JSON.parse(value));
 const changed = async () => (await import('../ipc/broadcast')).broadcastDataChanged('content');
 
 /** Lazy stores keep registration side-effect free and use the SAME settings
