@@ -345,6 +345,7 @@ function bootstrap(userDataDir: string): void {
       let officeModule: Promise<OfficeHostModule> | undefined;
       let officeBridge: OfficeBridge | undefined;
       const officeEmbedders = new Map<number, OfficeOpener>();
+      let officeSessionConfigured = false;
       let officeAttachReady = false;
       let focusedOfficePath: () => string | undefined = () => undefined;
       const documentWindowManagerRef: { current: DocumentWindowManager | null } = {
@@ -374,11 +375,15 @@ function bootstrap(userDataDir: string): void {
         const packageResources =
           coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
         if (!packageResources) throw new Error('plugin.packages is unavailable');
+        const configureOfficeSession = (editorSession: Electron.Session) => {
+          if (officeSessionConfigured) return;
+          installApplicationProtocol(editorSession.protocol, rendererAssets);
+          officeSessionConfigured = true;
+        };
         const embedder = module.createOfficeDocumentEmbedder(
           owner,
           __dirname,
-          (editorSession: Electron.Session) =>
-            installApplicationProtocol(editorSession.protocol, rendererAssets),
+          configureOfficeSession,
           {
             focusedPath: () => focusedOfficePath(),
             resolveResource: (relativePath: string) =>

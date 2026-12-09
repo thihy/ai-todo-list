@@ -6823,6 +6823,9 @@ a:hover {
   height: 100%;
   padding: 12px;
 }
+.docs-workspace--single {
+  grid-template-rows: minmax(0, 1fr);
+}
 .document-window__state {
   display: grid;
   place-content: center;
