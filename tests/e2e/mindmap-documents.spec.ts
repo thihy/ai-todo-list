@@ -92,6 +92,7 @@ test('creates and reopens an offline mind map from task documents', async () => 
 });
 
 test('creates a sibling with Enter and inherits the last sibling style', async () => {
+test('box-selects multiple topics on the canvas', async () => {
   test.setTimeout(60_000);
   const { app, win } = await launchApp({ compactWindow: { enabled: false } });
   try {
@@ -137,6 +138,46 @@ test('creates a sibling with Enter and inherits the last sibling style', async (
         { data: { text: '最后一个同级', fillColor: '#d3f9d8', fontSize: 18 } },
       ],
     });
+    await win.evaluate(async () => {
+      await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });
+      const task = await window.todoList.todo.create({ title: '导图框选验证' });
+      if (!task.ok) throw Error(task.message);
+      const todoId = task.data.id;
+      const document = await window.todoList.document.create({ todoId, title: '框选测试', kind: 'mindmap' });
+      if (!document.ok) throw Error(document.message);
+      const body = {
+        data: { text: '根主题' },
+        children: ['主题 A', '主题 B', '主题 C'].map(text => ({ data: { text }, children: [] })),
+      };
+      const saved = await window.todoList.document.write(todoId, '框选测试.mindmap', JSON.stringify(body));
+      if (!saved.ok) throw Error(saved.message);
+      location.hash = '/todo/' + todoId;
+    });
+    await win.locator('[role="tab"][title="框选测试"]').click();
+    const canvas = win.getByLabel('思维导图画布');
+    const toolbar = win.getByRole('toolbar', { name: '思维导图工具' });
+    await toolbar.getByRole('button', { name: '适应画布' }).click();
+    const [a, b] = await Promise.all([
+      canvas.getByText('主题 A', { exact: true }).boundingBox(),
+      canvas.getByText('主题 B', { exact: true }).boundingBox(),
+    ]);
+    if (!a || !b) throw new Error('Missing topics for box selection');
+    const points = [a, b].map(box => ({
+      left: box.x,
+      right: box.x + box.width,
+      top: box.y,
+      bottom: box.y + box.height,
+    }));
+    const start = { x: Math.min(...points.map(point => point.left)) - 20, y: Math.min(...points.map(point => point.top)) - 20 };
+    const end = { x: Math.max(...points.map(point => point.right)) + 20, y: Math.max(...points.map(point => point.bottom)) + 20 };
+    await win.mouse.move(start.x, start.y);
+    await win.mouse.down();
+    await win.mouse.move(end.x, end.y, { steps: 12 });
+    await win.mouse.up();
+
+    await expect(toolbar.getByRole('button', { name: '添加边界', exact: true })).toBeEnabled();
+    await toolbar.getByRole('button', { name: '添加边界', exact: true }).click();
+    await expect(canvas.locator('.smm-outer-frame-container')).toHaveCount(1);
   } finally {
     await app.close();
   }

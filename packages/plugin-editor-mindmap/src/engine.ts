@@ -9,7 +9,14 @@ export async function loadMindMapEngine(editable: boolean) {
       import('simple-mind-map/src/plugins/AssociativeLine.js'),
       import('simple-mind-map/src/plugins/OuterFrame.js'),
     ]);
-  if (editable) Engine.usePlugin((await import('simple-mind-map/src/plugins/Drag.js')).default);
+  if (editable) {
+    const [{ default: Drag }, { default: Select }] = await Promise.all([
+      import('simple-mind-map/src/plugins/Drag.js'),
+      import('simple-mind-map/src/plugins/Select.js'),
+    ]);
+    Engine.usePlugin(Drag);
+    Engine.usePlugin(Select);
+  }
   Engine.usePlugin(RainbowLines);
   Engine.usePlugin(AssociativeLine);
   Engine.usePlugin(OuterFrame);

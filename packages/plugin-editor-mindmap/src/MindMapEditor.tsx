@@ -165,6 +165,7 @@ export function MindMapEditor({
           defaultAssociativeLineText: '关系',
           associativeLineIsAlwaysAboveNode: false,
           enableFloatingTopicDrag: true,
+          useLeftKeySelectionRightKeyDrag: true,
           disabledClipboard: true,
           customInnerElsAppendTo: el,
           customCheckEnableShortcut: () => el.contains(document.activeElement),
