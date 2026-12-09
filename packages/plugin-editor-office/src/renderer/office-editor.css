@@ -1,3 +1,10 @@
+.office-document-editor-host {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
 .office-document-editor {
   display: flex;
   width: 100%;

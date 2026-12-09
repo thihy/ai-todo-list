@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AI_SUBMIT_EVENT, type ExternalAiSubmitDetail } from '@ai-todo/contracts';
 import type { DocumentEditorPayload, DocumentEditorProps } from '@ai-todo/app-ui';
 import { IconClose, IconPencil, IconSend } from '@ai-todo/app-ui';
@@ -15,6 +15,8 @@ import './office-annotations.css';
 import './office-editor.css';
 
 interface OfficeWebViewElement extends HTMLElement {
+  src: string;
+  partition: string;
   executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>;
 }
 
@@ -40,6 +42,7 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const webviewRef = useRef<OfficeWebViewElement | null>(null);
+  const webviewHostRef = useRef<HTMLDivElement>(null);
   const storageKey = officeAnnotationStorageKey(todoId, fileName ?? '');
   const [annotations, setAnnotations] = useState<OfficeAnnotation[]>([]);
   const annotationsRef = useRef(annotations);
@@ -65,6 +68,25 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
     try { localStorage.setItem(storageKey, JSON.stringify(annotations)); }
     catch { setNotice('草稿暂存失败，请在关闭页面前提交或复制标注。'); }
   }, [annotations, storageKey]);
+
+  useEffect(() => {
+    const host = webviewHostRef.current;
+    if (!guest || !host) return;
+    // React must not diff the webview node. Annotation/panel state changes
+    // re-render this component frequently; letting React update the custom
+    // element can reload the guest and steal spreadsheet focus mid-selection.
+    const webview = document.createElement('webview') as OfficeWebViewElement;
+    webview.className = 'office-document-editor';
+    webview.setAttribute('aria-label', 'Office 编辑器');
+    webview.partition = guest.partition;
+    webview.src = guest.src;
+    host.replaceChildren(webview);
+    webviewRef.current = webview;
+    return () => {
+      if (webviewRef.current === webview) webviewRef.current = null;
+      webview.remove();
+    };
+  }, [guest]);
 
   useEffect(() => {
     if (!enabled) {
@@ -142,12 +164,7 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
 
   return (
     <div className="office-document-editor-shell">
-      {React.createElement('webview', {
-        ...guest,
-        className: 'office-document-editor',
-        'aria-label': 'Office 编辑器',
-        ref: (element: OfficeWebViewElement | null): void => { webviewRef.current = element; },
-      })}
+      <div ref={webviewHostRef} className="office-document-editor-host" />
       <div className="office-annotation-controls">
         <button
           type="button"
