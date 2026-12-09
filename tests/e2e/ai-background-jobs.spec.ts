@@ -72,9 +72,9 @@ test('native background jobs survive the starting turn, enforce ownership and st
     const stopped = await handle.win.evaluate(id => window.todoList.ai.execution(id), id);
     expect(stopped.ok && stopped.data.jobs).toEqual(expect.arrayContaining([expect.objectContaining({ id: jobId, status: 'killed' })]));
     const beforeUnknown = calls;
-    const unknown = await ask(id, '/unknown stream this'); expect(unknown.ok).toBe(false);
-    if (!unknown.ok) expect(unknown.message).toContain('未知系统命令');
-    expect(calls).toBe(beforeUnknown);
+    const unknown = await ask(id, '/unknown stream this');
+    expect(unknown.ok && unknown.data.content).toContain('SLASH_STREAM_OK');
+    expect(calls).toBe(beforeUnknown + 1);
     const error = await ask(other, 'BG_ERROR'); expect(error.ok).toBe(false);
     await handle.win.evaluate(id => window.todoList.aiPermissionPreset.set({ conversationId: id, preset: 'auto' }), id);
     const automatic = await handle.win.evaluate(async id => {

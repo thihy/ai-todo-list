@@ -44,6 +44,7 @@ import {
   loadSkillFilesFromRoots,
   mergeSkillCatalog,
 } from './skill-catalog';
+import { routeSlashCommand } from './slash-command-router';
 
 export interface SdkRuntimeOptions {
   toolFilter?: (conversationId: string, toolName: string) => boolean;
@@ -502,44 +503,43 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
         session.settingsManager.applyOverrides({ compaction: { reserveTokens: Math.ceil(configuration.model.contextWindow * 0.2) } });
         session.modelRuntime.registerProvider('todo-list', { baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey || 'local', api: configuration.model.api, models: [configuration.model], streamSimple: configuration.streamFn });
         await session.setModel(configuration.model);
-        const command = options.prompt.trim().split(/\s/)[0];
-        if (options.intent !== 'create-task' && ['/help', '/skills', '/compact', '/automations'].includes(command)) {
+        const command = options.intent === 'create-task' || !options.prompt.trim().startsWith('/')
+          ? { kind: 'text' as const }
+          : routeSlashCommand(options.prompt, {
+              isSkill: name =>
+                skills().some(skill => skill.name === name) ||
+                contributedSkills().some(skill => skill.name === name),
+            });
+        if (command.kind === 'builtin') {
           let content: string;
-          if (command === '/compact') {
+          const builtin = command.command;
+          if (builtin === '/compact') {
             const hasModelHistory = session.agent.state.messages.some(message => message.role === 'assistant' && message.model !== 'app-command');
             if (!hasModelHistory) content = 'No compactable history';
             else {
-              await compactSdkHistory(session, options.prompt.trim().slice(command.length).trim() || undefined, onEvent);
+              await compactSdkHistory(session, options.prompt.trim().slice(builtin.length).trim() || undefined, onEvent);
               content = 'Pi 已完成上下文压缩，摘要已生效，原始历史记录保留。';
             }
           }
-          else if (command === '/skills') content = buildSkillItems(
+          else if (builtin === '/skills') content = buildSkillItems(
             skills(),
             contributedSkills(),
           ).map(skill => `${skill.name} — ${skill.description}`).join('\n')
             || '暂无可用技能。';
-          else if (command === '/automations') {
+          else if (builtin === '/automations') {
             const automation = deps.getAutomationScheduler?.();
             content = automation
               ? JSON.stringify(automation.snapshot())
               : '自动化服务不可用。';
           }
-          else content = (await runtime.commandCatalog()).map(command => `/${command.name} — ${command.description}`).join('\n');
+          else content = (await runtime.commandCatalog()).map(item => `/${item.name} — ${item.description}`).join('\n');
           controller.signal.throwIfAborted();
           recordLocalCommand(session, options.prompt, content, configuration.model.api);
           onEvent({ type: 'assistant/chunk', data: { chunk: { type: 'text-delta', text: content } } });
           onEvent({ type: 'step/end' });
           return { content, tokensIn: 0, tokensOut: 0 };
         }
-        if (options.intent !== 'create-task' && command.startsWith('/')) {
-          if (!command.startsWith('/skill:')) throw new Error(`未知系统命令：${command}`);
-          const name = command.slice('/skill:'.length);
-          if (
-            !skills().some(skill => skill.name === name) &&
-            !contributedSkills().some(skill => skill.name === name)
-          ) {
-            throw new Error('未知技能，请先调用 skill_list');
-          }
+        if (command.kind === 'skill') {
           await session.reload();
           controller.signal.throwIfAborted();
         }

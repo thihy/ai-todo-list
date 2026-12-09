@@ -59,13 +59,10 @@ test('assistant exposes focused panels and native slash commands', async () => {
       const id = created.data.conversation.id;
       const help = await window.todoList.ai.ask({ conversationId: id, prompt: '/help' });
       const compact = await window.todoList.ai.ask({ conversationId: id, prompt: '/compact' });
-      const unknown = await window.todoList.ai.ask({ conversationId: id, prompt: '/not-a-real-command' });
-      return { help, compact, unknown };
+      return { help, compact };
     });
     expect(results.help.ok && results.help.data.content).toContain('/compact');
     expect(results.help.ok && results.help.data.tokensOut).toBe(0);
     expect(results.compact.ok && results.compact.data.content).toContain('No compactable history');
-    expect(results.unknown.ok).toBe(false);
-    if (!results.unknown.ok) expect(results.unknown.message).toContain('未知系统命令');
   } finally { await handle.app.close(); }
 });
