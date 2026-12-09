@@ -272,6 +272,10 @@ export const DocumentsView: React.FC<{
     });
   }, [beforeExit, todoId, selected?.fileName]);
   const allowEditorTransition = allowDocumentEditorExit;
+  const allowTabSwitch = useCallback(
+    () => allowDocumentEditorExit({ preserveEditors: true }),
+    [],
+  );
   const selectedFileName = useRef<string | null>(null);
 
   // Auto-select the progress doc (first, ord 0) when the list loads or the
@@ -387,7 +391,7 @@ export const DocumentsView: React.FC<{
     kind?: RendererDocumentEditorId,
     title?: string,
   ): Promise<void> => {
-    if (!await allowEditorTransition()) return;
+    if (!await allowTabSwitch()) return;
     setCreateError(null);
     const contribution = kind ? documentEditors[kind] : undefined;
     const res = contribution?.create
@@ -414,7 +418,7 @@ export const DocumentsView: React.FC<{
     refresh,
     setSelected,
     addCreated,
-    allowEditorTransition,
+    allowTabSwitch,
   ]);
 
   // Close the add menu on outside click.
@@ -444,7 +448,10 @@ export const DocumentsView: React.FC<{
     // dead hidden instance.
     const retainableIds = new Set(
       tabs
-        .filter(tab => !documentEditors[tab.kind]?.beforeExit)
+        .filter(tab => {
+          const editor = documentEditors[tab.kind];
+          return editor?.retainOnTabSwitch || !editor?.beforeExit;
+        })
         .map(tabId),
     );
     setMountedTabIds(previous => {
@@ -616,7 +623,7 @@ export const DocumentsView: React.FC<{
                 aria-selected={id === effectiveSelected}
                 className={`docs-workspace__tab${id === effectiveSelected ? ' is-active' : ''}${isEditing ? ' is-editing' : ''}`}
                 onClick={async () => {
-                  if (id !== effectiveSelected && await allowEditorTransition()) setSelected(id);
+                  if (id !== effectiveSelected && await allowTabSwitch()) setSelected(id);
                 }}
                 onDoubleClick={(e) => { e.stopPropagation(); startEdit(t); }}
                 title={title}
@@ -691,7 +698,7 @@ export const DocumentsView: React.FC<{
               type="button"
               className="docs-workspace__add-btn"
               onClick={async () => {
-                if (fullscreen || await allowEditorTransition()) onFullscreen();
+                if (fullscreen || await allowTabSwitch()) onFullscreen();
               }}
               title={fullscreen ? '退出全屏' : '全屏编辑'}
               aria-label={fullscreen ? '退出全屏' : '全屏编辑'}
