@@ -177,6 +177,29 @@ export interface RendererTodoListApi {
     ): Promise<RendererIpcResult<{ fileName: string; label: string }>>;
     remove(todoId: string, fileName: string): Promise<RendererIpcResult<void>>;
   };
+  readonly documentWindow: {
+    open(request: {
+      todoId: string;
+      fileName: string;
+      documentKind: string;
+      tabId: string;
+    }): Promise<RendererIpcResult<{ windowId: number }>>;
+    status(request: {
+      todoId: string;
+      fileName: string;
+    }): Promise<RendererIpcResult<{ open: boolean }>>;
+    context(): Promise<RendererIpcResult<{
+      todoId: string;
+      fileName: string;
+      documentKind: string;
+      tabId: string;
+      taskTitle: string;
+      isGroup: boolean;
+      documentTitle: string;
+      conversation: import('@ai-todo/contracts').AIConversation;
+    }>>;
+    close(): Promise<RendererIpcResult<boolean>>;
+  };
   readonly drawing: {
     canvasReady(payload: import('@ai-todo/contracts').DrawingCanvasReadyPayload): Promise<RendererIpcResult<void>>;
     canvasGone(drawingId: string): Promise<RendererIpcResult<void>>;

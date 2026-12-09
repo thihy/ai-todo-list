@@ -109,6 +109,25 @@ export interface DocumentRenameReq { todoId: ULID; fileName: string; title: stri
 export interface DocumentRenameRes { fileName: string; label: string }
 /** Delete a document by removing its file from the task directory. */
 export interface DocumentRemoveReq { todoId: ULID; fileName: string }
+export interface DocumentWindowOpenReq {
+  todoId: ULID;
+  fileName: string;
+  documentKind: string;
+  tabId: string;
+}
+export interface DocumentWindowOpenRes { windowId: number }
+export interface DocumentWindowStatusReq { todoId: ULID; fileName: string }
+export interface DocumentWindowStatusRes { open: boolean }
+export interface DocumentWindowContextRes {
+  todoId: ULID;
+  fileName: string;
+  documentKind: string;
+  tabId: string;
+  taskTitle: string;
+  isGroup: boolean;
+  documentTitle: string;
+  conversation: AIConversation;
+}
 export interface DocumentImportReq {
   todoId: ULID;
   paths?: string[];
@@ -270,6 +289,12 @@ export interface AIConversation {
   messageCount?: number;
 
   permissionPreset?: string | null;
+  /** Document-bound conversations keep their editor target in metadata so a
+   *  detached window can reopen the same thread even when another window has
+   *  since changed the global app focus. */
+  todoId?: string | null;
+  documentFileName?: string | null;
+  documentKind?: string | null;
 }
 
 export interface AIConversationListReq {
@@ -323,7 +348,13 @@ export interface AIPermissionPresetSetRes {
 export interface AIPermissionPresetConfirmReq { preset: string }
 export interface AIPermissionPresetConfirmRes { confirmed: boolean }
 
-export interface AIConversationCreateReq { title?: string; todoId?: string }
+export interface AIConversationCreateReq {
+  title?: string;
+  todoId?: string;
+  /** Stable per-document conversation key. Only valid together with todoId. */
+  documentFileName?: string;
+  documentKind?: string;
+}
 export interface AIConversationCreateRes { conversation: AIConversation }
 
 export interface AIConversationRenameReq { id: string; title: string }
@@ -615,6 +646,10 @@ export interface IpcRegistry {
   'document.write': IpcChannel<DocumentWriteReq, IpcResult<DocumentWriteRes>>;
   'document.rename': IpcChannel<DocumentRenameReq, IpcResult<DocumentRenameRes>>;
   'document.remove': IpcChannel<DocumentRemoveReq, IpcResult<void>>;
+  'documentWindow.open': IpcChannel<DocumentWindowOpenReq, IpcResult<DocumentWindowOpenRes>>;
+  'documentWindow.status': IpcChannel<DocumentWindowStatusReq, IpcResult<DocumentWindowStatusRes>>;
+  'documentWindow.context': IpcChannel<void, IpcResult<DocumentWindowContextRes>>;
+  'documentWindow.close': IpcChannel<void, IpcResult<boolean>>;
   'document.import': IpcChannel<DocumentImportReq, IpcResult<DocumentListRes>>;
   'document.versionList': IpcChannel<import('./index.js').DocumentVersionListRequest, IpcResult<import('./index.js').DocumentVersionList>>;
   'document.versionSuggestDescription': IpcChannel<import('./index.js').DocumentVersionListRequest, IpcResult<string>>;

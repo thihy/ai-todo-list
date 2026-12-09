@@ -10,6 +10,13 @@ const harness = vi.hoisted(() => ({
   documents: [] as TaskFileEntry[],
   mounts: [] as string[],
   unmounts: [] as string[],
+  externalOpen: [] as string[],
+  statusGate: null as Promise<void> | null,
+  externalEvent: null as ((state: {
+    todoId: string;
+    fileName: string;
+    open: boolean;
+  }) => void) | null,
 }));
 
 vi.mock('@ai-todo/app-ui', () => {
@@ -18,6 +25,7 @@ vi.mock('@ai-todo/app-ui', () => {
     IconActivity: Icon,
     IconClose: Icon,
     IconDoc: Icon,
+    IconExternal: Icon,
     IconFullscreen: Icon,
     IconFullscreenExit: Icon,
     IconImport: Icon,
@@ -49,6 +57,12 @@ vi.mock('@ai-todo/app-ui', () => {
     allowDocumentEditorExit: async () => true,
     registerDocumentEditorExitGuard: () => () => undefined,
     useFocusSync: () => undefined,
+    useAppEvent: (
+      _event: string,
+      callback: (state: { todoId: string; fileName: string; open: boolean }) => void,
+    ) => {
+      harness.externalEvent = callback;
+    },
     usePrompt: () => ({ node: null }),
   };
 });
@@ -101,6 +115,19 @@ describe('DocumentsView tab keep-alive', () => {
     harness.documents = [file('A.excalidraw'), file('B.excalidraw')];
     harness.mounts = [];
     harness.unmounts = [];
+    harness.externalOpen = [];
+    harness.statusGate = null;
+    harness.externalEvent = null;
+    (window as unknown as {
+      todoList: { documentWindow: { status: () => Promise<unknown> } };
+    }).todoList = {
+      documentWindow: {
+        status: async (request: { fileName: string }) => ({
+          ...(harness.statusGate ? await harness.statusGate.then(() => ({ ok: true })) : { ok: true }),
+          data: { open: harness.externalOpen.includes(request.fileName) },
+        }),
+      },
+    };
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -109,11 +136,13 @@ describe('DocumentsView tab keep-alive', () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    delete (window as { todoList?: unknown }).todoList;
   });
 
   function render(
     selectedDocId: string,
     editors: DocumentEditorRegistry = documentEditors,
+    singleDocument = false,
   ): void {
     root.render(
       <DocumentsView
@@ -124,6 +153,7 @@ describe('DocumentsView tab keep-alive', () => {
         selectedDocId={selectedDocId}
         onSelectDoc={vi.fn()}
         documentEditors={editors}
+        singleDocument={singleDocument}
       />,
     );
   }
@@ -236,5 +266,52 @@ describe('DocumentsView tab keep-alive', () => {
 
     expect(harness.unmounts).toEqual([]);
     expect(host.querySelector('[data-document-tab="d:O.docx"]')).not.toBeNull();
+  });
+
+  it('renders one document and no tab bar in standalone mode', async () => {
+    harness.documents = [file('A.excalidraw'), file('B.excalidraw')];
+    await act(async () => render('d:B.excalidraw', documentEditors, true));
+
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
+    expect(host.querySelector('[data-document-tab="d:A.excalidraw"]')).toBeNull();
+    expect(host.querySelector('[data-document-tab="d:B.excalidraw"]')).not.toBeNull();
+    expect(harness.mounts).toEqual(['B.excalidraw']);
+  });
+
+  it('replaces the main editor with a detached-window notice', async () => {
+    harness.externalOpen = ['A.excalidraw'];
+
+    await act(async () => render('d:A.excalidraw'));
+
+    expect(harness.mounts).toEqual([]);
+    expect(host.textContent).toContain('已在独立窗口打开');
+    expect(host.textContent).toContain('聚焦独立窗口');
+  });
+
+  it('keeps a window-state event that arrives while status probes are pending', async () => {
+    let releaseStatus!: () => void;
+    harness.statusGate = new Promise<void>(resolve => {
+      releaseStatus = resolve;
+    });
+
+    await act(async () => render('d:A.excalidraw'));
+    expect(host.textContent).toContain('正在检查独立窗口状态');
+
+    act(() => {
+      harness.externalOpen = ['A.excalidraw'];
+      harness.externalEvent?.({
+        todoId: 'task-1',
+        fileName: 'A.excalidraw',
+        open: true,
+      });
+    });
+
+    await act(async () => {
+      releaseStatus();
+      await harness.statusGate;
+    });
+
+    expect(host.textContent).toContain('已在独立窗口打开');
+    expect(harness.mounts).toEqual([]);
   });
 });

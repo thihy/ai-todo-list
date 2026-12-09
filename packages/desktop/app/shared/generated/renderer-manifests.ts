@@ -77,6 +77,9 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
       },
       {
         "name": "app:startup"
+      },
+      {
+        "name": "app:document-window-state"
       }
     ],
     "settingsSections": [
@@ -288,6 +291,7 @@ export const GENERATED_RENDERER_PUSH_EVENTS = [
   "ai:user-question-timeout",
   "app:compact-interaction",
   "app:data-changed",
+  "app:document-window-state",
   "app:drawing-apply",
   "app:drawing-context",
   "app:drawing-engine",

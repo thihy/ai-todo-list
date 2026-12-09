@@ -75,6 +75,9 @@ function toConversation(stored: StoredConversation): Conversation {
     updatedAt: stored.updatedAt,
     archived: stored.archived,
     permissionPreset: stored.permissionPreset,
+    todoId: stored.todoId,
+    documentFileName: stored.documentFileName,
+    documentKind: stored.documentKind,
   };
 }
 
@@ -93,6 +96,8 @@ function parseStored(raw: unknown): StoredConversation | null {
   const preset = value.permissionPreset;
   const automationId = value.automationId;
   const todoId = value.todoId;
+  const documentFileName = value.documentFileName;
+  const documentKind = value.documentKind;
   return {
     id,
     title,
@@ -102,7 +107,14 @@ function parseStored(raw: unknown): StoredConversation | null {
     permissionPreset: typeof preset === 'string' ? preset : null,
     automationId: typeof automationId === 'string' ? automationId : null,
     todoId: typeof todoId === 'string' && todoId ? todoId : null,
+    documentFileName:
+      typeof documentFileName === 'string' && documentFileName ? documentFileName : null,
+    documentKind: typeof documentKind === 'string' && documentKind ? documentKind : null,
   };
+}
+
+function documentKey(todoId: string, fileName: string): string {
+  return `${todoId}\0${fileName}`;
 }
 
 /**
@@ -116,6 +128,8 @@ export class ConversationStore {
   private readonly index = new Map<string, StoredConversation>();
   /** todoId → conversationId（一个任务最多一个对话）。 */
   private readonly byTodo = new Map<string, string>();
+  /** todoId + exact file name → detached document conversation. */
+  private readonly byDocument = new Map<string, string>();
 
   constructor(private readonly workspaceDir: string, private readonly taskTitle?: TaskTitleLookup) {
     this.root = conversationsRoot(workspaceDir);
@@ -127,6 +141,7 @@ export class ConversationStore {
   reindex(): void {
     this.index.clear();
     this.byTodo.clear();
+    this.byDocument.clear();
     let entries: string[];
     try {
       entries = readdirSync(this.root, { withFileTypes: true })
@@ -139,7 +154,10 @@ export class ConversationStore {
       const stored = this.readMeta(join(this.root, name));
       if (!stored) continue;
       this.index.set(stored.id, stored);
-      if (stored.todoId) this.byTodo.set(stored.todoId, stored.id);
+      if (stored.todoId && !stored.documentFileName) this.byTodo.set(stored.todoId, stored.id);
+      if (stored.todoId && stored.documentFileName) {
+        this.byDocument.set(documentKey(stored.todoId, stored.documentFileName), stored.id);
+      }
     }
   }
 
@@ -166,7 +184,10 @@ export class ConversationStore {
   private store(stored: StoredConversation): void {
     this.writeMeta(stored);
     this.index.set(stored.id, stored);
-    if (stored.todoId) this.byTodo.set(stored.todoId, stored.id);
+    if (stored.todoId && !stored.documentFileName) this.byTodo.set(stored.todoId, stored.id);
+    if (stored.todoId && stored.documentFileName) {
+      this.byDocument.set(documentKey(stored.todoId, stored.documentFileName), stored.id);
+    }
   }
 
   /** 命中行数；{@link ConversationListOpts.includeArchived} 与 `list()` 一致。 */
@@ -202,7 +223,13 @@ export class ConversationStore {
    * sidebar before the user renames either. The caller can pass an explicit
    * title to skip the default.
    */
-  create(opts?: { title?: string; automationId?: string; todoId?: string }): Conversation {
+  create(opts?: {
+    title?: string;
+    automationId?: string;
+    todoId?: string;
+    documentFileName?: string;
+    documentKind?: string;
+  }): Conversation {
     const id = newId();
     const now = Date.now();
     const title = opts?.title ?? `新对话 ${new Date(now).toLocaleString('zh-CN', { hour12: false })}`;
@@ -215,6 +242,8 @@ export class ConversationStore {
       permissionPreset: null,
       automationId: opts?.automationId ?? null,
       todoId: opts?.todoId ?? null,
+      documentFileName: opts?.documentFileName ?? null,
+      documentKind: opts?.documentKind ?? null,
     };
     this.store(stored);
     return toConversation(stored);
@@ -232,6 +261,29 @@ export class ConversationStore {
     // 任务标题来自文件层。拿不到标题就按 id 兜底 —— 对话本身照常建立。
     const title = this.taskTitle?.(todoId) ?? todoId;
     return this.create({ title, todoId });
+  }
+
+  /** One stable conversation per task document, independent of task-level chat. */
+  forDocument(
+    todoId: string,
+    documentFileName: string,
+    documentKind: string,
+  ): Conversation {
+    const key = documentKey(todoId, documentFileName);
+    const existingId = this.byDocument.get(key);
+    const existing = existingId ? this.index.get(existingId) : undefined;
+    if (existing) {
+      if (!existing.archived) return toConversation(existing);
+      this.unarchive(existing.id);
+      return toConversation(this.index.get(existing.id)!);
+    }
+    const task = this.taskTitle?.(todoId) ?? todoId;
+    return this.create({
+      title: `${task} · ${documentFileName}`,
+      todoId,
+      documentFileName,
+      documentKind,
+    });
   }
 
   rename(id: string, title: string): boolean {
@@ -259,6 +311,8 @@ export class ConversationStore {
       permissionPreset: null,
       automationId: null,
       todoId: null,
+      documentFileName: null,
+      documentKind: null,
     });
     return true;
   }
@@ -309,6 +363,8 @@ export class ConversationStore {
       permissionPreset?: string | null;
       automationId?: string | null;
       todoId?: string | null;
+      documentFileName?: string | null;
+      documentKind?: string | null;
       updatedAt?: number;
     },
   ): void {
@@ -321,10 +377,27 @@ export class ConversationStore {
         patch.permissionPreset !== undefined ? patch.permissionPreset : stored.permissionPreset,
       automationId: patch.automationId !== undefined ? patch.automationId : stored.automationId,
       todoId: patch.todoId !== undefined ? patch.todoId : stored.todoId,
+      documentFileName:
+        patch.documentFileName !== undefined
+          ? patch.documentFileName
+          : stored.documentFileName,
+      documentKind:
+        patch.documentKind !== undefined ? patch.documentKind : stored.documentKind,
       updatedAt: patch.updatedAt ?? stored.updatedAt,
     };
     if (stored.todoId && stored.todoId !== next.todoId && this.byTodo.get(stored.todoId) === id) {
       this.byTodo.delete(stored.todoId);
+    }
+    if (
+      stored.todoId &&
+      stored.documentFileName &&
+      (
+        stored.todoId !== next.todoId ||
+        stored.documentFileName !== next.documentFileName
+      ) &&
+      this.byDocument.get(documentKey(stored.todoId, stored.documentFileName)) === id
+    ) {
+      this.byDocument.delete(documentKey(stored.todoId, stored.documentFileName));
     }
     this.store(next);
   }
@@ -335,6 +408,13 @@ export class ConversationStore {
     if (!stored) return false;
     this.index.delete(id);
     if (stored.todoId && this.byTodo.get(stored.todoId) === id) this.byTodo.delete(stored.todoId);
+    if (
+      stored.todoId &&
+      stored.documentFileName &&
+      this.byDocument.get(documentKey(stored.todoId, stored.documentFileName)) === id
+    ) {
+      this.byDocument.delete(documentKey(stored.todoId, stored.documentFileName));
+    }
     try {
       rmSync(conversationDir(this.workspaceDir, id), { recursive: true, force: true });
     } catch {

@@ -1028,7 +1028,26 @@ export function registerDomainTools(
     description: 'Read the user\'s current focus (task, document, or plugin-owned editor metadata). Use todo_update and content_writeBody for core task data. When a plugin-specific focus is returned, use only tools contributed by the active plugin that owns that editor. Returns null when nothing is focused; call todo_list to find a candidate. A focused task is the strongest signal for "搞定了" / "处理完了"; name the real task in the reply rather than guessing or creating a stand-in.',
     parameters: { description: { type: 'string', description: '一句中文意图说明；展示在 UI 卡片标题旁（可选；不填则由 summarizeToolCall 从结果/参数结构化字段派生）' } },
     output: jsonOutput,
-    async execute() {
+    async execute(
+      _args: unknown,
+      execution: { agent?: { id?: string } } | undefined,
+    ) {
+      const conversation = execution?.agent?.id
+        ? conversations.get(execution.agent.id)
+        : undefined;
+      if (conversation?.todoId && conversation.documentFileName) {
+        const task = repo.get(conversation.todoId as never);
+        return {
+          kind: 'document',
+          task,
+          document: {
+            fileName: conversation.documentFileName,
+            kind: conversation.documentKind,
+            title: conversation.title,
+          },
+          binding: 'document-window',
+        };
+      }
       const f = getFocus();
       if (!f) return null;
       if (f.kind === 'task') {

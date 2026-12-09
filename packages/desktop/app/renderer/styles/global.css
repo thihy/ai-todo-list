@@ -1043,6 +1043,10 @@ a:hover {
   margin-left: auto;
   flex: 0 0 auto;
 }
+.aipane--document-bound .aipane__actions,
+.aipane--document-bound .aipane__collapse-btn {
+  display: none;
+}
 .aipane__follow-todo[aria-pressed="true"] {
   color: var(--accent-primary);
 }
@@ -6800,6 +6804,36 @@ a:hover {
   pointer-events: none;
   content-visibility: hidden;
 }
+.document-window {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.document-window__editor {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.document-window__editor > .docs-workspace--single {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+}
+.document-window__state {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100vh;
+  padding: 32px;
+  color: var(--text-2);
+  text-align: center;
+  background: var(--bg);
+}
 .docs-workspace__empty {
   display: flex;
   align-items: center;
@@ -6807,6 +6841,18 @@ a:hover {
   flex: 1;
   color: var(--fg-muted);
   font-size: var(--font-sm);
+}
+.docs-workspace__detached {
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+.docs-workspace__detached strong {
+  color: var(--fg-primary);
+  font-size: var(--font-md);
+}
+.docs-workspace__detached button {
+  margin-top: 4px;
 }
 
 .docs-workspace__attachment,

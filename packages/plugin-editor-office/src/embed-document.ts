@@ -13,6 +13,7 @@ import {
   createOfficeToolBridge,
   type OfficeFormat,
   type OfficeGuest,
+  type OfficeToolBridge,
 } from './ai-bridge.js';
 
 const formats = { '.docx': 'word', '.xlsx': 'sheets', '.pptx': 'slides' } as const;
@@ -43,6 +44,20 @@ type OfficeDocumentAIDependencies = Pick<OfficeAICapabilityDependencies, 'focuse
     relativePath: string,
   ) => string | null | undefined;
 };
+
+const autoSaveGuests = new Set<number>();
+let autoSaveHandlerInstalled = false;
+
+function registerAutoSaveGuest(guest: WebContents): void {
+  autoSaveGuests.add(guest.id);
+  if (!autoSaveHandlerInstalled) {
+    autoSaveHandlerInstalled = true;
+    ipcMain.handle('app:get-auto-save-default', ({ sender }) =>
+      autoSaveGuests.has(sender.id) ? { on: true, updatedAt: 0 } : undefined,
+    );
+  }
+  guest.once('destroyed', () => autoSaveGuests.delete(guest.id));
+}
 
 function createOfficeGuest(
   contents: WebContents,
@@ -78,6 +93,7 @@ export function createOfficeDocumentEmbedder(
   mainOutputDir: string,
   configureSession: (editorSession: Session) => void,
   aiDependencies?: OfficeDocumentAIDependencies,
+  options: { bridge?: OfficeToolBridge } = {},
 ) {
   const partition = 'office-editor';
   const editorSession = session.fromPartition(partition);
@@ -87,12 +103,7 @@ export function createOfficeDocumentEmbedder(
   const authorized = new Map<string, PendingGuest>();
   const contents = window.webContents;
   const guests = new Set<WebContents>();
-  const bridge = createOfficeToolBridge();
-  const autoSaveChannel = 'app:get-auto-save-default';
-  ipcMain.handle(autoSaveChannel, ({ sender }) =>
-    guests.has(sender) ? { on: true, updatedAt: 0 } : undefined,
-  );
-  contents.once('destroyed', () => ipcMain.removeHandler(autoSaveChannel));
+  const bridge = options.bridge ?? createOfficeToolBridge();
 
   contents.on('will-attach-webview', (event, preferences, params) => {
     const guest = pending.get(params.src);
@@ -133,6 +144,7 @@ export function createOfficeDocumentEmbedder(
       attachBridge();
     }
     guests.add(guest);
+    registerAutoSaveGuest(guest);
     guest.once('destroyed', () => guests.delete(guest));
     guest.on('before-input-event', (_event, input) => {
       if (!guest.getURL().startsWith('app://todo-list/office-slides.html?')) return;
@@ -216,7 +228,7 @@ export function createOfficeDocumentEmbedder(
       });
     },
     dispose() {
-      bridge.dispose();
+      if (!options.bridge) bridge.dispose();
     },
   };
 }

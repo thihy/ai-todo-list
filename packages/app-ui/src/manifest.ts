@@ -13,6 +13,7 @@ export const shellRendererManifests = [
       { name: 'app:settings-changed' },
       { name: 'app:plan-guide' },
       { name: 'app:startup' },
+      { name: 'app:document-window-state' },
     ],
     settingsSections: [
       {

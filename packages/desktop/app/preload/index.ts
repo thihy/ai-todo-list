@@ -132,6 +132,12 @@ const api: TodoListApi = {
     rename: (todoId, fileName, title) => invoke('document.rename', { todoId, fileName, title }),
     remove: (todoId, fileName) => invoke('document.remove', { todoId, fileName }),
   },
+  documentWindow: {
+    open: (input) => invoke('documentWindow.open', input),
+    status: (input) => invoke('documentWindow.status', input),
+    context: () => invoke('documentWindow.context', undefined as never),
+    close: () => invoke('documentWindow.close', undefined as never),
+  },
   drawing: {
     export: (id) => invoke('drawing.export', { id }),
     exported: (payload) => invoke('drawing.exported', payload),

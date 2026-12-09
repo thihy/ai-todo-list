@@ -169,6 +169,21 @@ describe('ConversationStore', () => {
     expect(store.get(first.id)?.archived).toBe(false);
   });
 
+  it('binds one stable conversation to each task document', () => {
+    const taskChat = store.forTodo('todo-1');
+    const first = store.forDocument('todo-1', '方案.md', 'note_md');
+    const second = store.forDocument('todo-1', '方案.md', 'note_md');
+    const other = store.forDocument('todo-1', '预算.xlsx', 'xlsx');
+
+    expect(second.id).toBe(first.id);
+    expect(other.id).not.toBe(first.id);
+    expect(first.todoId).toBe('todo-1');
+    expect(first.documentFileName).toBe('方案.md');
+    expect(first.documentKind).toBe('note_md');
+    expect(store.forTodo('todo-1').id).toBe(taskChat.id);
+    expect(store.sweep(1)).toEqual([]);
+  });
+
   it('stores the permission preset without touching updatedAt', () => {
     const conv = store.create({ title: 'A' });
     const before = store.get(conv.id)!.updatedAt;
