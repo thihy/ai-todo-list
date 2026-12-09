@@ -39,6 +39,7 @@ declare module 'simple-mind-map' {
       defaultAssociativeLineText?: string;
       associativeLineIsAlwaysAboveNode?: boolean;
       enableFloatingTopicDrag?: boolean;
+      useLeftKeySelectionRightKeyDrag?: boolean;
       notShowExpandBtn?: boolean;
       disabledClipboard: boolean;
       customInnerElsAppendTo: HTMLElement;
@@ -96,6 +97,11 @@ declare module 'simple-mind-map/src/plugins/RainbowLines.js' {
 declare module 'simple-mind-map/src/plugins/Drag.js' {
   const Drag: unknown;
   export default Drag;
+}
+
+declare module 'simple-mind-map/src/plugins/Select.js' {
+  const Select: unknown;
+  export default Select;
 }
 
 declare module 'simple-mind-map/src/plugins/AssociativeLine.js' {
