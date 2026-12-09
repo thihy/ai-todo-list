@@ -78,6 +78,14 @@ type Tab = {
   thumb: string | null;
 };
 
+/** Includes the active panel. Visited editors beyond this budget are discarded
+ *  in LRU order, approximating a browser's frozen background-tab cap. */
+const MAX_RETAINED_TAB_PANELS = 3;
+
+function tabId(tab: Tab): string {
+  return tab.fileId ? `g:${tab.fileId}` : `d:${tab.fileName}`;
+}
+
 /** Delete (×) affordance on a tab. The default progress doc is not removable
  *  (it's the task's primary work surface).
  *
@@ -247,7 +255,6 @@ export const DocumentsView: React.FC<{
     });
   }, [documents, todoId, isGroup, documentEditors]);
 
-  const tabId = (t: Tab): string => (t.fileId ? `g:${t.fileId}` : `d:${t.fileName}`);
   const selected = tabs.find((t) => tabId(t) === effectiveSelected) ?? null;
   const activeEditor = selected ? documentEditors[selected.kind] : undefined;
   const beforeExit = activeEditor?.beforeExit;
@@ -422,6 +429,49 @@ export const DocumentsView: React.FC<{
   }, [addOpen]);
 
   const activeTabId = selected ? tabId(selected) : null;
+  // Keep visited editors alive. Switching tabs is a pure visibility change;
+  // without this, every switch tears down Excalidraw/Office/Markdown and pays
+  // their full mount cost again. Only tabs that have actually been opened are
+  // mounted, and deleting a tab removes it from this set.
+  const [mountedTabIds, setMountedTabIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  useEffect(() => {
+    const availableIds = new Set(tabs.map(tabId));
+    // Editors with beforeExit own resources that must be torn down when leaving
+    // them (Office closes its webview session before the tab transition). Keep
+    // those editor types in the normal unmount path instead of preserving a
+    // dead hidden instance.
+    const retainableIds = new Set(
+      tabs
+        .filter(tab => !documentEditors[tab.kind]?.beforeExit)
+        .map(tabId),
+    );
+    setMountedTabIds(previous => {
+      const next = new Set<string>();
+      for (const id of previous) {
+        if (availableIds.has(id) && retainableIds.has(id)) next.add(id);
+      }
+      if (activeTabId && retainableIds.has(activeTabId)) {
+        next.delete(activeTabId);
+        next.add(activeTabId);
+      }
+      while (next.size > MAX_RETAINED_TAB_PANELS) {
+        const oldest = next.values().next().value;
+        if (oldest === undefined) break;
+        next.delete(oldest);
+      }
+      const previousOrder = [...previous];
+      const nextOrder = [...next];
+      if (
+        nextOrder.length === previousOrder.length
+        && nextOrder.every((id, index) => id === previousOrder[index])
+      ) {
+        return previous;
+      }
+      return next;
+    });
+  }, [tabs, activeTabId, documentEditors]);
   const creatableEditors = Object.values(documentEditors).filter(
     editor => editor.createsDocuments
       && !editor.loading
@@ -446,6 +496,65 @@ export const DocumentsView: React.FC<{
       .flatMap(editor => editor.importOptions ?? []),
     [documentEditors],
   );
+  const renderedTabs = tabs.filter(tab => {
+    const id = tabId(tab);
+    return id === activeTabId || mountedTabIds.has(id);
+  });
+
+  const renderTabPanel = (tab: Tab): React.ReactNode => {
+    const id = tabId(tab);
+    const isActive = id === activeTabId;
+    const editor = documentEditors[tab.kind];
+    return (
+      <div
+        key={id}
+        className={`docs-workspace__pane${isActive ? ' is-active' : ''}`}
+        role="tabpanel"
+        aria-hidden={!isActive}
+        data-document-tab={id}
+      >
+        {editor && !plugins ? (
+          <div className="docs-workspace__empty" role="status">
+            正在检查文档插件…
+          </div>
+        ) : editor && !documentPluginAvailable(plugins, editor.payloadId) ? (
+          <div className="docs-workspace__empty">
+            <button
+              type="button"
+              disabled={pluginBusy}
+              onClick={() => void changePlugin('install', editor.payloadId)}
+            >
+              安装{editor.pluginLabel ?? editor.label}插件
+            </button>
+          </div>
+        ) : editor?.loadError ? (
+          <div className="docs-workspace__empty" role="alert">
+            <div>编辑器加载失败：{editor.loadError}</div>
+            <button type="button" onClick={() => void documentPlugins.refresh()}>
+              重试加载
+            </button>
+          </div>
+        ) : editor?.loading ? (
+          <div className="docs-workspace__empty" role="status">
+            正在加载编辑器…
+          </div>
+        ) : editor?.managesContent && editor.Editor ? (
+          <editor.Editor
+            key={JSON.stringify([todoId, tab.fileName, diskRevision])}
+            todoId={todoId}
+            fileName={tab.fileName}
+          />
+        ) : (
+          <DocEditor
+            key={`${id}:${diskRevision}`}
+            todoId={todoId}
+            tab={tab}
+            editor={editor}
+          />
+        )}
+      </div>
+    );
+  };
 
   useEffect(() => {
     const tab = activeTabRef.current;
@@ -627,46 +736,8 @@ export const DocumentsView: React.FC<{
         }</div>
       )}
       <div className="docs-workspace__editor">
-        {selected && documentEditors[selected.kind] && !plugins ? (
-          <div className="docs-workspace__empty" role="status">正在检查文档插件…</div>
-        ) : selected
-          && documentEditors[selected.kind]
-          && !documentPluginAvailable(
-            plugins,
-            documentEditors[selected.kind]!.payloadId,
-          ) ? (
-          <div className="docs-workspace__empty">
-            <button type="button" disabled={pluginBusy}
-              onClick={() => void changePlugin(
-                'install',
-                documentEditors[selected.kind]!.payloadId,
-              )}>
-              安装{documentEditors[selected.kind]!.pluginLabel ?? documentEditors[selected.kind]!.label}插件
-            </button>
-          </div>
-        ) : selected && documentEditors[selected.kind]?.loadError ? (
-          <div className="docs-workspace__empty" role="alert">
-            <div>编辑器加载失败：{documentEditors[selected.kind]!.loadError}</div>
-            <button type="button" onClick={() => void documentPlugins.refresh()}>
-              重试加载
-            </button>
-          </div>
-        ) : selected && documentEditors[selected.kind]?.loading ? (
-          <div className="docs-workspace__empty" role="status">正在加载编辑器…</div>
-        ) : selected && activeEditor?.managesContent && activeEditor.Editor ? (
-          <activeEditor.Editor
-            key={JSON.stringify([todoId, selected.fileName, diskRevision])}
-            todoId={todoId}
-            fileName={selected.fileName}
-          />
-        ) : selected ? (
-          <DocEditor
-            key={`${selected.fileName}:${diskRevision}`}
-            todoId={todoId}
-            tab={selected}
-            editor={documentEditors[selected.kind]}
-          />
-        ) : (
+        {renderedTabs.map(renderTabPanel)}
+        {!selected && (
           <div className="docs-workspace__empty">选择上方标签开始编辑</div>
         )}
       </div>

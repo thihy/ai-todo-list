@@ -6770,6 +6770,7 @@ a:hover {
 .docs-workspace__doc-remove:hover { background: var(--bg-hover); color: var(--accent-danger); }
 
 .docs-workspace__editor {
+  position: relative;
   padding: var(--space-md);
   /* Editor body uses --bg-canvas (white) inside the --bg-surface card, so
      the textarea / preview / drawings sit on a visible "page" surface and
@@ -6785,6 +6786,19 @@ a:hover {
      fullscreen layout, would let the Excalidraw canvas's first-paint
      style.height get measured back into state.height unboundedly. */
   min-height: 0;
+}
+.docs-workspace__pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.docs-workspace__pane:not(.is-active) {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  content-visibility: hidden;
 }
 .docs-workspace__empty {
   display: flex;
