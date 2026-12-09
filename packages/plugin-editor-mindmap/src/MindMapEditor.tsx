@@ -19,6 +19,7 @@ import { exportMindMap, type MindMapExportFormat } from './mind-map-export.js';
 import { indexMindMapTopics, type MindMapTopicDetails } from './mind-map-topics.js';
 import { installMindMapLinkInteraction } from './mind-map-link-interaction.js';
 import { disableEngineAnnotationTextEditors, loadMindMapEngine } from './engine.js';
+import { installMindMapSiblingShortcut } from './mind-map-sibling.js';
 import { MindMapNavigator } from './MindMapNavigator.js';
 import { readRelationshipStyle, toRelationshipStyle } from './mind-map-elements.js';
 import {
@@ -169,6 +170,7 @@ export function MindMapEditor({
           customInnerElsAppendTo: el,
           customCheckEnableShortcut: () => el.contains(document.activeElement),
         });
+        installMindMapSiblingShortcut(map);
         disableEngineAnnotationTextEditors(map);
         cleanupLinks = installMindMapLinkInteraction(map, el);
         instance.current = map;
@@ -764,7 +766,7 @@ export function MindMapEditor({
       <div className="mind-map-viewport">
         <div ref={host} tabIndex={outlineOpen ? -1 : 0} aria-hidden={outlineOpen || undefined}
           aria-label="思维导图画布" className={`mind-map-canvas${outlineOpen ? ' is-outlined' : ''}`}
-          onMouseDown={event => {
+          onMouseDownCapture={event => {
             if (!(event.target instanceof HTMLElement && event.target.isContentEditable)) {
               event.currentTarget.focus({ preventScroll: true });
             }

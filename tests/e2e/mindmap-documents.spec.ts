@@ -91,11 +91,53 @@ test('creates and reopens an offline mind map from task documents', async () => 
   }
 });
 
+test('creates a sibling with Enter and inherits the last sibling style', async () => {
 test('box-selects multiple topics on the canvas', async () => {
   test.setTimeout(60_000);
   const { app, win } = await launchApp({ compactWindow: { enabled: false } });
   try {
     await installDocumentPlugin(app, win, 'mindmap');
+    const todoId = await win.evaluate(async () => {
+      await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });
+      const task = await window.todoList.todo.create({ title: '导图回车验证' });
+      if (!task.ok) throw Error(task.message);
+      const todoId = task.data.id;
+      const document = await window.todoList.document.create({ todoId, title: '键盘编辑', kind: 'mindmap' });
+      if (!document.ok) throw Error(document.message);
+      const body = {
+        data: { text: '根主题' },
+        children: [
+          { data: { text: '当前同级', fillColor: '#ffffff' }, children: [] },
+          { data: { text: '最后一个同级', fillColor: '#d3f9d8', fontSize: 18 }, children: [] },
+        ],
+      };
+      const saved = await window.todoList.document.write(todoId, '键盘编辑.mindmap', JSON.stringify(body));
+      if (!saved.ok) throw Error(saved.message);
+      location.hash = '/todo/' + todoId;
+      return todoId;
+    });
+    await win.locator('[role="tab"][title="键盘编辑"]').click();
+    const canvas = win.getByLabel('思维导图画布');
+    await canvas.getByText('当前同级', { exact: true }).click();
+    await expect.poll(() => canvas.evaluate(host => host === document.activeElement)).toBe(true);
+
+    await win.keyboard.press('Enter');
+    const editor = canvas.locator('[contenteditable="true"]');
+    await expect(editor).toBeVisible();
+    await editor.fill('新同级');
+    await win.keyboard.press('Enter');
+    await win.getByRole('button', { name: '保存', exact: true }).click();
+
+    await expect.poll(() => win.evaluate(async id => {
+      const doc = await window.todoList.document.read(id, '键盘编辑.mindmap');
+      return doc.ok ? JSON.parse(doc.data.content) : null;
+    }, todoId)).toMatchObject({
+      children: [
+        { data: { text: '当前同级', fillColor: '#ffffff' } },
+        { data: { text: '新同级', fillColor: '#d3f9d8', fontSize: 18 } },
+        { data: { text: '最后一个同级', fillColor: '#d3f9d8', fontSize: 18 } },
+      ],
+    });
     await win.evaluate(async () => {
       await window.todoList.settings.set({ lastPlanGuideDate: new Date().toLocaleDateString('sv-SE') });
       const task = await window.todoList.todo.create({ title: '导图框选验证' });
