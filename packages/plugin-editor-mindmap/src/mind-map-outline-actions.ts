@@ -1,6 +1,7 @@
 import type MindMap from 'simple-mind-map';
 import type { MindMapNode } from 'simple-mind-map';
 import type { MindMapOutlineAction } from './MindMapOutliner.js';
+import { mindMapSiblingStyle } from './mind-map-sibling.js';
 
 const nativeMoves = { up: 'UP_NODE', down: 'DOWN_NODE', outdent: 'MOVE_UP_ONE_LEVEL' } as const;
 
@@ -10,7 +11,16 @@ export function performMindMapOutlineAction(map: MindMap, uid: string, action: M
     const node = map.renderer.findNodeByUid(uid);
     if (!node) return;
     if (action === 'child' || action === 'sibling') {
-      map.execCommand(action === 'child' ? 'INSERT_CHILD_NODE' : 'INSERT_NODE', false, [node], { uid: newId, text: '新主题' });
+      map.execCommand(
+        action === 'child' ? 'INSERT_CHILD_NODE' : 'INSERT_NODE',
+        false,
+        [node],
+        {
+          uid: newId,
+          text: '新主题',
+          ...(action === 'sibling' ? mindMapSiblingStyle(node) : {}),
+        },
+      );
     } else if (action === 'remove') {
       if (node.parent) map.execCommand('REMOVE_NODE', [node]);
     } else if (action === 'indent') {

@@ -12,6 +12,7 @@ declare module 'simple-mind-map' {
     getData(): MindMapNode['data'];
     style: { getStyle(prop: keyof import('./mind-map-node').MindMapNodeStyle): unknown };
     parent: MindMapCanvasNode | null;
+    isRoot?: boolean;
     left: number;
     top: number;
     width: number;
@@ -76,6 +77,10 @@ declare module 'simple-mind-map' {
       findNodeByUid(uid: string): MindMapCanvasNode | null;
       expandToNodeUid(uid: string, callback: () => void): void;
       textEdit: { hideEditTextBox(): void };
+    };
+    keyCommand: {
+      addShortcut(key: string, fn: () => void): void;
+      removeShortcut(key: string, fn?: () => void): void;
     };
     view: {
       fit(): void;
