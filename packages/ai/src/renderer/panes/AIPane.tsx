@@ -623,7 +623,8 @@ export const AIPane: React.FC<{
             const key = text(turn);
             if (key) measured.set(key, [...(measured.get(key) ?? []), turn.metrics]);
           }
-          const merged = turns.map(turn => {
+          const local = prev[currentId] ?? [];
+          const merged = mergeHistoryWithLocalErrors(turns, local).map(turn => {
             const metrics = !turn.user ? measured.get(text(turn))?.shift() : undefined;
             return metrics ? { ...turn, metrics } : turn;
           });
@@ -2439,6 +2440,50 @@ function historyToTurn(h: HistoryTurnLike): Turn {
     }],
     status: 'done',
   };
+}
+
+/**
+ * The conversation log does not contain failures raised before a model turn
+ * starts. A trailing `conversations` invalidation can therefore reload history
+ * immediately after a failure and replace the local error Turn with a history
+ * that never had it. Keep those local failures visible. If history recorded
+ * only the user half of a failed exchange, replace that half-turn with the
+ * local combined user/error turn so the prompt is not duplicated.
+ */
+function mergeHistoryWithLocalErrors(history: Turn[], current: Turn[]): Turn[] {
+  const localErrors = current.filter(turn => turn.status === 'error');
+  if (localErrors.length === 0) return history;
+
+  const merged = [...history];
+  const missing: Turn[] = [];
+  for (const localError of [...localErrors].reverse()) {
+    if (!localError.user) {
+      missing.unshift(localError);
+      continue;
+    }
+
+    let userIndex = -1;
+    for (let index = merged.length - 1; index >= 0; index--) {
+      if (merged[index]?.user === localError.user) {
+        userIndex = index;
+        break;
+      }
+    }
+    if (userIndex < 0) {
+      missing.unshift(localError);
+      continue;
+    }
+
+    let segmentEnd = userIndex + 1;
+    while (segmentEnd < merged.length && !merged[segmentEnd]?.user) segmentEnd++;
+    const recordedFailure = merged
+      .slice(userIndex + 1, segmentEnd)
+      .some(turn => turn.status === 'error');
+    if (recordedFailure) continue;
+    merged.splice(userIndex, segmentEnd - userIndex, localError);
+  }
+
+  return [...merged, ...missing];
 }
 
 /** Format a millisecond duration for the turn-metrics line: sub-minute

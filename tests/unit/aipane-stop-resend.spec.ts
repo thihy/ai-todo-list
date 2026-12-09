@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { AIStreamEvent } from '../../packages/desktop/app/shared/ai-types';
+import { emitDataChanged } from '@ai-todo/app-ui';
 
 const harness = vi.hoisted(() => ({
   events: [] as AIStreamEvent[],
@@ -30,7 +31,7 @@ vi.mock('@ai-todo/app-ui', async (importOriginal) => {
     useProviderStatus: () => ({ state: 'ready' }),
     useSettings: () => ({ data: { provider: 'deepseek', model: 'test' } }),
     useStartupAiState: () => ({ state: { status: 'ready' }, retry: vi.fn() }),
-    useDataVersion: () => 0,
+    useDataVersion: actual.useDataVersion,
   };
 });
 vi.mock('../../packages/ai/src/renderer/hooks/useChatAutoFollow', () => ({ useChatAutoFollow: () => harness.follow }));
@@ -47,8 +48,8 @@ vi.mock('../../packages/ai/src/renderer/ai/PendingApprovalCard', () => ({ Pendin
 vi.mock('../../packages/ai/src/renderer/components/AiCreateTaskMessage', () => ({ AiCreateTaskMessage: () => null }));
 vi.mock('../../packages/ai/src/renderer/ai/AssistantTurnContent', async () => {
   const react = await import('react');
-  return { AssistantTurnContent: ({ status, blocks }: { status: string; blocks: Array<{ text?: string }> }) =>
-    react.createElement('output', { 'data-status': status }, blocks.map(b => b.text ?? '').join('')) };
+  return { AssistantTurnContent: ({ status, blocks, error }: { status: string; blocks: Array<{ text?: string }>; error?: string }) =>
+    react.createElement('output', { 'data-status': status }, `${blocks.map(b => b.text ?? '').join('')}${error ?? ''}`) };
 });
 
 import { AIPane } from '@ai-todo/ai/renderer';
@@ -126,6 +127,28 @@ describe('AIPane Stop followed immediately by Send', () => {
     await act(async () => { cancel.resolve({ ok: true }); });
     expect(container.querySelector('output')?.getAttribute('data-status')).toBe('cancelled');
     expect(harness.composer!.busy).toBe(false);
+  });
+  it('keeps a failed turn visible when a later history refresh omits it', async () => {
+    await act(async () => { await Promise.resolve(); });
+    await send('request that fails');
+    await act(async () => {
+      first.resolve({ ok: false, message: 'fixture request failed' });
+    });
+    expect(container.querySelector('output')?.getAttribute('data-status')).toBe('error');
+    expect(container.textContent).toContain('fixture request failed');
+
+    vi.mocked(window.todoList.conversation.history).mockResolvedValueOnce({
+      ok: true,
+      data: { turns: [{ type: 'user', text: 'request that fails' }] },
+    } as never);
+    await act(async () => {
+      emitDataChanged('conversations');
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.getAttribute('data-status')).toBe('error');
+    expect(container.textContent).toContain('fixture request failed');
+    expect(container.querySelectorAll('[data-user-q]')).toHaveLength(1);
   });
   it('does not bind another conversation\'s question to the current composer', async () => {
     await act(async () => {
