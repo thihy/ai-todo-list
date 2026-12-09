@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { Type } from '@earendil-works/pi-ai';
+import { Type } from './pi-schema-compat';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 function privateAddress(address: string): boolean {

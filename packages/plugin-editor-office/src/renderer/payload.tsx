@@ -26,6 +26,8 @@ interface OfficeAnnotationBridge {
 
 let officeEditorLeases = 0;
 let closeOfficeTimer: ReturnType<typeof setTimeout> | undefined;
+type OfficeOpenResult = Awaited<ReturnType<typeof window.todoList.document.openOffice>>;
+const officeGuestRequests = new Map<string, Promise<OfficeOpenResult>>();
 
 function retainOfficeEditor(): () => void {
   officeEditorLeases++;
@@ -72,11 +74,23 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
   useEffect(() => {
     if (!fileName) return;
     let active = true;
-    void window.todoList.document.openOffice(todoId, fileName).then(result => {
+    const requestKey = `${todoId}\0${fileName}`;
+    let request = officeGuestRequests.get(requestKey);
+    if (!request) {
+      request = window.todoList.document.openOffice(todoId, fileName);
+      officeGuestRequests.set(requestKey, request);
+    }
+    void request.then(result => {
       if (!active) return;
       if (result.ok) setGuest(result.data);
-      else setError(result.message ?? '无法打开 Office 文档');
-    }).catch(cause => { if (active) setError(String(cause)); });
+      else {
+        officeGuestRequests.delete(requestKey);
+        setError(result.message ?? '无法打开 Office 文档');
+      }
+    }).catch(cause => {
+      officeGuestRequests.delete(requestKey);
+      if (active) setError(String(cause));
+    });
     return () => { active = false; };
   }, [todoId, fileName]);
 
@@ -109,7 +123,7 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
       if (webviewRef.current === webview) webviewRef.current = null;
       webview.remove();
     };
-  }, [guest]);
+  }, [guest?.src, guest?.partition]);
 
   useEffect(() => {
     if (!enabled) {
@@ -285,5 +299,8 @@ export const documentPlugin = {
   Editor: OfficeDocumentView,
   managesContent: true,
   retainOnTabSwitch: true,
-  beforeExit: () => window.todoList.document.closeOffice(),
+  beforeExit: () => {
+    officeGuestRequests.clear();
+    return window.todoList.document.closeOffice();
+  },
 } satisfies DocumentEditorPayload;

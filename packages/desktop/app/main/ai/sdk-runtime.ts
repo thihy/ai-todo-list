@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { Type } from '@earendil-works/pi-ai';
+import { Type } from './pi-schema-compat';
 import { type AgentSession, type Skill, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   AIContextSession,

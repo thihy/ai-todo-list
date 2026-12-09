@@ -107,7 +107,7 @@
   },
   "dependencies": {
     "@ai-todo/app-ui": "workspace:*",
-    "@excalidraw/excalidraw": "^0.18.0",
+    "@excalidraw/excalidraw": "^0.18.1",
     "@ai-todo/contracts": "workspace:*",
     "@ai-todo/documents": "workspace:*",
     "@ai-todo/kernel": "workspace:*",
