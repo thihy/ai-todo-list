@@ -90,7 +90,7 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
       for (const [label, format] of [['Word', 'word'], ['Excel', 'sheets'], ['PPT', 'slides']]) {
         await win.getByRole('button', { name: '新增文档', exact: true }).click();
         await win.getByRole('button', { name: label, exact: true }).click();
-        const view = win.locator('.docs-workspace__editor webview');
+        const view = win.locator('.docs-workspace__pane.is-active webview');
         await expect(view).toBeVisible();
         await expect(view).toHaveAttribute('src', new RegExp(`office-${format}\\.html`));
         const waitForEditorReady = () => expect.poll(() => app.evaluate(async ({ webContents }, format) => {
@@ -105,11 +105,19 @@ test('installs and reinstalls the Office plugin without restarting', async () =>
           webContents.getAllWebContents().find(contents =>
             contents.getType() === 'webview' && contents.getURL().includes(`office-${format}.html`))?.id,
         format);
+        if (format === 'sheets') {
+          const guestId = await getGuestId();
+          await win.getByRole('tab', { name: '进展', exact: true }).click();
+          await win.getByRole('tab', { name: /Excel_/ }).click();
+          await expect(view).toBeVisible();
+          await waitForEditorReady();
+          expect(await getGuestId()).toBe(guestId);
+        }
         const taskInfo = win.locator('.editor-pane__section--basic');
         const fullscreen = win.locator('.task-detail--fullscreen');
         await expect(taskInfo).toBeVisible();
         await win.getByRole('button', { name: '全屏编辑', exact: true }).click();
-        await expect(fullscreen.locator('webview')).toBeVisible();
+        await expect(fullscreen.locator('.docs-workspace__pane.is-active webview')).toBeVisible();
         await expect(taskInfo).toBeHidden();
         await waitForEditorReady();
         await fullscreen.locator('.docs-workspace').getByRole('button', { name: '退出全屏', exact: true }).click();
@@ -526,7 +534,7 @@ test('AI edits Word, Excel and PPT through the installed Office MCP', async () =
     const createAndWait = async (label: string, format: string) => {
       await win.getByRole('button', { name: '新增文档', exact: true }).click();
       await win.getByRole('button', { name: label, exact: true }).click();
-      const view = win.locator('.docs-workspace__editor webview');
+      const view = win.locator('.docs-workspace__pane.is-active webview');
       await expect(view).toBeVisible();
       await expect(view).toHaveAttribute(
         'src',

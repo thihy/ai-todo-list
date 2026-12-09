@@ -90,6 +90,7 @@ export function composeEditorRegistry(
         Editor: payload.Editor,
         managesContent: payload.managesContent,
         beforeExit: payload.beforeExit?.bind(payload),
+        ...(payload.retainOnTabSwitch ? { retainOnTabSwitch: true } : {}),
       } : {}),
       ...(entry.previewLazyLoadKey && payload?.VersionPreview
         ? { VersionPreview: payload.VersionPreview }

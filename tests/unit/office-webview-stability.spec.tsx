@@ -16,6 +16,7 @@ describe('Office webview stability', () => {
   let host: HTMLDivElement;
   let root: Root;
   let openOffice: ReturnType<typeof vi.fn>;
+  let closeOffice: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,18 +24,22 @@ describe('Office webview stability', () => {
       ok: true,
       data: { src: 'app://office/sheets.html', partition: 'office-editor' },
     }));
+    closeOffice = vi.fn(async () => ({ ok: true, data: true }));
     (window as unknown as {
-      todoList: { document: { openOffice: typeof openOffice } };
+      todoList: { document: { openOffice: typeof openOffice; closeOffice: typeof closeOffice } };
     }).todoList = {
-      document: { openOffice },
+      document: { openOffice, closeOffice },
     };
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
     host.remove();
   });
 
@@ -64,5 +69,18 @@ describe('Office webview stability', () => {
     await act(async () => toggle!.click());
     expect(host.querySelector('webview')).toBe(webview);
     expect(openOffice).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the GenOffice session when the last editor unmounts', async () => {
+    const Editor = documentPlugin.Editor;
+    await act(async () => {
+      root.render(<Editor todoId="task-1" fileName="book.xlsx" />);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      root.unmount();
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
+    expect(closeOffice).toHaveBeenCalledTimes(1);
   });
 });

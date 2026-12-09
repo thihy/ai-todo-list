@@ -10,7 +10,10 @@ export function registerDocumentEditorExitGuard(guard: ExitGuard): () => void {
   };
 }
 
-export function allowDocumentEditorExit(): Promise<boolean> {
+export function allowDocumentEditorExit(
+  options: { preserveEditors?: boolean } = {},
+): Promise<boolean> {
+  if (options.preserveEditors) return Promise.resolve(true);
   if (pending) return pending;
   if (!activeGuard) return Promise.resolve(true);
   pending = activeGuard().finally(() => { pending = undefined; });

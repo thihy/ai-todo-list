@@ -24,6 +24,27 @@ interface OfficeAnnotationBridge {
   readonly readTarget: () => OfficeAnnotationTarget | null;
 }
 
+let officeEditorLeases = 0;
+let closeOfficeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function retainOfficeEditor(): () => void {
+  officeEditorLeases++;
+  if (closeOfficeTimer) {
+    clearTimeout(closeOfficeTimer);
+    closeOfficeTimer = undefined;
+  }
+  return () => {
+    officeEditorLeases = Math.max(0, officeEditorLeases - 1);
+    if (officeEditorLeases > 0) return;
+    // Defer one tick so React StrictMode and normal/fullscreen handoffs can
+    // remount the next Office editor before the previous session is closed.
+    closeOfficeTimer = setTimeout(() => {
+      closeOfficeTimer = undefined;
+      if (officeEditorLeases === 0) void window.todoList.document.closeOffice();
+    }, 0);
+  };
+}
+
 declare global {
   interface Window {
     openDeskOfficeAnnotation?: OfficeAnnotationBridge;
@@ -58,6 +79,8 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
     }).catch(cause => { if (active) setError(String(cause)); });
     return () => { active = false; };
   }, [todoId, fileName]);
+
+  useEffect(() => retainOfficeEditor(), []);
 
   useEffect(() => {
     try { setAnnotations(loadOfficeAnnotations(localStorage.getItem(storageKey))); }
@@ -261,5 +284,6 @@ function OfficeDocumentView({ todoId, fileName }: DocumentEditorProps) {
 export const documentPlugin = {
   Editor: OfficeDocumentView,
   managesContent: true,
+  retainOnTabSwitch: true,
   beforeExit: () => window.todoList.document.closeOffice(),
 } satisfies DocumentEditorPayload;

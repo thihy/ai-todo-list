@@ -90,6 +90,8 @@ export interface DocumentEditorContribution {
   className?: string;
   managesContent?: boolean;
   beforeExit?(): Promise<RendererIpcResult<boolean>>;
+  /** Safe to keep mounted while switching document tabs. */
+  retainOnTabSwitch?: boolean;
   create?(todoId: string): Promise<RendererIpcResult<TaskFileEntry>>;
   remove?(todoId: string, document: DocumentEditorProps): Promise<RendererIpcResult<void>>;
   rename?(
@@ -119,6 +121,8 @@ export interface DocumentEditorPayload {
   className?: string;
   managesContent?: boolean;
   beforeExit?(): Promise<RendererIpcResult<boolean>>;
+  /** Safe to keep mounted while switching document tabs. */
+  retainOnTabSwitch?: boolean;
   create?(todoId: string): Promise<RendererIpcResult<TaskFileEntry>>;
   remove?(
     todoId: string,

@@ -208,4 +208,33 @@ describe('DocumentsView tab keep-alive', () => {
     expect(harness.unmounts).toEqual(['O.docx']);
     expect(host.querySelector('[data-document-tab="d:O.docx"]')).toBeNull();
   });
+
+  it('retains editors explicitly marked safe for tab switching', async () => {
+    const editors: DocumentEditorRegistry = {
+      ...documentEditors,
+      office: {
+        id: 'office',
+        payloadId: 'office',
+        label: 'Office',
+        documentKinds: ['office'],
+        fileExtensions: ['.docx'],
+        defaultTitle: '文档',
+        createsDocuments: true,
+        available: true,
+        loading: false,
+        managesContent: true,
+        retainOnTabSwitch: true,
+        beforeExit: async () => ({ ok: true, data: true }),
+        Editor: TestEditor,
+      },
+    };
+    harness.documents = [file('A.excalidraw'), file('O.docx', 'office')];
+
+    await act(async () => render('d:A.excalidraw', editors));
+    await act(async () => render('d:O.docx', editors));
+    await act(async () => render('d:A.excalidraw', editors));
+
+    expect(harness.unmounts).toEqual([]);
+    expect(host.querySelector('[data-document-tab="d:O.docx"]')).not.toBeNull();
+  });
 });
