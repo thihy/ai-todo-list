@@ -78,6 +78,10 @@ type Tab = {
   thumb: string | null;
 };
 
+/** Includes the active panel. Visited editors beyond this budget are discarded
+ *  in LRU order, approximating a browser's frozen background-tab cap. */
+const MAX_RETAINED_TAB_PANELS = 3;
+
 function tabId(tab: Tab): string {
   return tab.fileId ? `g:${tab.fileId}` : `d:${tab.fileName}`;
 }
@@ -434,21 +438,40 @@ export const DocumentsView: React.FC<{
   );
   useEffect(() => {
     const availableIds = new Set(tabs.map(tabId));
+    // Editors with beforeExit own resources that must be torn down when leaving
+    // them (Office closes its webview session before the tab transition). Keep
+    // those editor types in the normal unmount path instead of preserving a
+    // dead hidden instance.
+    const retainableIds = new Set(
+      tabs
+        .filter(tab => !documentEditors[tab.kind]?.beforeExit)
+        .map(tabId),
+    );
     setMountedTabIds(previous => {
       const next = new Set<string>();
       for (const id of previous) {
-        if (availableIds.has(id)) next.add(id);
+        if (availableIds.has(id) && retainableIds.has(id)) next.add(id);
       }
-      if (activeTabId && availableIds.has(activeTabId)) next.add(activeTabId);
+      if (activeTabId && retainableIds.has(activeTabId)) {
+        next.delete(activeTabId);
+        next.add(activeTabId);
+      }
+      while (next.size > MAX_RETAINED_TAB_PANELS) {
+        const oldest = next.values().next().value;
+        if (oldest === undefined) break;
+        next.delete(oldest);
+      }
+      const previousOrder = [...previous];
+      const nextOrder = [...next];
       if (
-        next.size === previous.size
-        && [...next].every(id => previous.has(id))
+        nextOrder.length === previousOrder.length
+        && nextOrder.every((id, index) => id === previousOrder[index])
       ) {
         return previous;
       }
       return next;
     });
-  }, [tabs, activeTabId]);
+  }, [tabs, activeTabId, documentEditors]);
   const creatableEditors = Object.values(documentEditors).filter(
     editor => editor.createsDocuments
       && !editor.loading

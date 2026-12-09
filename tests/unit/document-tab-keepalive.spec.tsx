@@ -4,6 +4,7 @@ import React, { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TaskFileEntry } from '@ai-todo/contracts';
+import type { DocumentEditorRegistry } from '@ai-todo/app-ui';
 
 const harness = vi.hoisted(() => ({
   documents: [] as TaskFileEntry[],
@@ -81,11 +82,11 @@ const documentEditors = {
   },
 } as const;
 
-function file(fileName: string): TaskFileEntry {
+function file(fileName: string, kind = 'drawing'): TaskFileEntry {
   return {
     fileName,
     label: fileName.replace(/\.excalidraw$/, ''),
-    kind: 'drawing',
+    kind,
     sizeBytes: 0,
     mtimeMs: 0,
   };
@@ -110,7 +111,10 @@ describe('DocumentsView tab keep-alive', () => {
     host.remove();
   });
 
-  function render(selectedDocId: string): void {
+  function render(
+    selectedDocId: string,
+    editors: DocumentEditorRegistry = documentEditors,
+  ): void {
     root.render(
       <DocumentsView
         todoId="task-1"
@@ -119,7 +123,7 @@ describe('DocumentsView tab keep-alive', () => {
         onFullscreen={vi.fn()}
         selectedDocId={selectedDocId}
         onSelectDoc={vi.fn()}
-        documentEditors={documentEditors}
+        documentEditors={editors}
       />,
     );
   }
@@ -150,5 +154,58 @@ describe('DocumentsView tab keep-alive', () => {
 
     expect(harness.unmounts).toEqual(['B.excalidraw']);
     expect(host.querySelector('[data-document-tab="d:B.excalidraw"]')).toBeNull();
+  });
+
+  it('discards the least recently used editor beyond the retention budget', async () => {
+    harness.documents = [
+      file('A.excalidraw'),
+      file('B.excalidraw'),
+      file('C.excalidraw'),
+      file('D.excalidraw'),
+    ];
+
+    await act(async () => render('d:A.excalidraw'));
+    await act(async () => render('d:B.excalidraw'));
+    await act(async () => render('d:C.excalidraw'));
+    await act(async () => render('d:D.excalidraw'));
+
+    expect(harness.mounts).toEqual([
+      'A.excalidraw',
+      'B.excalidraw',
+      'C.excalidraw',
+      'D.excalidraw',
+    ]);
+    expect(harness.unmounts).toEqual(['A.excalidraw']);
+    expect(host.querySelector('[data-document-tab="d:B.excalidraw"]')).not.toBeNull();
+    expect(host.querySelector('[data-document-tab="d:C.excalidraw"]')).not.toBeNull();
+    expect(host.querySelector('[data-document-tab="d:D.excalidraw"]')).not.toBeNull();
+  });
+
+  it('does not retain editors that require exit cleanup', async () => {
+    const editors: DocumentEditorRegistry = {
+      ...documentEditors,
+      office: {
+        id: 'office',
+        payloadId: 'office',
+        label: 'Office',
+        documentKinds: ['office'],
+        fileExtensions: ['.docx'],
+        defaultTitle: '文档',
+        createsDocuments: true,
+        available: true,
+        loading: false,
+        managesContent: true,
+        beforeExit: async () => ({ ok: true, data: true }),
+        Editor: TestEditor,
+      },
+    };
+    harness.documents = [file('A.excalidraw'), file('O.docx', 'office')];
+
+    await act(async () => render('d:A.excalidraw', editors));
+    await act(async () => render('d:O.docx', editors));
+    await act(async () => render('d:A.excalidraw', editors));
+
+    expect(harness.unmounts).toEqual(['O.docx']);
+    expect(host.querySelector('[data-document-tab="d:O.docx"]')).toBeNull();
   });
 });
