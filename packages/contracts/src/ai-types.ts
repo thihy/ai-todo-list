@@ -264,6 +264,8 @@ export interface AISettings {
   customProviders: CustomProviderView[];
   /** Active custom instance id when provider==='custom'; null = none selected. */
   customProviderId: string | null;
+  /** Appended to the built-in AI system prompt. Empty = no user additions. */
+  systemPrompt: string;
   /** User-Agent header sent on LLM provider requests. */
   userAgent: string;
   /** Main 进程 logger 阈值。`debug` 包含 chunk 计数 / TTFB / abort 等

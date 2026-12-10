@@ -161,6 +161,15 @@ describe('SettingsStore', () => {
     expect(reloaded.standardSkillDir).toMatch(/[\\/]\.agents[\\/]skills$/);
   });
 
+  it('persists the user system prompt and clears it without retaining whitespace', () => {
+    store.patch({ systemPrompt: '  默认使用简体中文，回答尽量简洁。  ' });
+    expect(store.get().systemPrompt).toBe('默认使用简体中文，回答尽量简洁。');
+    expect(new SettingsStore(dir).publicView().systemPrompt).toBe('默认使用简体中文，回答尽量简洁。');
+
+    store.patch({ systemPrompt: '   ' });
+    expect(new SettingsStore(dir).get().systemPrompt).toBe('');
+  });
+
   it('persists the selected PowerPoint template and exposes its file name', () => {
     const templatePath = join(dir, '模板.pptx');
     store.patch({ pptTemplatePath: templatePath });

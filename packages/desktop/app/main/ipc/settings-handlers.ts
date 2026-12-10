@@ -96,6 +96,7 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
         ...(typeof req.apiKey === 'string' ? { apiKey: req.apiKey } : {}),
         ...(typeof req.dataDir === 'string' ? { dataDir: req.dataDir } : {}),
         ...(req.customProviderId !== undefined ? { customProviderId: req.customProviderId } : {}),
+        ...(typeof req.systemPrompt === 'string' ? { systemPrompt: req.systemPrompt } : {}),
         ...(typeof req.userAgent === 'string' ? { userAgent: req.userAgent } : {}),
         ...(req.archiveAfterMinutes !== undefined
           ? { archiveAfterMinutes: req.archiveAfterMinutes }

@@ -98,6 +98,13 @@ export const GENERATED_WORKSPACE_RENDERER_MANIFESTS = [
         "lazyLoadKey": "current/settings-model"
       },
       {
+        "id": "renderer-settings-system-prompt",
+        "title": "系统提示词",
+        "group": "ai",
+        "order": 25,
+        "lazyLoadKey": "current/settings-system-prompt"
+      },
+      {
         "id": "renderer-settings-data",
         "title": "数据",
         "group": "data",

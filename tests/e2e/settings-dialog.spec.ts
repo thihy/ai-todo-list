@@ -51,7 +51,7 @@ test('settings drafts persist on save and reset on cancel', async () => {
 
     for (const [page, screenshot] of [
       ['链接', 'links'], ['插件管理', 'plugins'], ['PPT 模板', 'ppt-template'],
-      ['模型', 'model'], ['技能', 'skills'], ['文件访问', 'file-access'],
+      ['模型', 'model'], ['系统提示词', 'system-prompt'], ['技能', 'skills'], ['文件访问', 'file-access'],
       ['外部访问', 'external-access'], ['沙箱', 'sandbox'], ['数据与备份', 'data'], ['标签', 'tags'],
     ]) {
       if (page === '技能') {
@@ -74,6 +74,8 @@ test('settings drafts persist on save and reset on cancel', async () => {
         expect(configured.ok).toBe(true);
       }
       await dialog.getByRole('button', { name: page, exact: true }).click();
+      await expect(dialog.getByRole('button', { name: page, exact: true }))
+        .toHaveAttribute('aria-current', 'page');
       await expect(dialog.locator('.settings-dialog__page-heading h3')).toHaveText(page === 'PPT 模板' ? 'PowerPoint 模板' : page);
       if (page === '文件访问') {
         const directory = join(userDataDir, '测试授权目录');
@@ -149,6 +151,16 @@ test('settings drafts persist on save and reset on cancel', async () => {
         await advanced.click();
         await expect(dialog.getByPlaceholder('TodoList', { exact: true })).toBeVisible();
         await advanced.click();
+      }
+      if (page === '系统提示词') {
+        const prompt = dialog.getByRole('textbox', { name: '系统提示词' });
+        await expect(prompt).toHaveValue('');
+        await prompt.fill('默认使用简体中文，回答尽量简洁。');
+        await dialog.getByRole('button', { name: '保存', exact: true }).click();
+        await expect.poll(() => win.evaluate(async () => {
+          const result = await window.todoList.settings.get();
+          return result.ok ? result.data.systemPrompt : undefined;
+        })).toBe('默认使用简体中文，回答尽量简洁。');
       }
       if (page === 'PPT 模板') {
         const template = join(userDataDir, '示例模板.pptx');

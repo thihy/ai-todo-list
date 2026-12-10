@@ -307,6 +307,32 @@
   min-height: calc(100% - 88px);
 }
 
+.settings-system-prompt > .field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.settings-system-prompt__textarea {
+  width: 100%;
+  min-height: 310px;
+  padding: 12px 14px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.settings-system-prompt__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #6b7280;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .settings-about__card {
   padding: 0 17px;
   border: 1px solid var(--settings-border);

@@ -45,6 +45,7 @@ import {
   mergeSkillCatalog,
 } from './skill-catalog';
 import { routeSlashCommand } from './slash-command-router';
+import { appendConfiguredSystemPrompt } from './user-system-prompt';
 
 export interface SdkRuntimeOptions {
   toolFilter?: (conversationId: string, toolName: string) => boolean;
@@ -404,7 +405,11 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
                   : sandboxNetworkMode === 'outbound'
                     ? '沙箱执行（MXC 隔离，网络策略为允许出站联网）'
                     : '沙箱执行（MXC 隔离，网络策略为离线隔离）';
-                return { systemPrompt: `${event.systemPrompt}\n当前 PowerShell 执行方式：${shellPolicy}。${active.get(id)?.automation ? `\n${automationInstructions}` : ''}` };
+                const turnPrompt = appendConfiguredSystemPrompt(
+                  event.systemPrompt,
+                  deps.settings.get().systemPrompt,
+                );
+                return { systemPrompt: `${turnPrompt}\n当前 PowerShell 执行方式：${shellPolicy}。${active.get(id)?.automation ? `\n${automationInstructions}` : ''}` };
               });
               pi.on('context', async event => {
                 const turn = turnContexts.get(id);
