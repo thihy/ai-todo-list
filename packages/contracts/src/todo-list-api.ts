@@ -150,6 +150,8 @@ export interface SettingsPatchArgs {
   dataDir?: string;
   customProviders?: CustomProviderInput[];
   customProviderId?: string | null;
+  /** User-authored instructions appended to the built-in AI system prompt. */
+  systemPrompt?: string;
   /** User-Agent header for LLM provider requests. Empty = adapter default. */
   userAgent?: string;
   archiveAfterMinutes?: number;

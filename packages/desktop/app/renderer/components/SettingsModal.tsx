@@ -55,6 +55,7 @@ const AccessIcon = navigationIcon('M4 8h16m-5-5 5 5-5 5M20 16H4m5-5-5 5 5 5');
 const SandboxIcon = navigationIcon('M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6Z');
 const DataIcon = navigationIcon('M4 5a8 3 0 1 0 16 0A8 3 0 1 0 4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0');
 const TagIcon = navigationIcon('M3 12 12 3h9v9l-9 9a1.4 1.4 0 0 1-2 0l-7-7a1.4 1.4 0 0 1 0-2Zm14-5h.01');
+const PromptIcon = navigationIcon('M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 5h10M7 13h7');
 const AboutIcon = navigationIcon('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 9v6m0-10h.01');
 const MindMapIcon = navigationIcon('M9.5 7.5 5.5 14m9-6.5 4 6.5M15 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm16 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
 
@@ -68,6 +69,7 @@ const settingsNavigation = [
   ] },
   { title: 'AI', items: [
     ['model', '模型', ModelIcon, '配置 AI 模型的提供商与访问参数。'],
+    ['system-prompt', '系统提示词', PromptIcon, '追加到内置系统提示词之后，用于定制 AI 的行为与表达。'],
     ['ai-access', '技能', IconSparkle, '管理 AI 可用的标准技能目录与自定义目录。'],
   ] },
   { title: '权限', items: [
@@ -400,6 +402,76 @@ const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => {
       <button type="submit" className="btn-primary" disabled={saving}>{saving ? '保存中…' : '保存'}</button>
     </div>
   </form>
+  );
+};
+
+const SystemPromptPane: React.FC<PaneProps> = ({ data, patch }) => {
+  const [prompt, setPrompt] = useState(data.systemPrompt);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => setPrompt(data.systemPrompt), [data.systemPrompt]);
+
+  const nextPrompt = prompt.trim();
+  const dirty = nextPrompt !== data.systemPrompt;
+  const save = async (): Promise<void> => {
+    if (!dirty) return;
+    setSaving(true);
+    setNotice('');
+    setError('');
+    try {
+      await patch({ systemPrompt: nextPrompt });
+      setPrompt(nextPrompt);
+      setNotice('系统提示词已保存，将用于下一次 AI 推理。');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '保存系统提示词失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="settings-dialog__form settings-system-prompt" onSubmit={event => {
+      event.preventDefault();
+      void save();
+    }}>
+      <Field
+        label="用户系统提示词"
+        hint="会追加在内置系统提示词之后，用于补充个人偏好或工作方式。内置的任务规则、工具权限与安全约束仍会生效；留空即关闭自定义。"
+      >
+        <textarea
+          className="input mono settings-system-prompt__textarea"
+          aria-label="系统提示词"
+          value={prompt}
+          onChange={event => {
+            setPrompt(event.target.value);
+            setNotice('');
+            setError('');
+          }}
+          placeholder="例如：回答尽量简洁；默认使用简体中文；涉及代码时先说明影响范围。"
+          spellCheck={false}
+          disabled={saving}
+        />
+      </Field>
+      <div className="settings-system-prompt__meta">
+        <span>{prompt.length.toLocaleString()} 个字符</span>
+        <span>保存后从下一条消息开始生效</span>
+      </div>
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {error && <p className="notice notice--error" role="alert">{error}</p>}
+      <div className="settings-dialog__actions">
+        <button type="button" className="btn-secondary" disabled={saving || !prompt}
+          onClick={() => {
+            setPrompt('');
+            setNotice('');
+            setError('');
+          }}>清空</button>
+        <button type="submit" className="btn-primary" disabled={saving || !dirty}>
+          {saving ? '保存中…' : '保存'}
+        </button>
+      </div>
+    </form>
   );
 };
 
@@ -1871,6 +1943,9 @@ const SETTINGS_SECTION_ADAPTERS: Readonly<
   ),
   'current/settings-model': ({ data, patch }) => (
     <ModelPane data={data} patch={patch} />
+  ),
+  'current/settings-system-prompt': ({ data, patch }) => (
+    <SystemPromptPane data={data} patch={patch} />
   ),
   'current/settings-data': ({ data, patchWithToast, chooseDataDir, showHealth }) => (
     <>

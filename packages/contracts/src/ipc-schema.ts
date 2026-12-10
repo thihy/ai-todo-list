@@ -443,6 +443,9 @@ export interface SettingsSetReq {
   customProviders?: CustomProviderInput[];
   // Select which custom instance is active when provider==='custom'.
   customProviderId?: string | null;
+  // User-authored instructions appended to the built-in AI system prompt.
+  // Empty clears the customization.
+  systemPrompt?: string;
   // User-Agent header sent on LLM provider requests. Empty = adapter default
   // (Pi SDK 默认值). See llm-adapter.ts — override is via a custom
   // `fetch`, not profile headers (the adapter strips/reserves `user-agent`).

@@ -38,6 +38,8 @@ export interface PersistedSettings {
   /** Active custom instance id when provider==='custom'; null = none. */
   customProviderId: string | null;
 
+  /** Appended to the built-in AI system prompt for every turn. Empty = none. */
+  systemPrompt: string;
   userAgent: string;
   /** Auto-archive: a completed or cancelled task is archived once its status is older than
    *  this many minutes. 0 = never auto-archive (manual archive only). The boot
@@ -122,6 +124,7 @@ const DEFAULTS: PersistedSettings = {
   dataDir: null,
   customProviders: [],
   customProviderId: null,
+  systemPrompt: '',
   userAgent: DEFAULT_AI_USER_AGENT,
   archiveAfterMinutes: 60,
   tags: [],
@@ -309,6 +312,7 @@ export class SettingsStore {
       }
       merged.customProviders = merged.customProviders.map((instance: CustomProviderConfig) => ({ ...instance, ...normaliseModelTokenLimits(instance) }));
       merged.aiWorkspaceDir = typeof raw.aiWorkspaceDir === 'string' ? raw.aiWorkspaceDir : null;
+      merged.systemPrompt = typeof raw.systemPrompt === 'string' ? raw.systemPrompt.trim() : '';
       // 旧配置里的脏键要显式删掉 —— `{ ...DEFAULTS, ...raw }` 会把它们原样
       // spread 回来，并在下次 persist 时又写回磁盘。1.x 的工作区覆盖键
       // （旧名）不再被读取，2.0 的工作区目录名固定为 ai-workspace。
@@ -495,6 +499,7 @@ export class SettingsStore {
         supportsImageInput: c.supportsImageInput === true,
       })),
       customProviderId: v.customProviderId,
+      systemPrompt: v.systemPrompt,
       userAgent: v.userAgent,
       archiveAfterMinutes: v.archiveAfterMinutes,
       // 渲染端不消费这个字段（标签走 tag.* 通道），但保留旧形状（没有
@@ -590,6 +595,10 @@ export class SettingsStore {
     if (patch.modelLimits !== undefined) patch = { ...patch, modelLimits: validateModelLimitsMap(patch.modelLimits) };
     if (patch.customProviders !== undefined) patch = { ...patch, customProviders: patch.customProviders.map(instance => ({ ...instance, ...resolveModelTokenLimits(instance) })) };
     if (patch.aiEnterAction !== undefined && patch.aiEnterAction !== 'queue' && patch.aiEnterAction !== 'steer') throw new Error('消息发送快捷键无效');
+    if (patch.systemPrompt !== undefined && typeof patch.systemPrompt !== 'string') {
+      throw new Error('系统提示词必须是文本');
+    }
+    if (patch.systemPrompt !== undefined) patch = { ...patch, systemPrompt: patch.systemPrompt.trim() };
     patch = { ...patch, ...validateFileAccessPatch(patch) };
     const next: PersistedSettings = { ...this.cache, ...patch };
     next.autoUpdate = false;

@@ -26,6 +26,7 @@ describe('current renderer contribution composition', () => {
     expect(CURRENT_RENDERER_CONTRIBUTIONS.settingsSections.map(section => section.title)).toEqual([
       '通用',
       '模型',
+      '系统提示词',
       '数据',
       '标签',
       '链接',
