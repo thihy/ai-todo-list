@@ -44,23 +44,23 @@
     "surface": "renderer"
   },
   "peerDependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "dependencies": {
     "@ai-todo/contracts": "workspace:*",
-    "diff": "8.0.4",
-    "katex": "^0.16.47",
-    "mermaid": "^11.17.2",
-    "mdast-util-from-markdown": "^2.0.3",
+    "diff": "9.0.0",
+    "katex": "^0.19.1",
+    "mermaid": "^12.4.1",
+    "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-math": "^3.0.0",
     "micromark-extension-gfm": "^3.0.0",
     "micromark-extension-math": "^3.1.0",
-    "shiki": "^4.4.3"
+    "shiki": "^4.6.1"
   },
   "devDependencies": {
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
   }
 }

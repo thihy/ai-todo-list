@@ -14,8 +14,8 @@
     "typecheck": "tsc -p tsconfig.contracts.json",
     "test": "vitest run --config vitest.config.ts"
   },
-  "peerDependencies": { "@earendil-works/pi-coding-agent": "0.85.1" },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "1.9.0" },
   "peerDependenciesMeta": { "@earendil-works/pi-coding-agent": { "optional": true } },
   "engines": { "node": ">=20.19.0" },
-  "devDependencies": { "@earendil-works/pi-coding-agent": "0.85.1", "typescript": "^5.6.3", "vitest": "^2.1.6", "@types/node": "^22.10.0" }
+  "devDependencies": { "@earendil-works/pi-coding-agent": "1.9.0", "typescript": "^5.6.3", "vitest": "^2.1.6", "@types/node": "^22.10.0" }
 }

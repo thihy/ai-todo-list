@@ -1191,7 +1191,7 @@ function toggleTaskCheckbox(
 
 const Preview: React.FC<{
   markdown: string;
-  scrollRef?: React.RefObject<HTMLDivElement>;
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   onTaskToggle?: (item: { checked: boolean; sourceOffset: number }) => void;
   headingAnchorPrefix?: string;

@@ -15,14 +15,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import ulidPkg from 'ulid';
+import { ulid as newId } from 'ulid';
 import type {
   Conversation,
   ConversationListOpts,
   StoredConversation,
 } from '@ai-todo/contracts';
 
-const { ulid: newId } = ulidPkg;
 
 /** AI 工作区里承载对话的子目录。 */
 export const CONVERSATIONS_SUBDIR = 'conversations';

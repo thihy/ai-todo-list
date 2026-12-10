@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Type } from '@earendil-works/pi-ai';
+import { Type } from '../../packages/desktop/app/main/ai/pi-schema-compat';
 import { SessionManager, type AgentSession, type AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { createSdkSession } from '../../packages/desktop/app/main/ai/sdk-session';
 import { runSdkPrompt, compactSdkHistory } from '../../packages/desktop/app/main/ai/sdk-prompt';

@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { Type } from '@earendil-works/pi-ai';
+import { Type } from './pi-schema-compat';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   AIMcpServerContribution,

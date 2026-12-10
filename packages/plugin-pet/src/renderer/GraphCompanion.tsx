@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import {
   MotionGraphSession,
   chooseMotionBehavior,
@@ -43,18 +43,18 @@ export function GraphCompanion({
   const poster = media.poster;
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const image = useRef<HTMLImageElement>();
-  const pixels = useRef<Uint8ClampedArray>();
-  const frameCanvas = useRef<HTMLCanvasElement>();
+  const image = useRef<HTMLImageElement | undefined>(undefined);
+  const pixels = useRef<Uint8ClampedArray | undefined>(undefined);
+  const frameCanvas = useRef<HTMLCanvasElement | undefined>(undefined);
   const pointer = useRef<{
     id: number;
     x: number;
     y: number;
     dragging: boolean;
-  }>();
-  const session = useRef<MotionGraphSession>();
+  } | undefined>(undefined);
+  const session = useRef<MotionGraphSession | undefined>(undefined);
   if (!session.current) session.current = new MotionGraphSession(graph);
-  const current = useRef<MotionEdge>();
+  const current = useRef<MotionEdge | undefined>(undefined);
   const frame = useRef(0),
     version = useRef(0),
     reportAt = useRef(-Infinity);
@@ -64,10 +64,10 @@ export function GraphCompanion({
     failed = useRef(false);
   const greetingSeen = useRef(greeting),
     requested = useRef("");
-  const ambient = useRef<Intent>(),
+  const ambient = useRef<Intent | undefined>(undefined),
     ambientNextAt = useRef(performance.now() + 25000);
   const activities = useRef(new Map<string, number>());
-  const finiteWalkDone = useRef<string>();
+  const finiteWalkDone = useRef<string | undefined>(undefined);
   const start = useRef<(edge: MotionEdge, resume?: boolean) => void>(() => {});
   const [loaded, setLoaded] = useState(false),
     [posterFailed, setPosterFailed] = useState(false);

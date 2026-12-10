@@ -1,4 +1,8 @@
-import { Type, type TSchema } from '@earendil-works/pi-ai';
+import {
+  Type,
+  type TProperties,
+  type TSchema,
+} from './pi-schema-compat';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   AICapabilityPack,
@@ -57,13 +61,13 @@ export interface SdkDomainToolsRuntime {
 }
 
 export function businessParameterSchema(parameters: Record<string, Parameter>): TSchema {
-  const properties: Record<string, TSchema> = {};
+  const properties: Record<string, TSchema | ReturnType<typeof Type.Optional>> = {};
   for (const [name, parameter] of Object.entries(parameters)) {
     const { required, ...schema } = parameter;
     const property = Type.Unsafe(schema);
     properties[name] = required ? property : Type.Optional(property);
   }
-  return Type.Object(properties);
+  return Type.Object(properties as TProperties);
 }
 
 function descriptorParameterSchema(parameters: unknown): TSchema {

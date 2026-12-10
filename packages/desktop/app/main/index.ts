@@ -345,6 +345,7 @@ function bootstrap(userDataDir: string): void {
       let officeModule: Promise<OfficeHostModule> | undefined;
       let officeBridge: OfficeBridge | undefined;
       const officeEmbedders = new Map<number, OfficeOpener>();
+      const officeEmbedderPromises = new Map<number, Promise<OfficeOpener>>();
       let officeSessionConfigured = false;
       let officeAttachReady = false;
       let focusedOfficePath: () => string | undefined = () => undefined;
@@ -370,29 +371,41 @@ function bootstrap(userDataDir: string): void {
         }
         const existing = officeEmbedders.get(senderId);
         if (existing) return existing;
-        const module = await loadOfficeModule();
-        officeBridge ??= module.createOfficeToolBridge();
-        const packageResources =
-          coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
-        if (!packageResources) throw new Error('plugin.packages is unavailable');
-        const configureOfficeSession = (editorSession: Electron.Session) => {
-          if (officeSessionConfigured) return;
-          installApplicationProtocol(editorSession.protocol, rendererAssets);
-          officeSessionConfigured = true;
-        };
-        const embedder = module.createOfficeDocumentEmbedder(
-          owner,
-          __dirname,
-          configureOfficeSession,
-          {
-            focusedPath: () => focusedOfficePath(),
-            resolveResource: (relativePath: string) =>
-              packageResources.packageFile('office', relativePath) ?? undefined,
-          },
-          { bridge: officeBridge },
-        );
-        officeEmbedders.set(senderId, embedder);
-        return embedder;
+        const pending = officeEmbedderPromises.get(senderId);
+        if (pending) return pending;
+        const creating = (async () => {
+          const module = await loadOfficeModule();
+          officeBridge ??= module.createOfficeToolBridge();
+          const packageResources =
+            coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
+          if (!packageResources) throw new Error('plugin.packages is unavailable');
+          const configureOfficeSession = (editorSession: Electron.Session) => {
+            if (officeSessionConfigured) return;
+            installApplicationProtocol(editorSession.protocol, rendererAssets);
+            officeSessionConfigured = true;
+          };
+          const embedder = module.createOfficeDocumentEmbedder(
+            owner,
+            __dirname,
+            configureOfficeSession,
+            {
+              focusedPath: () => focusedOfficePath(),
+              resolveResource: (relativePath: string) =>
+                packageResources.packageFile('office', relativePath) ?? undefined,
+            },
+            { bridge: officeBridge },
+          );
+          officeEmbedders.set(senderId, embedder);
+          return embedder;
+        })();
+        officeEmbedderPromises.set(senderId, creating);
+        try {
+          return await creating;
+        } finally {
+          if (officeEmbedderPromises.get(senderId) === creating) {
+            officeEmbedderPromises.delete(senderId);
+          }
+        }
       };
       const loadOfficeOpener = () => ensureOfficeEmbedder(main.webContents.id);
       const closeAllOffice = async (): Promise<boolean> => {
@@ -408,9 +421,7 @@ function bootstrap(userDataDir: string): void {
       const closeOffice = async (senderId: number): Promise<boolean> => {
         const embedder = officeEmbedders.get(senderId);
         if (!embedder) return true;
-        const closed = await embedder.closeAll();
-        if (closed) officeEmbedders.delete(senderId);
-        return closed;
+        return embedder.closeAll();
       };
       if (!process.env['ELECTRON_RENDERER_URL']) {
         installApplicationProtocol(protocol, rendererAssets);

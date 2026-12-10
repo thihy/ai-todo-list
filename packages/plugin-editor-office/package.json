@@ -32,17 +32,17 @@
     }
   },
   "dependencies": {
-    "@bitclub.ai/opendesk-office": "0.3.9",
+    "@bitclub.ai/opendesk-office": "0.3.11",
     "@ai-todo/app-ui": "workspace:*",
     "@ai-todo/contracts": "workspace:*",
     "@ai-todo/kernel": "workspace:*",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "electron": "^44.10.1"
+    "electron": "^45.7.0"
   },
   "exports": {
     "./manifest": {

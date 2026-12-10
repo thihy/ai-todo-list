@@ -93,14 +93,14 @@
     "@ai-todo/documents": "workspace:*",
     "@ai-todo/kernel": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@xmldom/xmldom": "^0.8.15",
+    "@xmldom/xmldom": "^0.9.12",
     "jszip": "3.10.2",
-    "mdast-util-from-markdown": "^2.0.3",
+    "mdast-util-from-markdown": "^2.1.0",
     "pdf-lib": "1.17.1",
     "simple-mind-map": "0.14.0-fix.3",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "react": "^18.3.1"
+    "react": "^19.3.1"
   }
 }

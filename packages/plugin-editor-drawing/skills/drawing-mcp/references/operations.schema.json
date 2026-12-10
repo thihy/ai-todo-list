@@ -1,4 +1,5 @@
 {
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
     "drawingId": {
@@ -12,12 +13,16 @@
       "maxLength": 128
     },
     "baseRevision": {
-      "$ref": "#/properties/opId"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
     },
     "operations": {
+      "minItems": 1,
+      "maxItems": 100,
       "type": "array",
       "items": {
-        "anyOf": [
+        "oneOf": [
           {
             "type": "object",
             "properties": {
@@ -29,11 +34,12 @@
                 "type": "object",
                 "properties": {
                   "points": {
+                    "description": "仅 line/arrow。相对于元素 x/y 的完整路径点，绑定端点由引擎重算。",
+                    "minItems": 2,
+                    "maxItems": 128,
                     "type": "array",
                     "items": {
                       "type": "array",
-                      "minItems": 2,
-                      "maxItems": 2,
                       "items": [
                         {
                           "anyOf": [
@@ -50,13 +56,24 @@
                           "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                         },
                         {
-                          "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0"
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                            }
+                          ],
+                          "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                         }
-                      ]
-                    },
-                    "minItems": 2,
-                    "maxItems": 128,
-                    "description": "仅 line/arrow。相对于元素 x/y 的完整路径点，绑定端点由引擎重算。"
+                      ],
+                      "additionalItems": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
                   },
                   "pathStyle": {
                     "type": "string",
@@ -67,10 +84,32 @@
                     "description": "polyline 使用直线段，curve 将中间折点渲染为平滑曲线。"
                   },
                   "x": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "y": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "width": {
                     "anyOf": [
@@ -204,7 +243,9 @@
                     ]
                   },
                   "id": {
-                    "$ref": "#/properties/opId"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
                   },
                   "type": {
                     "type": "string",
@@ -218,7 +259,9 @@
                     ]
                   },
                   "containerId": {
-                    "$ref": "#/properties/opId"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
                   }
                 },
                 "required": [
@@ -245,63 +288,221 @@
                 "const": "update"
               },
               "id": {
-                "$ref": "#/properties/opId"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               },
               "changes": {
                 "type": "object",
                 "properties": {
                   "points": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points"
+                    "description": "仅 line/arrow。相对于元素 x/y 的完整路径点，绑定端点由引擎重算。",
+                    "minItems": 2,
+                    "maxItems": 128,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                            }
+                          ],
+                          "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                        },
+                        {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                            }
+                          ],
+                          "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                        }
+                      ],
+                      "additionalItems": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
                   },
                   "pathStyle": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/pathStyle"
+                    "type": "string",
+                    "enum": [
+                      "polyline",
+                      "curve"
+                    ],
+                    "description": "polyline 使用直线段，curve 将中间折点渲染为平滑曲线。"
                   },
                   "x": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
                     "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "y": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items/items/0",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
                     "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "width": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/width"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "height": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/height"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "text": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/text"
+                    "type": "string",
+                    "maxLength": 10000
                   },
                   "fontSize": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/fontSize"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 8,
+                        "maximum": 256
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "textAlign": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/textAlign"
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ]
                   },
                   "verticalAlign": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/verticalAlign"
+                    "type": "string",
+                    "enum": [
+                      "top",
+                      "middle",
+                      "bottom"
+                    ]
                   },
                   "strokeColor": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/strokeColor"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
                   },
                   "backgroundColor": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/backgroundColor"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
                   },
                   "strokeWidth": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/strokeWidth"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 20
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "opacity": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/opacity"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "roughness": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/roughness"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                      }
+                    ],
+                    "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
                   },
                   "fillStyle": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/fillStyle"
+                    "type": "string",
+                    "enum": [
+                      "hachure",
+                      "cross-hatch",
+                      "solid",
+                      "zigzag"
+                    ]
                   },
                   "strokeStyle": {
-                    "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/strokeStyle"
+                    "type": "string",
+                    "enum": [
+                      "solid",
+                      "dashed",
+                      "dotted"
+                    ]
                   }
                 },
                 "additionalProperties": false,
@@ -324,13 +525,19 @@
                 "const": "connect"
               },
               "id": {
-                "$ref": "#/properties/opId"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               },
               "from": {
-                "$ref": "#/properties/opId"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               },
               "to": {
-                "$ref": "#/properties/opId"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               },
               "label": {
                 "type": "string",
@@ -342,16 +549,53 @@
                 "maxLength": 64
               },
               "points": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/points/items"
-                },
+                "description": "画布绝对坐标中的中间路径点，不含绑定起点和终点。",
                 "minItems": 1,
                 "maxItems": 126,
-                "description": "画布绝对坐标中的中间路径点，不含绑定起点和终点。"
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        }
+                      ],
+                      "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        }
+                      ],
+                      "description": "优先 JSON number，如 262.92。兼容纯数字字符串 \"262.92\"，在本 schema 内转为数值，再按相同范围校验；不接受表达式、单位、空串或非有限值。"
+                    }
+                  ],
+                  "additionalItems": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                }
               },
               "pathStyle": {
-                "$ref": "#/properties/operations/items/anyOf/0/properties/element/properties/pathStyle",
+                "type": "string",
+                "enum": [
+                  "polyline",
+                  "curve"
+                ],
                 "description": "polyline 使用直线段，curve 将中间折点渲染为平滑曲线。"
               }
             },
@@ -371,7 +615,9 @@
                 "const": "delete"
               },
               "id": {
-                "$ref": "#/properties/opId"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               }
             },
             "required": [
@@ -381,9 +627,7 @@
             "additionalProperties": false
           }
         ]
-      },
-      "minItems": 1,
-      "maxItems": 100
+      }
     }
   },
   "required": [
@@ -392,6 +636,5 @@
     "baseRevision",
     "operations"
   ],
-  "additionalProperties": false,
-  "$schema": "http://json-schema.org/draft-07/schema#"
+  "additionalProperties": false
 }

@@ -126,12 +126,15 @@ export function createOfficeDocumentEmbedder(
   const hosts = new Map<Format, Promise<Host>>();
   const pending = new Map<string, PendingGuest>();
   const authorized = new Map<string, PendingGuest>();
+  const reusable = new Map<string, PendingGuest>();
+  const prepared = new Map<string, { src: string; guest: PendingGuest }>();
+  const preparing = new Map<string, Promise<{ src: string; partition: string }>>();
   const contents = window.webContents;
   const guests = new Set<WebContents>();
   const bridge = options.bridge ?? createOfficeToolBridge();
 
   contents.on('will-attach-webview', (event, preferences, params) => {
-    const guest = pending.get(params.src);
+    const guest = pending.get(params.src) ?? reusable.get(params.src);
     if (!guest || params.partition !== partition ||
       preferences.preload || preferences.nodeIntegration ||
       preferences.contextIsolation === false || preferences.webSecurity === false ||
@@ -141,6 +144,7 @@ export function createOfficeDocumentEmbedder(
     }
     pending.delete(params.src);
     authorized.set(params.src, guest);
+    reusable.set(params.src, guest);
     guest.host.configureWebPreferences(preferences);
     Object.assign(preferences, {
       preload: guest.preload,
@@ -198,35 +202,53 @@ export function createOfficeDocumentEmbedder(
     async prepare(path: string): Promise<{ src: string; partition: string }> {
       const format = formats[extname(path).toLowerCase() as keyof typeof formats];
       if (!format) throw new Error('不支持此 Office 文件格式');
-      const page = `office-${format}.html`;
-      const url = new URL(page, 'app://todo-list/');
-      const preload = join(mainOutputDir, '../preload', `office-${format}.cjs`);
-      let hostPromise = hosts.get(format);
-      if (!hostPromise) {
-        hostPromise = (async () => {
-          const host: Host = await createOpenDeskOfficeHost(format, {
-            rendererFilePath: join(mainOutputDir, '../renderer', page),
-            rendererDevUrl: url.href,
-            editorSession,
-            mainOutputDir,
-            preloadPath: preload,
-          });
-          await registerOfficeHost(host);
-          host.attachWindow(window);
-          return host;
-        })();
-        hosts.set(format, hostPromise);
-        void hostPromise.catch(() => hosts.delete(format));
+      const existing = prepared.get(path);
+      if (existing) {
+        pending.set(existing.src, existing.guest);
+        return { src: existing.src, partition };
       }
-      const host = await hostPromise;
-      url.searchParams.set('file', path);
-      url.searchParams.set('session', randomUUID());
-      pending.set(url.href, { host, preload, path, kind: format });
-      setTimeout(() => {
-        pending.delete(url.href);
-        authorized.delete(url.href);
-      }, 30_000).unref();
-      return { src: url.href, partition };
+      const inFlight = preparing.get(path);
+      if (inFlight) return inFlight;
+      const creating = (async () => {
+        const page = `office-${format}.html`;
+        const url = new URL(page, 'app://todo-list/');
+        const preload = join(mainOutputDir, '../preload', `office-${format}.cjs`);
+        let hostPromise = hosts.get(format);
+        if (!hostPromise) {
+          hostPromise = (async () => {
+            const host: Host = await createOpenDeskOfficeHost(format, {
+              rendererFilePath: join(mainOutputDir, '../renderer', page),
+              rendererDevUrl: url.href,
+              editorSession,
+              mainOutputDir,
+              preloadPath: preload,
+            });
+            await registerOfficeHost(host);
+            host.attachWindow(window);
+            return host;
+          })();
+          hosts.set(format, hostPromise);
+          void hostPromise.catch(() => hosts.delete(format));
+        }
+        const host = await hostPromise;
+        url.searchParams.set('file', path);
+        url.searchParams.set('session', randomUUID());
+        const guest = { host, preload, path, kind: format };
+        pending.set(url.href, guest);
+        prepared.set(path, { src: url.href, guest });
+        setTimeout(() => {
+          if (!authorized.has(url.href) && !reusable.has(url.href)) {
+            pending.delete(url.href);
+          }
+        }, 30_000).unref();
+        return { src: url.href, partition };
+      })();
+      preparing.set(path, creating);
+      try {
+        return await creating;
+      } finally {
+        if (preparing.get(path) === creating) preparing.delete(path);
+      }
     },
     async closeAll(): Promise<boolean> {
       for (const pendingHost of hosts.values()) {

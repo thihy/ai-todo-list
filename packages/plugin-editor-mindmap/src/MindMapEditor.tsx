@@ -95,15 +95,15 @@ export function MindMapEditor({
   const [canEditHierarchy, setCanEditHierarchy] = useState(false);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [hasGroupingSelection, setHasGroupingSelection] = useState(false);
-  const pendingSource = useRef<string>();
+  const pendingSource = useRef<string | undefined>(undefined);
   const [pickingTarget, setPickingTarget] = useState(false);
   const [element, setElement] = useState<MindMapElementSelection & { id: number }>();
   const [findOpen, setFindOpen] = useState(false);
   const [topicDetails, setTopicDetails] = useState<(MindMapTopicDetails & { uid: string; title: string })>();
   const [assistant, setAssistant] = useState<{ uid: string; title: string; requestId?: string;
     preview?: { proposal: MindMapProposal; changes: string[] } }>();
-  const assistantBase = useRef<{ body: string; revision: number }>();
-  const chatContext = useRef<{ token: string; uid: string; body: string; revision: number }>();
+  const assistantBase = useRef<{ body: string; revision: number } | undefined>(undefined);
+  const chatContext = useRef<{ token: string; uid: string; body: string; revision: number } | undefined>(undefined);
   const [appearanceCheckpoint, setAppearanceCheckpoint] = useState<{ previous: MindMapAppearance; body: string; revision: number }>();
   const [assistantError, setAssistantError] = useState('');
   const elementId = useRef(0);

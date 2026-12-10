@@ -5,6 +5,7 @@ import {
   useState,
   type ComponentProps,
   type ComponentType,
+  type JSX,
 } from 'react';
 import type { RendererTodoListApi } from '@ai-todo/app-ui';
 import type {
@@ -29,7 +30,7 @@ export function PetApp({ Companion }: { Companion: ComponentType<PetCompanionPro
   const [approvals, setApprovals] = useState<UserApprovalRequest[]>([]), [questions, setQuestions] = useState<UserQuestionRequest[]>([]);
   const current = useRef(snapshot); current.current = snapshot;
   const composer = useRef<HTMLTextAreaElement>(null), messages = useRef<HTMLDivElement>(null);
-  const hit = useRef<boolean>();
+  const hit = useRef<boolean | undefined>(undefined);
   const refresh = useCallback(async () => {
     try {
       const value = unwrap(await api.pet.snapshot());

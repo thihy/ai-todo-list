@@ -20,12 +20,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import ulidPkg from 'ulid';
+import { ulid as newId } from 'ulid';
 import type { InboxAttachment, ULID } from '@ai-todo/contracts';
 import { attachmentFile } from './document-paths.js';
 import type { TaskDocumentRecords, TaskMetaPort } from './task-meta-port.js';
 
-const { ulid: newId } = ulidPkg;
 
 export interface DocumentLogger {
   info(message: string): void;

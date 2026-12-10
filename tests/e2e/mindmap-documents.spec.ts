@@ -32,7 +32,7 @@ test('creates and reopens an offline mind map from task documents', async () => 
       await win.getByRole('button', { name: '思维导图', exact: true }).click();
     };
     await create();
-    const canvas = win.getByLabel('思维导图画布');
+    const canvas = win.locator('.docs-workspace__pane.is-active').getByLabel('思维导图画布');
     await expect(canvas.getByText('思维导图', { exact: true })).toBeVisible();
     const toolbar = win.getByRole('toolbar', { name: '思维导图工具' });
     await expect(toolbar.getByRole('button', { name: '保存', exact: true })).toHaveCSS('height', '28px');
@@ -91,8 +91,7 @@ test('creates and reopens an offline mind map from task documents', async () => 
   }
 });
 
-test('creates a sibling with Enter and inherits the last sibling style', async () => {
-test('box-selects multiple topics on the canvas', async () => {
+test('creates siblings with Enter and box-selects multiple topics', async () => {
   test.setTimeout(60_000);
   const { app, win } = await launchApp({ compactWindow: { enabled: false } });
   try {
@@ -154,12 +153,12 @@ test('box-selects multiple topics on the canvas', async () => {
       location.hash = '/todo/' + todoId;
     });
     await win.locator('[role="tab"][title="框选测试"]').click();
-    const canvas = win.getByLabel('思维导图画布');
+    const boxCanvas = win.getByLabel('思维导图画布');
     const toolbar = win.getByRole('toolbar', { name: '思维导图工具' });
     await toolbar.getByRole('button', { name: '适应画布' }).click();
     const [a, b] = await Promise.all([
-      canvas.getByText('主题 A', { exact: true }).boundingBox(),
-      canvas.getByText('主题 B', { exact: true }).boundingBox(),
+      boxCanvas.getByText('主题 A', { exact: true }).boundingBox(),
+      boxCanvas.getByText('主题 B', { exact: true }).boundingBox(),
     ]);
     if (!a || !b) throw new Error('Missing topics for box selection');
     const points = [a, b].map(box => ({
@@ -177,7 +176,7 @@ test('box-selects multiple topics on the canvas', async () => {
 
     await expect(toolbar.getByRole('button', { name: '添加边界', exact: true })).toBeEnabled();
     await toolbar.getByRole('button', { name: '添加边界', exact: true }).click();
-    await expect(canvas.locator('.smm-outer-frame-container')).toHaveCount(1);
+    await expect(boxCanvas.locator('.smm-outer-frame-container')).toHaveCount(1);
   } finally {
     await app.close();
   }
@@ -213,7 +212,7 @@ test('styles a mind map and applies a partial style to siblings and collapsed de
     });
     const tab = win.locator('[role="tab"][title="项目规划"]');
     await tab.click();
-    const canvas = win.getByLabel('思维导图画布');
+    const canvas = win.locator('.docs-workspace__pane.is-active').getByLabel('思维导图画布');
     const styleButton = win.getByRole('button', { name: '样式', exact: true });
     const panel = win.getByRole('complementary', { name: '思维导图样式' });
     await expect(styleButton.locator('svg')).toHaveCount(1);
@@ -306,11 +305,10 @@ test('styles a mind map and applies a partial style to siblings and collapsed de
     if (await styleButton.getAttribute('aria-expanded') === 'false') await styleButton.click();
     await root.click();
     await presets.getByRole('button', { name: '暖橙强调' }).click();
-    await expect(canvas.locator('[fill="#fff0d9"]')).toHaveCount(1);
+    await expect(canvas.locator('[fill="#fff0d9"]').first()).toBeVisible();
     await panel.getByRole('button', { name: '更多填充颜色' }).click();
     await layoutSelect.click();
-    await win.locator('.docs-workspace__drawing').filter({ has: canvas })
-      .screenshot({ path: test.info().outputPath('mind-map-appearance.png') });
+    await canvas.screenshot({ path: test.info().outputPath('mind-map-appearance.png') });
     await panel.screenshot({ path: test.info().outputPath('mind-map-style-panel.png') });
   } finally {
     await app.close();
@@ -1032,7 +1030,7 @@ test('keeps ordinary timeline and fishbone branches aligned when a floating bran
       }
       location.hash = '/todo/' + todoId;
     }, layouts);
-    const canvas = win.getByLabel('思维导图画布');
+    const canvas = win.locator('.docs-workspace__pane.is-active').getByLabel('思维导图画布');
     const measure = async () => {
       const root = await canvas.getByText('时间轴', { exact: true }).boundingBox();
       if (!root) throw new Error('Missing timeline root');

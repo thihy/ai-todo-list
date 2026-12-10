@@ -152,7 +152,12 @@ function throwPresentationFailure(result: Record<string, unknown>): void {
   throw new Error('Office 演示文稿操作失败');
 }
 
-export function createOfficeToolBridge() {
+export interface OfficeToolBridgeOptions {
+  ipcMain?: Pick<typeof ipcMain, 'on' | 'off'>;
+}
+
+export function createOfficeToolBridge(options: OfficeToolBridgeOptions = {}) {
+  const officeIpc = options.ipcMain ?? ipcMain;
   const guests = new Map<number, AttachedGuest>();
   const ready = new Set<number>();
   const earlyReady = new Map<number, OfficeFormat>();
@@ -193,11 +198,11 @@ export function createOfficeToolBridge() {
       const call = pending.get(receipt.requestId);
       if (call?.webContentsId === event.sender.id) call.finish(receipt);
     };
-    ipcMain.on(`${prefix}:mcp-ready`, announce);
-    ipcMain.on(`${prefix}:mcp-result`, receive);
+    officeIpc.on(`${prefix}:mcp-ready`, announce);
+    officeIpc.on(`${prefix}:mcp-result`, receive);
     unsubscribers.push(() => {
-      ipcMain.off(`${prefix}:mcp-ready`, announce);
-      ipcMain.off(`${prefix}:mcp-result`, receive);
+      officeIpc.off(`${prefix}:mcp-ready`, announce);
+      officeIpc.off(`${prefix}:mcp-result`, receive);
     });
   }
 

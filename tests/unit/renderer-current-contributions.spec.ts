@@ -34,6 +34,7 @@ describe('current renderer contribution composition', () => {
       '提醒',
       '外部访问',
       'AI 文件与技能',
+      '文件访问',
       '安全',
       '健康',
       '关于',

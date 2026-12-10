@@ -40,7 +40,11 @@ function table(object) {
   const value = dereference(object);
   return ['| 字段 | 必填 | 输入类型与范围 |', '| --- | --- | --- |', ...Object.entries(value.properties).map(([key, field]) => `| \`${key}\` | ${value.required?.includes(key) ? '是' : '否'} | ${fieldRule(field)} |`)].join('\n');
 }
-const operations = dereference(schema.properties.operations.items).anyOf;
+const operationItem = dereference(schema.properties.operations.items);
+const operations = operationItem.anyOf ?? operationItem.oneOf;
+if (!Array.isArray(operations)) {
+  throw new Error(`Drawing operation JSON schema is not a union: ${JSON.stringify(operationItem)}`);
+}
 const lines = [
   '# 绘图 operation 参数参考', '',
   '> 自动生成自 `packages/contracts/src/drawing-engine-schema.ts`。更新命令：`node scripts/generate-drawing-operation-reference.mjs`。不要手改字段表、范围或示例。', '',
