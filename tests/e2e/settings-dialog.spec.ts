@@ -153,14 +153,25 @@ test('settings drafts persist on save and reset on cancel', async () => {
         await advanced.click();
       }
       if (page === '系统提示词') {
-        const prompt = dialog.getByRole('textbox', { name: '系统提示词' });
-        await expect(prompt).toHaveValue('');
-        await prompt.fill('默认使用简体中文，回答尽量简洁。');
+        const prompt = dialog.getByRole('textbox', { name: 'Pi Agent 系统提示词' });
+        await expect(prompt).toHaveValue(/你是 todo-list/);
+        const defaults = await win.evaluate(async () => {
+          const result = await window.todoList.settings.get();
+          return result.ok ? result.data.systemPromptDefault : '';
+        });
+        expect(defaults).toContain('你是 todo-list');
+        await prompt.fill('你是自定义 Pi Agent。保持技能和 Shell 策略不变。');
         await dialog.getByRole('button', { name: '保存', exact: true }).click();
         await expect.poll(() => win.evaluate(async () => {
           const result = await window.todoList.settings.get();
           return result.ok ? result.data.systemPrompt : undefined;
-        })).toBe('默认使用简体中文，回答尽量简洁。');
+        })).toBe('你是自定义 Pi Agent。保持技能和 Shell 策略不变。');
+        await dialog.getByRole('button', { name: '恢复内置', exact: true }).click();
+        await expect.poll(() => win.evaluate(async () => {
+          const result = await window.todoList.settings.get();
+          return result.ok ? result.data.systemPrompt : undefined;
+        })).toBe('');
+        await expect(prompt).toHaveValue(/你是 todo-list/);
       }
       if (page === 'PPT 模板') {
         const template = join(userDataDir, '示例模板.pptx');
