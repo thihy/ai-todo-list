@@ -27,6 +27,7 @@ import { logger } from '../logger';
 import {
   commitAll,
   commitBinaryDocuments,
+  ensureGitRepo,
   hasPendingBinaryDocuments,
   isBinaryDocumentPath,
   lastBinaryDocumentCommitAt,
@@ -188,4 +189,23 @@ export class TaskAutoCommit {
       return false;
     }
   }
+}
+
+/**
+ * Boot-time entry point. The repository must exist before TaskAutoCommit
+ * starts because `enabled` is a one-shot check. Previously the document
+ * handlers created `.git` later in startup, leaving the watcher disabled
+ * until the next application launch.
+ */
+export async function startTaskAutoCommit(
+  todosDir: string,
+  options: TaskAutoCommitOptions = {},
+): Promise<TaskAutoCommit> {
+  await ensureGitRepo(todosDir);
+  const autoCommit = new TaskAutoCommit(todosDir, options);
+  autoCommit.start();
+  // Catch files that existed before this launch (including a brand-new data
+  // directory whose repository was just initialized).
+  void autoCommit.flush();
+  return autoCommit;
 }

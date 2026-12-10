@@ -12,7 +12,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TaskAutoCommit } from '../../packages/desktop/app/main/files/task-auto-commit';
+import {
+  startTaskAutoCommit,
+  TaskAutoCommit,
+} from '../../packages/desktop/app/main/files/task-auto-commit';
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
@@ -58,6 +61,17 @@ describe('任务数据自动提交', () => {
   };
 
   const commitCount = () => Number(git(repo, 'rev-list', '--count', 'HEAD').trim());
+  const commitCountIfAny = () => {
+    try {
+      return Number(execFileSync(
+        'git',
+        ['-C', repo, 'rev-list', '--count', 'HEAD'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      ).trim());
+    } catch {
+      return 0;
+    }
+  };
 
   it('目录不是 Git 仓库时不启用', () => {
     const auto = new TaskAutoCommit(repo);
@@ -77,6 +91,28 @@ describe('任务数据自动提交', () => {
       await waitFor(() => commitCount() === before + 1);
 
       expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+    } finally {
+      auto.stop();
+    }
+  });
+
+  it('启动助手会先初始化仓库并补交已有任务', async () => {
+    mkdirSync(join(repo, '01TASK-existing'), { recursive: true });
+    writeFileSync(
+      join(repo, '01TASK-existing', 'todo.json'),
+      '{"id":"01TASK","title":"已有任务"}',
+      'utf8',
+    );
+
+    const auto = await startTaskAutoCommit(repo, {
+      debounceMs: 60_000,
+      intervalMs: 0,
+      binaryIntervalMs: 0,
+    });
+    try {
+      await waitFor(() => commitCountIfAny() === 1);
+      expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+      expect(git(repo, 'log', '-1', '--format=%s')).toContain('自动提交任务数据');
     } finally {
       auto.stop();
     }

@@ -72,7 +72,7 @@ import type { AIRuntimeDeps } from './ai/runtime';
 import { registerTagHandlers } from './ipc/tag-handler';
 import { startupState } from './startup-state';
 import { logger } from './logger';
-import { TaskAutoCommit } from './files/task-auto-commit';
+import { startTaskAutoCommit } from './files/task-auto-commit';
 import { startArchiveSweep } from './files/auto-archive';
 import {
   createDesktopShellPlugin,
@@ -491,10 +491,10 @@ function bootstrap(userDataDir: string): void {
       mkdirSync(todosDir, { recursive: true });
       mkdirSync(aiWorkspaceDir, { recursive: true });
 
-      // 任务数据目录自带 Git 仓库时，写入后自动提交（写入触发 + 定时兜底）。
-      // 目录里没有 .git 就什么都不做 —— 「有 .git」本身就是用户的显式选择。
-      const taskAutoCommit = new TaskAutoCommit(todosDir);
-      taskAutoCommit.start();
+      // Ensure the repository exists before the watcher starts. If `.git` is
+      // created later by document handlers, TaskAutoCommit's one-shot enabled
+      // check would keep the watcher disabled until the next launch.
+      const taskAutoCommit = await startTaskAutoCommit(todosDir);
 
       composerInbox.initComposerInbox(rootDir, aiWorkspaceDir);
 
