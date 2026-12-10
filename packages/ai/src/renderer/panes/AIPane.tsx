@@ -81,6 +81,9 @@ interface TurnMetrics {
 }
 
 interface Turn {
+  /** Marks turns reconstructed from persisted history, so a later history
+   *  refresh does not mistake their errors for unpersisted local failures. */
+  origin?: 'history';
   activity?: 'waiting' | 'compacting' | 'retrying';
   reasoningActive?: boolean;
   id: string;
@@ -2391,7 +2394,7 @@ export const AIPane: React.FC<{
  *  ordered [reasoning?, text?] pair (reasoning always before text inside
  *  one assistant step). */
 function historyToTurn(h: HistoryTurnLike): Turn {
-  if (h.type === 'compaction' && h.notice) return { id: `${h.notice.id}-${h.notice.phase}`, user: '', blocks: [{ kind: 'compaction', notice: h.notice }], status: 'done' };
+  if (h.type === 'compaction' && h.notice) return { origin: 'history', id: `${h.notice.id}-${h.notice.phase}`, user: '', blocks: [{ kind: 'compaction', notice: h.notice }], status: 'done' };
   if (h.type === 'user') {
     const rawText = h.text ?? '';
     // Defense in depth: `h.intent` 是 main 侧 foldHistory 已经填好的权威
@@ -2403,6 +2406,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
       h.intent ?? (decodeUserMessage(rawText).intent ?? undefined);
     const { attached, userText } = parseAttachedBlocks(rawText);
     return {
+      origin: 'history',
       id: crypto.randomUUID(),
       user: userText,
       userIntent,
@@ -2424,6 +2428,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
     // 开头时,把内联标签解析成 reasoning 块(与实时投影一致)。
     const normalized = normalizeAssistantBlocks(blocks, { settled: true });
     return {
+      origin: 'history',
       id: crypto.randomUUID(),
       user: '',
       blocks: normalized,
@@ -2449,6 +2454,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
   // `missing-result` and `missing-call` rows paint the neutral pill.
   const ok = state === 'done';
   return {
+    origin: 'history',
     id: crypto.randomUUID(),
     user: '',
     blocks: [{
@@ -2480,8 +2486,12 @@ function historyToTurn(h: HistoryTurnLike): Turn {
  * only the user half of a failed exchange, replace that half-turn with the
  * local combined user/error turn so the prompt is not duplicated.
  */
-function mergeHistoryWithLocalErrors(history: Turn[], current: Turn[]): Turn[] {
-  const localErrors = current.filter(turn => turn.status === 'error');
+export function mergeHistoryWithLocalErrors(
+  history: Turn[],
+  current: Turn[],
+): Turn[] {
+  const localErrors = current.filter(turn =>
+    turn.status === 'error' && turn.origin !== 'history');
   if (localErrors.length === 0) return history;
 
   const merged = [...history];
