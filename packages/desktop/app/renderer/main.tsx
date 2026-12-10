@@ -28,6 +28,9 @@ async function loadSurface(): Promise<React.ComponentType> {
   if (location.hash.startsWith('#/compact-task-menu/')) {
     return (await import('./components/CompactTaskMenu')).CompactTaskMenu;
   }
+  if (location.hash === '#/document-window') {
+    return (await import('./DocumentWindowApp')).DocumentWindowApp;
+  }
   return (await import('./App')).App;
 }
 

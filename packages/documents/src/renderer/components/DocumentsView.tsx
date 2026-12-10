@@ -28,6 +28,7 @@ import {
   IconActivity,
   IconClose,
   IconDoc,
+  IconExternal,
   IconFullscreen,
   IconFullscreenExit,
   IconImport,
@@ -41,6 +42,7 @@ import {
   useDocuments,
   allowDocumentEditorExit,
   registerDocumentEditorExitGuard,
+  useAppEvent,
   useFocusSync,
   usePrompt,
 } from '@ai-todo/app-ui';
@@ -175,6 +177,8 @@ export const DocumentsView: React.FC<{
    *  when omitted, DocumentsView falls back to its own internal state. */
   selectedDocId?: string | null;
   onSelectDoc?: ((tabId: string) => void) | null;
+  /** Render only this document, without the task's tab bar or document CRUD. */
+  singleDocument?: boolean;
   /** Optional drawing/mind-map editors are supplied by the composition root. */
   documentEditors?: DocumentEditorRegistry;
 }> = ({
@@ -185,21 +189,29 @@ export const DocumentsView: React.FC<{
   fullscreen = false,
   selectedDocId,
   onSelectDoc,
+  singleDocument = false,
   documentEditors = {},
 }) => {
   const { documents, error, refresh, refreshFromDisk, addCreated } = useDocuments(todoId);
   const [createError, setCreateError] = useState<string | null>(null);
   const [diskRevision, setDiskRevision] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [externalOpenDocuments, setExternalOpenDocuments] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const externalStateOverrides = useRef(new Map<string, boolean>());
+  const [documentWindowStatusReady, setDocumentWindowStatusReady] = useState(singleDocument);
   const { node: promptNode } = usePrompt();
   // Controlled vs uncontrolled: when the parent passes selectedDocId + a
   // setter, the parent's state is the source of truth (so fullscreen-mode
   // mount can pick up where normal-mode left off). Without those props we
   // fall back to internal state — backwards-compat for any existing caller
   // that doesn't (yet) wire the lift.
-  const isControlled = selectedDocId !== undefined && selectedDocId !== null && onSelectDoc != null
-    ? true
-    : selectedDocId !== undefined && onSelectDoc != null;
+  const isControlled = singleDocument
+    ? selectedDocId !== undefined
+    : selectedDocId !== undefined && selectedDocId !== null && onSelectDoc != null
+      ? true
+      : selectedDocId !== undefined && onSelectDoc != null;
   const [internalSelected, setInternalSelected] = useState<string | null>(null);
   const effectiveSelected = isControlled ? selectedDocId : internalSelected;
   const setSelected = useCallback(
@@ -277,6 +289,61 @@ export const DocumentsView: React.FC<{
     [],
   );
   const selectedFileName = useRef<string | null>(null);
+  const externalDocumentKey = useCallback(
+    (fileName: string) => `${todoId}\0${fileName}`,
+    [todoId],
+  );
+
+  useEffect(() => {
+    if (singleDocument) {
+      setDocumentWindowStatusReady(true);
+      return;
+    }
+    let alive = true;
+    void Promise.all(documents.map(async document => {
+      const result = await window.todoList.documentWindow.status({
+        todoId,
+        fileName: document.fileName,
+      });
+      return result.ok && result.data.open ? document.fileName : null;
+    })).then(opened => {
+      if (!alive) return;
+      const next = new Set(
+        opened
+          .filter((fileName): fileName is string => fileName !== null)
+          .map(externalDocumentKey),
+      );
+      // A window can open or close while the initial status probes are in
+      // flight. The push event is newer than that probe result, so overlay it
+      // before publishing the baseline.
+      for (const [key, open] of externalStateOverrides.current) {
+        if (open) next.add(key);
+        else next.delete(key);
+      }
+      externalStateOverrides.current.clear();
+      setExternalOpenDocuments(next);
+      setDocumentWindowStatusReady(true);
+    }).catch(() => {
+      // A status probe is best-effort; the editor remains available if it fails.
+      if (alive) {
+        externalStateOverrides.current.clear();
+        setDocumentWindowStatusReady(true);
+      }
+    });
+    return () => { alive = false; };
+  }, [documents, todoId, externalDocumentKey, singleDocument]);
+
+  useAppEvent('app:document-window-state', state => {
+    if (singleDocument || state.todoId !== todoId) return;
+    const key = externalDocumentKey(state.fileName);
+    externalStateOverrides.current.set(key, state.open);
+    setExternalOpenDocuments(previous => {
+      const next = new Set(previous);
+      if (state.open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  });
 
   // Auto-select the progress doc (first, ord 0) when the list loads or the
   // selection is no longer present (e.g. after a delete). Skip the
@@ -450,7 +517,8 @@ export const DocumentsView: React.FC<{
       tabs
         .filter(tab => {
           const editor = documentEditors[tab.kind];
-          return editor?.retainOnTabSwitch || !editor?.beforeExit;
+          return !externalOpenDocuments.has(externalDocumentKey(tab.fileName)) &&
+            (editor?.retainOnTabSwitch || !editor?.beforeExit);
         })
         .map(tabId),
     );
@@ -478,7 +546,7 @@ export const DocumentsView: React.FC<{
       }
       return next;
     });
-  }, [tabs, activeTabId, documentEditors]);
+  }, [tabs, activeTabId, documentEditors, externalOpenDocuments, externalDocumentKey]);
   const creatableEditors = Object.values(documentEditors).filter(
     editor => editor.createsDocuments
       && !editor.loading
@@ -505,6 +573,7 @@ export const DocumentsView: React.FC<{
   );
   const renderedTabs = tabs.filter(tab => {
     const id = tabId(tab);
+    if (singleDocument) return id === activeTabId;
     return id === activeTabId || mountedTabIds.has(id);
   });
 
@@ -512,6 +581,8 @@ export const DocumentsView: React.FC<{
     const id = tabId(tab);
     const isActive = id === activeTabId;
     const editor = documentEditors[tab.kind];
+    const openedExternally = !singleDocument &&
+      externalOpenDocuments.has(externalDocumentKey(tab.fileName));
     return (
       <div
         key={id}
@@ -520,7 +591,28 @@ export const DocumentsView: React.FC<{
         aria-hidden={!isActive}
         data-document-tab={id}
       >
-        {editor && !plugins ? (
+        {!singleDocument && !documentWindowStatusReady ? (
+          <div className="docs-workspace__empty" role="status">正在检查独立窗口状态…</div>
+        ) : openedExternally ? (
+          <div className="docs-workspace__empty docs-workspace__detached" role="status">
+            <IconExternal size={24} />
+            <strong>已在独立窗口打开</strong>
+            <span>为避免多个编辑器同时写入，此标签在主窗口中暂停编辑。</span>
+            <button
+              type="button"
+              onClick={() => {
+                void window.todoList.documentWindow.open({
+                  todoId,
+                  fileName: tab.fileName,
+                  documentKind: tab.kind,
+                  tabId: id,
+                });
+              }}
+            >
+              聚焦独立窗口
+            </button>
+          </div>
+        ) : editor && !plugins ? (
           <div className="docs-workspace__empty" role="status">
             正在检查文档插件…
           </div>
@@ -601,6 +693,20 @@ export const DocumentsView: React.FC<{
     };
   }, [selected, todoId, taskTitle, documentEditors]);
   useFocusSync(focus);
+
+  if (singleDocument) {
+    return (
+      <div className="docs-workspace docs-workspace--single">
+        {error && <div className="docs-workspace__empty" role="alert">{error}</div>}
+        {!error && !selected && (
+          <div className="docs-workspace__empty" role="status">正在读取文档…</div>
+        )}
+        {!error && selected && renderedTabs.map(renderTabPanel)}
+        {createError && <div className="docs-workspace__empty" role="alert">{createError}</div>}
+        {promptNode}
+      </div>
+    );
+  }
 
   return (
     <div className="docs-workspace docs-workspace--tabs">
@@ -693,6 +799,28 @@ export const DocumentsView: React.FC<{
           >
             <IconRefresh size={16} />
           </button>
+          {selected && (
+            <button
+              type="button"
+              className="docs-workspace__add-btn"
+              onClick={() => {
+                void (async () => {
+                  if (!await allowEditorTransition()) return;
+                  const result = await window.todoList.documentWindow.open({
+                    todoId,
+                    fileName: selected.fileName,
+                    documentKind: selected.kind,
+                    tabId: tabId(selected),
+                  });
+                  if (!result.ok) setCreateError(result.message ?? '无法打开独立文档窗口');
+                })().catch(error => setCreateError(String(error)));
+              }}
+              title="在独立窗口中打开"
+              aria-label="在独立窗口中打开"
+            >
+              <IconExternal size={16} />
+            </button>
+          )}
           {selected && onFullscreen && (
             <button
               type="button"

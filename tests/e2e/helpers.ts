@@ -145,7 +145,7 @@ export async function openAiPane(win: Page): Promise<void> {
 export async function installDocumentPlugin(
   app: ElectronApplication,
   win: Page,
-  id: 'drawing' | 'mindmap',
+  id: 'drawing' | 'mindmap' | 'office',
 ): Promise<void> {
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });

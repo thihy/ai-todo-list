@@ -42,6 +42,10 @@ export interface Conversation {
   updatedAt: number;
   archived: boolean;
   permissionPreset: string | null;
+  todoId: string | null;
+  /** Present when this conversation belongs to one detached document editor. */
+  documentFileName: string | null;
+  documentKind: string | null;
 }
 
 export interface StoredConversation {
@@ -53,6 +57,8 @@ export interface StoredConversation {
   permissionPreset: string | null;
   automationId: string | null;
   todoId: string | null;
+  documentFileName: string | null;
+  documentKind: string | null;
 }
 
 export interface ConversationListOpts {

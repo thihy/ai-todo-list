@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   AI_SUBMIT_EVENT,
   decodeUserMessage,
+  type AIConversation,
   type AICompactionNotice,
   type AIExecutionSnapshot,
   type AssistantCapabilityCommand,
@@ -80,6 +81,9 @@ interface TurnMetrics {
 }
 
 interface Turn {
+  /** Marks turns reconstructed from persisted history, so a later history
+   *  refresh does not mistake their errors for unpersisted local failures. */
+  origin?: 'history';
   activity?: 'waiting' | 'compacting' | 'retrying';
   reasoningActive?: boolean;
   id: string;
@@ -247,23 +251,33 @@ export const AIPane: React.FC<{
   onExternalSubmitConsumed?: () => void;
   selectedTodoId?: string | null;
   assistantCapabilities?: readonly AssistantCapabilityPanel[];
+  /** Exact conversation owned by a detached document window. */
+  boundConversation?: AIConversation | null;
 }> = ({
   onCollapse,
   externalSubmit,
   onExternalSubmitConsumed,
   selectedTodoId,
   assistantCapabilities = [],
+  boundConversation = null,
 }) => {
   const { events, clear } = useAiStream();
   const { data: aiSettings } = useSettings();
+  const documentBound = boundConversation !== null;
 
-  const [conversations, setConversations] = useState<ConversationRow[]>([]);
+  const [conversations, setConversations] = useState<ConversationRow[]>(
+    () => boundConversation ? [boundConversation] : [],
+  );
   const [showArchived, setShowArchived] = useState(false);
-  const [currentId, setCurrentId] = useState<string | null>(null);
-  const [followTodo, setFollowTodo] = useState(() => localStorage.getItem('todo-list:ai-follow-todo') === '1');
+  const [currentId, setCurrentId] = useState<string | null>(
+    () => boundConversation?.id ?? null,
+  );
+  const [followTodo, setFollowTodo] = useState(
+    () => !documentBound && localStorage.getItem('todo-list:ai-follow-todo') === '1',
+  );
   const [todoConversation, setTodoConversation] = useState<{ todoId: string; row: ConversationRow } | null>(null);
   const [todoLinkError, setTodoLinkError] = useState<string | null>(null);
-  const followTarget = followTodo ? selectedTodoId : null;
+  const followTarget = !documentBound && followTodo ? selectedTodoId : null;
   const switchingTodo = !!followTarget && todoConversation?.todoId !== followTarget;
   const isFollowingTodo = !!followTarget && todoConversation?.todoId === followTarget && todoConversation.row.id === currentId;
   const followStatus = !followTodo ? '待办联动已关闭' : isFollowingTodo
@@ -337,11 +351,16 @@ export const AIPane: React.FC<{
   const [historySnippets, setHistorySnippets] = useState<Record<string, { preview: string; search: string }>>({});
   const automationVersion = useDataVersion(['automations']);
   useEffect(() => {
+    if (documentBound) {
+      setAutomationGroups([]);
+      setAutomationRuns([]);
+      return;
+    }
     let alive = true;
     if (!window.todoList.automation?.list) return;
     void window.todoList.automation.list().then(result => { if (alive && result.ok) { setAutomationGroups(result.data.automations.map(item => ({ id: item.id, name: item.name }))); setAutomationRuns(result.data.runs); } }).catch(() => {});
     return () => { alive = false; };
-  }, [automationVersion]);
+  }, [automationVersion, documentBound]);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [historyLoaded, setHistoryLoaded] = useState<Set<string>>(new Set());
@@ -487,7 +506,12 @@ export const AIPane: React.FC<{
         setBootError(res.message ?? 'list_failed');
         return;
       }
-      const list = res.data.conversations;
+      const list = boundConversation
+        ? [
+            boundConversation,
+            ...res.data.conversations.filter(item => item.id !== boundConversation.id),
+          ]
+        : res.data.conversations;
       setConversations(list);
       setListTotal(res.data.total);
       setListRemaining(res.data.remaining);
@@ -497,7 +521,7 @@ export const AIPane: React.FC<{
       if (!currentIdRef.current && list.length > 0) setCurrentId(list[0]!.id);
     })();
     return () => { alive = false; };
-  }, [showArchived, convVersion, aiStartup.status]);
+  }, [showArchived, convVersion, aiStartup.status, boundConversation]);
 
   // Close popovers on outside click.
   useEffect(() => {
@@ -936,7 +960,12 @@ export const AIPane: React.FC<{
       // Stale-closure-safe：append 用 ref 读最新长度，避免依赖 conversations
       // state（react 批处理下 setter 拿到的是过期值）。
       if (mode === 'replace') {
-        setConversations(res.data.conversations);
+        setConversations(boundConversation
+          ? [
+              boundConversation,
+              ...res.data.conversations.filter(item => item.id !== boundConversation.id),
+            ]
+          : res.data.conversations);
       } else {
         const seen = new Set(conversationsRef.current.map((c) => c.id));
         const fresh = res.data.conversations.filter((c) => !seen.has(c.id));
@@ -955,6 +984,7 @@ export const AIPane: React.FC<{
   };
 
   const startNewDraft = useCallback((): void => {
+    if (documentBound) return;
     setCurrentId(null);
     setInput('');
     setAttachments([]);
@@ -962,7 +992,7 @@ export const AIPane: React.FC<{
     setRowMenuId(null);
     // 清掉上一个 draft 的选择，避免"上次没发出去的全自动"粘到这次。
     setDraftPreset(null);
-  }, []);
+  }, [documentBound]);
 
   const pickAttachment = async (): Promise<void> => {
     const r = await window.todoList.app.pickFile();
@@ -1069,6 +1099,7 @@ export const AIPane: React.FC<{
   };
 
   const switchTo = useCallback((id: string): void => {
+    if (documentBound && id !== boundConversation?.id) return;
     setShowHistory(false);
     setRowMenuId(null);
     if (id === currentIdRef.current) return;
@@ -1078,7 +1109,7 @@ export const AIPane: React.FC<{
     setAttachments([]);
     currentIdRef.current = id;
     setCurrentId(id);
-  }, []);
+  }, [boundConversation?.id, documentBound]);
 
   useEffect(() => {
     setTodoLinkError(null);
@@ -1771,7 +1802,7 @@ export const AIPane: React.FC<{
             )}</>;
 
   return (
-    <div className="aipane">
+    <div className={`aipane${documentBound ? ' aipane--document-bound' : ''}`}>
       {/* ===== flex Region 1 (top, flex: 0 0 auto): TITLE =====
           Brand on the left, the active conversation title in the middle,
           the [+] / [🗂] / collapse action buttons on the right. The
@@ -2095,13 +2126,15 @@ export const AIPane: React.FC<{
             <strong>AI 尚未配置</strong>
             <span>请先配置本机 AI 服务，再开始对话。</span>
           </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => { location.hash = '#/settings'; }}
-          >
-            打开设置
-          </Button>
+          {!documentBound && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => { location.hash = '#/settings'; }}
+            >
+              打开设置
+            </Button>
+          )}
         </div>
       )}
 
@@ -2361,7 +2394,7 @@ export const AIPane: React.FC<{
  *  ordered [reasoning?, text?] pair (reasoning always before text inside
  *  one assistant step). */
 function historyToTurn(h: HistoryTurnLike): Turn {
-  if (h.type === 'compaction' && h.notice) return { id: `${h.notice.id}-${h.notice.phase}`, user: '', blocks: [{ kind: 'compaction', notice: h.notice }], status: 'done' };
+  if (h.type === 'compaction' && h.notice) return { origin: 'history', id: `${h.notice.id}-${h.notice.phase}`, user: '', blocks: [{ kind: 'compaction', notice: h.notice }], status: 'done' };
   if (h.type === 'user') {
     const rawText = h.text ?? '';
     // Defense in depth: `h.intent` 是 main 侧 foldHistory 已经填好的权威
@@ -2373,6 +2406,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
       h.intent ?? (decodeUserMessage(rawText).intent ?? undefined);
     const { attached, userText } = parseAttachedBlocks(rawText);
     return {
+      origin: 'history',
       id: crypto.randomUUID(),
       user: userText,
       userIntent,
@@ -2394,6 +2428,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
     // 开头时,把内联标签解析成 reasoning 块(与实时投影一致)。
     const normalized = normalizeAssistantBlocks(blocks, { settled: true });
     return {
+      origin: 'history',
       id: crypto.randomUUID(),
       user: '',
       blocks: normalized,
@@ -2419,6 +2454,7 @@ function historyToTurn(h: HistoryTurnLike): Turn {
   // `missing-result` and `missing-call` rows paint the neutral pill.
   const ok = state === 'done';
   return {
+    origin: 'history',
     id: crypto.randomUUID(),
     user: '',
     blocks: [{
@@ -2450,8 +2486,12 @@ function historyToTurn(h: HistoryTurnLike): Turn {
  * only the user half of a failed exchange, replace that half-turn with the
  * local combined user/error turn so the prompt is not duplicated.
  */
-function mergeHistoryWithLocalErrors(history: Turn[], current: Turn[]): Turn[] {
-  const localErrors = current.filter(turn => turn.status === 'error');
+export function mergeHistoryWithLocalErrors(
+  history: Turn[],
+  current: Turn[],
+): Turn[] {
+  const localErrors = current.filter(turn =>
+    turn.status === 'error' && turn.origin !== 'history');
   if (localErrors.length === 0) return history;
 
   const merged = [...history];

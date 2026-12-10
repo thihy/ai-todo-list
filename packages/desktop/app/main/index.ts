@@ -26,7 +26,7 @@ import {
 } from '@ai-todo/contracts';
 import { TaskWorkService } from './files/task-work-service';
 import { officeMediaSchemes } from '../shared/network-policy';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { CompactWindowController } from './compact-window';
 import { createPetRuntimePlugin } from './pet/plugin';
@@ -45,6 +45,10 @@ import { getFocus } from './app-context';
 import { registerTodoHandlers } from './ipc/todo-handlers';
 import { registerContentHandlers } from './ipc/content-handlers';
 import { registerDocumentHandlers } from './ipc/document-handlers';
+import {
+  createDocumentWindowManager,
+  type DocumentWindowManager,
+} from './document-windows';
 import { officeFileTypes } from './files/office-templates';
 import { registerPluginPackageHandlers } from './ipc/plugin-package-handlers';
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handler';
@@ -316,39 +320,98 @@ function bootstrap(userDataDir: string): void {
         createAICapabilityPack(): AICapabilityPack | undefined;
         dispose(): void;
       };
-      let officeOpener: Promise<OfficeOpener> | undefined;
+      type OfficeBridge = {
+        execute(
+          command: string,
+          input: Record<string, unknown>,
+          focusedPath: () => string | undefined,
+          signal: AbortSignal,
+        ): Promise<unknown>;
+        dispose(): void;
+      };
+      type OfficeHostModule = {
+        createOfficeDocumentEmbedder: (
+          window: BrowserWindow,
+          mainOutputDir: string,
+          configureSession: (editorSession: Electron.Session) => void,
+          aiDependencies: {
+            focusedPath: () => string | undefined;
+            resolveResource: (relativePath: string) => string | undefined;
+          },
+          options: { bridge: OfficeBridge },
+        ) => OfficeOpener;
+        createOfficeToolBridge: () => OfficeBridge;
+      };
+      let officeModule: Promise<OfficeHostModule> | undefined;
+      let officeBridge: OfficeBridge | undefined;
+      const officeEmbedders = new Map<number, OfficeOpener>();
+      let officeSessionConfigured = false;
       let officeAttachReady = false;
       let focusedOfficePath: () => string | undefined = () => undefined;
-      const loadOfficeOpener = () => {
-        officeOpener ??= import(
-          pathToFileURL(join(__dirname, 'office-host.js')).href
-        ).then(module => {
+      const documentWindowManagerRef: { current: DocumentWindowManager | null } = {
+        current: null,
+      };
+      const loadOfficeModule = () => {
+        officeModule ??= import(pathToFileURL(join(__dirname, 'office-host.js')).href).then(module => {
           const packageResources =
             coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
           if (!packageResources) throw new Error('plugin.packages is unavailable');
-          const embedder: OfficeOpener = module.createOfficeDocumentEmbedder(
-            main,
-            __dirname,
-            (editorSession: Electron.Session) =>
-              installApplicationProtocol(editorSession.protocol, rendererAssets),
-            {
-              focusedPath: () => focusedOfficePath(),
-              resolveResource: (relativePath: string) =>
-                packageResources.packageFile('office', relativePath) ?? undefined,
-            },
-          );
           officeAttachReady = true;
-          return embedder;
+          return module as OfficeHostModule;
         });
-        return officeOpener;
+        return officeModule;
+      };
+      const ensureOfficeEmbedder = async (senderId: number): Promise<OfficeOpener> => {
+        const owner = BrowserWindow.getAllWindows().find(
+          window => !window.isDestroyed() && window.webContents.id === senderId,
+        );
+        if (!owner || (owner !== main && !documentWindowManagerRef.current?.isManagedSender(senderId))) {
+          throw new Error('Office 编辑器只能在 AI 待办窗口打开');
+        }
+        const existing = officeEmbedders.get(senderId);
+        if (existing) return existing;
+        const module = await loadOfficeModule();
+        officeBridge ??= module.createOfficeToolBridge();
+        const packageResources =
+          coreRuntime.application.ctx.get(APP_SERVICE_KEYS.pluginPackages);
+        if (!packageResources) throw new Error('plugin.packages is unavailable');
+        const configureOfficeSession = (editorSession: Electron.Session) => {
+          if (officeSessionConfigured) return;
+          installApplicationProtocol(editorSession.protocol, rendererAssets);
+          officeSessionConfigured = true;
+        };
+        const embedder = module.createOfficeDocumentEmbedder(
+          owner,
+          __dirname,
+          configureOfficeSession,
+          {
+            focusedPath: () => focusedOfficePath(),
+            resolveResource: (relativePath: string) =>
+              packageResources.packageFile('office', relativePath) ?? undefined,
+          },
+          { bridge: officeBridge },
+        );
+        officeEmbedders.set(senderId, embedder);
+        return embedder;
+      };
+      const loadOfficeOpener = () => ensureOfficeEmbedder(main.webContents.id);
+      const closeAllOffice = async (): Promise<boolean> => {
+        for (const [senderId, embedder] of [...officeEmbedders]) {
+          if (!await embedder.closeAll()) return false;
+          officeEmbedders.delete(senderId);
+        }
+        return true;
       };
       const openOffice = async (path: string, senderId: number) => {
-        if (senderId !== main.webContents.id) throw new Error('Office 编辑器只能在主窗口打开');
-        return (await loadOfficeOpener()).prepare(path);
+        return (await ensureOfficeEmbedder(senderId)).prepare(path);
       };
-      const closeOffice = async (senderId: number) =>
-        senderId === main.webContents.id &&
-        (!officeOpener || await (await officeOpener).closeAll());
+      const closeOffice = async (senderId: number): Promise<boolean> => {
+        const embedder = officeEmbedders.get(senderId);
+        if (!embedder) return true;
+        const closed = await embedder.closeAll();
+        if (closed) officeEmbedders.delete(senderId);
+        return closed;
+      };
       if (!process.env['ELECTRON_RENDERER_URL']) {
         installApplicationProtocol(protocol, rendererAssets);
       }
@@ -474,7 +537,19 @@ function bootstrap(userDataDir: string): void {
       const taskDirectories = new TaskDirectoryStore(todosDir, taskMeta);
       const resolveTaskDir = (id: ULID): string => taskDirectories.resolve(id);
       focusedOfficePath = () => {
-        const focus = getFocus();
+        const focusedWindow = BrowserWindow.getFocusedWindow();
+        const windowContext = focusedWindow
+          ? documentWindowManagerRef.current?.contextForSender(focusedWindow.webContents.id)
+          : null;
+        const focus = windowContext
+          ? {
+              kind: 'document' as const,
+              todoId: windowContext.todoId,
+              documentFileName: windowContext.fileName,
+              documentKind: windowContext.documentKind,
+              documentTitle: windowContext.documentTitle,
+            }
+          : getFocus();
         if (
           focus?.kind !== 'document' ||
           !focus.documentFileName ||
@@ -568,6 +643,44 @@ function bootstrap(userDataDir: string): void {
         resolveTaskDir,
         fileName => documentEditors.versionCodecForFileName(fileName),
       );
+      documentWindowManagerRef.current = createDocumentWindowManager({
+        BrowserWindow,
+        preloadPath: join(__dirname, '../preload/index.cjs'),
+        iconPath: isDevWindow
+          ? join(__dirname, '../../resources/', iconName)
+          : join(process.resourcesPath, iconName),
+        isDevelopment: isDevWindow,
+        rendererUrl: process.env['ELECTRON_RENDERER_URL'],
+        resolveContext: request => {
+          const task = repo.get(request.todoId);
+          if (!task || task.deletedAt !== null) throw new Error('任务不存在或已删除');
+          docs.assertFileName(request.fileName);
+          const path = join(resolveTaskDir(request.todoId), request.fileName);
+          if (!existsSync(path)) throw new Error('文档不存在');
+          return {
+            todoId: request.todoId,
+            fileName: request.fileName,
+            documentKind: request.documentKind,
+            tabId: request.tabId,
+            taskTitle: task.title,
+            isGroup: task.kind === 'group',
+            documentTitle: basename(request.fileName, extname(request.fileName)),
+            conversation: conversations.forDocument(
+              request.todoId,
+              request.fileName,
+              request.documentKind,
+            ),
+          };
+        },
+        closeEditor: closeOffice,
+        publishState: state => {
+          for (const window of BrowserWindow.getAllWindows()) {
+            if (!window.isDestroyed()) {
+              window.webContents.send('app:document-window-state', state);
+            }
+          }
+        },
+      });
       const links = new LinkStore(taskMeta);
       const inbox = new InboxStore(taskMeta, resolveTaskDir, logger);
       const runtimeDeps: AIRuntimeDeps = {
@@ -651,6 +764,36 @@ function bootstrap(userDataDir: string): void {
           closeOffice,
           () => settings.get().pptTemplatePath,
         );
+        register('documentWindow.open', (_event, request) => {
+          try {
+            if (!documentWindowManagerRef.current) throw new Error('文档窗口尚未就绪');
+            return okResult(documentWindowManagerRef.current.open(request));
+          } catch (error) {
+            return failResult('document_window_open_failed', (error as Error).message);
+          }
+        });
+        register('documentWindow.status', (_event, request) =>
+          okResult({
+            open: documentWindowManagerRef.current?.isOpen(request.todoId, request.fileName) ?? false,
+          }),
+        );
+        register('documentWindow.context', event => {
+          const context = documentWindowManagerRef.current?.contextForSender(event.sender.id);
+          return context
+            ? okResult(context)
+            : failResult('not_document_window', '当前窗口不是独立文档窗口');
+        });
+        register('documentWindow.close', event => {
+          if (!documentWindowManagerRef.current) return okResult(true);
+          return documentWindowManagerRef.current.closeForSender(event.sender.id)
+            .then(okResult)
+            .catch((error: unknown) =>
+              failResult(
+                'document_window_close_failed',
+                error instanceof Error ? error.message : String(error),
+              ),
+            );
+        });
         registerAppLinkHandlers(appLinks, links);
         registerLinkHandlers();
         // docs 注入给 inbox.rename —— 改附件名时要把同一个 todo 的 progress /
@@ -1147,14 +1290,20 @@ function bootstrap(userDataDir: string): void {
         if (shutdownComplete) return;
         event.preventDefault();
         shutdown ??= (async () => {
-          if (officeOpener && !await (await officeOpener).closeAll()) {
+          if (documentWindowManagerRef.current && !await documentWindowManagerRef.current.closeAll()) {
+            shutdown = undefined;
+            return false;
+          }
+          if (!await closeAllOffice()) {
             shutdown = undefined;
             return false;
           }
           try {
             const plugins = await optionalPluginsStart;
             await (plugins ?? optionalPlugins)?.dispose();
-            if (officeOpener) (await officeOpener).dispose();
+            for (const embedder of officeEmbedders.values()) embedder.dispose();
+            officeEmbedders.clear();
+            officeBridge?.dispose();
             await coreBackgroundPlugins?.dispose();
             await aiRuntimeHost.dispose();
           } finally {
@@ -1164,6 +1313,7 @@ function bootstrap(userDataDir: string): void {
             // 万一抛错，提交也得做。
             await taskAutoCommit.flush();
             compact.destroy();
+            documentWindowManagerRef.current?.destroyAll();
             await coreServices?.dispose();
           }
           return true;

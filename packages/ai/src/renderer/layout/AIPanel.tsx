@@ -11,7 +11,7 @@
 
 import React, { Suspense, useRef } from 'react';
 import { IconChevronLeft, IconSparkle } from '@ai-todo/app-ui';
-import type { ExternalAiSubmitDetail } from '@ai-todo/contracts';
+import type { AIConversation, ExternalAiSubmitDetail } from '@ai-todo/contracts';
 import type { AssistantCapabilityPanel } from '../components/AssistantCapabilities';
 
 const AIPane = React.lazy(() =>
@@ -26,6 +26,7 @@ export const AIPanel: React.FC<{
   externalSubmit?: ExternalAiSubmitDetail | null;
   onExternalSubmitConsumed?: () => void;
   assistantCapabilities?: readonly AssistantCapabilityPanel[];
+  boundConversation?: AIConversation | null;
 }> = ({
   open,
   selectedTodoId,
@@ -34,6 +35,7 @@ export const AIPanel: React.FC<{
   externalSubmit,
   onExternalSubmitConsumed,
   assistantCapabilities,
+  boundConversation,
 }) => {
   const hasOpened = useRef(false);
   if (open) hasOpened.current = true;
@@ -56,6 +58,7 @@ export const AIPanel: React.FC<{
               externalSubmit={externalSubmit}
               onExternalSubmitConsumed={onExternalSubmitConsumed}
               assistantCapabilities={assistantCapabilities}
+              boundConversation={boundConversation}
             />
           </Suspense>
         </div>

@@ -146,6 +146,9 @@ export interface AIConversation {
   lastMessagePreview?: string;
   messageCount?: number;
   permissionPreset?: string | null;
+  todoId?: string | null;
+  documentFileName?: string | null;
+  documentKind?: string | null;
 }
 
 export interface AIConversationListResult {
@@ -211,6 +214,7 @@ export type RendererAppEvent =
   | 'app:compact-interaction'
   | 'app:startup'
   | 'app:tags-changed'
+  | 'app:document-window-state'
   | 'app:drawing-apply'
   | 'app:drawing-context'
   | 'app:drawing-engine'
@@ -233,6 +237,11 @@ export interface RendererAppEventMap {
   'app:startup': AppStartupSnapshot;
   'app:todo-created': { id: string };
   'app:tags-changed': { affectedTodoIds?: string[] };
+  'app:document-window-state': {
+    todoId: string;
+    fileName: string;
+    open: boolean;
+  };
   'ai:stream': AIStreamEvent;
   'ai:context': { conversationId: string; context: AIContextSnapshot };
   'ai:permission-request': PermissionRequest;

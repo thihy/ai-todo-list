@@ -309,6 +309,15 @@ export function registerAiHandlers(aiService: AIService): void {
   register('ai.conversation.create', async (_e, req) => {
     if (!deps) return failResult('ai_not_ready', 'AI not initialised');
     try {
+      if (req?.todoId && req.documentFileName) {
+        return okResult({
+          conversation: deps.conversations.forDocument(
+            req.todoId,
+            req.documentFileName,
+            req.documentKind ?? '',
+          ),
+        });
+      }
       if (req?.todoId !== undefined) {
         return okResult({ conversation: deps.conversations.forTodo(req.todoId) });
       }

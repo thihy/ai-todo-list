@@ -88,6 +88,11 @@ export interface AppEventMap {
    *  many tasks; other operations pass an empty list since they don't
    *  mutate the association table — only the catalog row's retired_at). */
   'app:tags-changed': { affectedTodoIds?: string[] };
+  'app:document-window-state': {
+    todoId: string;
+    fileName: string;
+    open: boolean;
+  };
   /** main 让渲染进程把一批骨架元素追加到指定画布（B 版「看着 AI 画」）。
    *  渲染进程收到后必须用 convertToExcalidrawElements 转换、updateScene 应用，
    *  然后**显式落盘**并回执 drawing.applied —— 不要依赖 updateScene 触发
@@ -280,6 +285,12 @@ export interface TodoListApi {
     rename(todoId: string, fileName: string, title: string): Promise<IpcResponse<'document.rename'>>;
     /** Delete a document by unlinking its file from the task directory. */
     remove(todoId: string, fileName: string): Promise<IpcResponse<'document.remove'>>;
+  };
+  documentWindow: {
+    open(input: IpcRequest<'documentWindow.open'>): Promise<IpcResponse<'documentWindow.open'>>;
+    status(input: IpcRequest<'documentWindow.status'>): Promise<IpcResponse<'documentWindow.status'>>;
+    context(): Promise<IpcResponse<'documentWindow.context'>>;
+    close(): Promise<IpcResponse<'documentWindow.close'>>;
   };
   drawing: {
     list(todoId: string): Promise<IpcResponse<'drawing.list'>>;
