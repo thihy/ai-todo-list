@@ -7,9 +7,13 @@ import { readPptxTemplate } from '../files/office-templates';
 import { logger } from '../logger';
 import { pickDirectory } from './pick-directory';
 import { failResult, okResult, register } from './router';
+import { readBundledSystemPrompt } from '../ai/bundled-ai-resources';
 
 export function registerSettingsHandlers(store: SettingsStore, oldRootDir: string): void {
-  register('settings.get', () => Promise.resolve(okResult(store.publicView())));
+  register('settings.get', async () => okResult({
+    ...store.publicView(),
+    systemPromptDefault: await readBundledSystemPrompt(),
+  }));
   register('settings.choosePptTemplate', async (event) => {
     try {
       const owner = BrowserWindow.fromWebContents(event.sender);
@@ -132,7 +136,10 @@ export function registerSettingsHandlers(store: SettingsStore, oldRootDir: strin
       return Promise.resolve(failResult('settings_set_failed', reason));
     }
     emitSettingsChanged();
-    return Promise.resolve(okResult(store.publicView()));
+    return Promise.resolve(okResult({
+      ...store.publicView(),
+      systemPromptDefault: await readBundledSystemPrompt(),
+    }));
   });
 
   register('settings.chooseDataDir', async () => {

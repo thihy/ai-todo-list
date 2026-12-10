@@ -69,7 +69,7 @@ const settingsNavigation = [
   ] },
   { title: 'AI', items: [
     ['model', '模型', ModelIcon, '配置 AI 模型的提供商与访问参数。'],
-    ['system-prompt', '系统提示词', PromptIcon, '追加到内置系统提示词之后，用于定制 AI 的行为与表达。'],
+    ['system-prompt', '系统提示词', PromptIcon, '编辑 Pi Agent 的固定系统提示词，不影响技能与 Shell 策略。'],
     ['ai-access', '技能', IconSparkle, '管理 AI 可用的标准技能目录与自定义目录。'],
   ] },
   { title: '权限', items: [
@@ -406,26 +406,44 @@ const GeneralPane: React.FC<PaneProps> = ({ data, patch }) => {
 };
 
 const SystemPromptPane: React.FC<PaneProps> = ({ data, patch }) => {
-  const [prompt, setPrompt] = useState(data.systemPrompt);
+  const defaultPrompt = data.systemPromptDefault.trim();
+  const savedPrompt = data.systemPrompt.trim() || defaultPrompt;
+  const [prompt, setPrompt] = useState(savedPrompt);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => setPrompt(data.systemPrompt), [data.systemPrompt]);
+  useEffect(() => setPrompt(savedPrompt), [savedPrompt]);
 
   const nextPrompt = prompt.trim();
-  const dirty = nextPrompt !== data.systemPrompt;
+  const dirty = nextPrompt !== savedPrompt;
   const save = async (): Promise<void> => {
-    if (!dirty) return;
     setSaving(true);
     setNotice('');
     setError('');
     try {
-      await patch({ systemPrompt: nextPrompt });
-      setPrompt(nextPrompt);
-      setNotice('系统提示词已保存，将用于下一次 AI 推理。');
+      const override = nextPrompt && nextPrompt !== defaultPrompt ? nextPrompt : '';
+      await patch({ systemPrompt: override });
+      setPrompt(override || defaultPrompt);
+      setNotice(override
+        ? 'Pi Agent 系统提示词已替换，将用于下一次 AI 推理。'
+        : '已恢复内置 Pi Agent 系统提示词。');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '保存系统提示词失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const restore = async (): Promise<void> => {
+    setSaving(true);
+    setNotice('');
+    setError('');
+    try {
+      await patch({ systemPrompt: '' });
+      setPrompt(defaultPrompt);
+      setNotice('已恢复内置 Pi Agent 系统提示词。');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '恢复系统提示词失败');
     } finally {
       setSaving(false);
     }
@@ -437,36 +455,32 @@ const SystemPromptPane: React.FC<PaneProps> = ({ data, patch }) => {
       void save();
     }}>
       <Field
-        label="用户系统提示词"
-        hint="会追加在内置系统提示词之后，用于补充个人偏好或工作方式。内置的任务规则、工具权限与安全约束仍会生效；留空即关闭自定义。"
+        label="Pi Agent 固定系统提示词"
+        hint="这里替换的是内置 system-prompt.md。技能目录与内容、Shell/MXC 执行策略、自动化说明和插件贡献提示词仍由应用单独注入，不受此字段影响。"
       >
         <textarea
           className="input mono settings-system-prompt__textarea"
-          aria-label="系统提示词"
+          aria-label="Pi Agent 系统提示词"
           value={prompt}
           onChange={event => {
             setPrompt(event.target.value);
             setNotice('');
             setError('');
           }}
-          placeholder="例如：回答尽量简洁；默认使用简体中文；涉及代码时先说明影响范围。"
+          placeholder="Pi Agent 固定系统提示词"
           spellCheck={false}
           disabled={saving}
         />
       </Field>
       <div className="settings-system-prompt__meta">
         <span>{prompt.length.toLocaleString()} 个字符</span>
-        <span>保存后从下一条消息开始生效</span>
+        <span>{data.systemPrompt.trim() ? '当前使用自定义版本' : '当前使用内置版本'} · 保存后从下一条消息开始生效</span>
       </div>
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       <div className="settings-dialog__actions">
-        <button type="button" className="btn-secondary" disabled={saving || !prompt}
-          onClick={() => {
-            setPrompt('');
-            setNotice('');
-            setError('');
-          }}>清空</button>
+        <button type="button" className="btn-secondary" disabled={saving || !data.systemPrompt}
+          onClick={() => void restore()}>恢复内置</button>
         <button type="submit" className="btn-primary" disabled={saving || !dirty}>
           {saving ? '保存中…' : '保存'}
         </button>

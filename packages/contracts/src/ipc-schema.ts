@@ -443,8 +443,8 @@ export interface SettingsSetReq {
   customProviders?: CustomProviderInput[];
   // Select which custom instance is active when provider==='custom'.
   customProviderId?: string | null;
-  // User-authored instructions appended to the built-in AI system prompt.
-  // Empty clears the customization.
+  // Replaces the fixed Pi Agent system prompt. Empty restores the bundled
+  // resources/ai/system-prompt.md content.
   systemPrompt?: string;
   // User-Agent header sent on LLM provider requests. Empty = adapter default
   // (Pi SDK 默认值). See llm-adapter.ts — override is via a custom
@@ -476,6 +476,8 @@ export interface SettingsSetReq {
   maxConversations?: number;
 }
 export interface SettingsGetRes extends AISettings {
+  /** Built-in fixed Pi Agent system prompt shown as the editable default. */
+  systemPromptDefault: string;
   aiEnterAction: 'queue' | 'steer';
   sandboxWriteDirs: string[];
   sandboxNetworkMode: SandboxNetworkMode;

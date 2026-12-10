@@ -38,7 +38,7 @@ export interface PersistedSettings {
   /** Active custom instance id when provider==='custom'; null = none. */
   customProviderId: string | null;
 
-  /** Appended to the built-in AI system prompt for every turn. Empty = none. */
+  /** Replaces the fixed Pi Agent system prompt. Empty = bundled default. */
   systemPrompt: string;
   userAgent: string;
   /** Auto-archive: a completed or cancelled task is archived once its status is older than

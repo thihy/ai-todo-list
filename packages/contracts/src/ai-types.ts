@@ -264,7 +264,7 @@ export interface AISettings {
   customProviders: CustomProviderView[];
   /** Active custom instance id when provider==='custom'; null = none selected. */
   customProviderId: string | null;
-  /** Appended to the built-in AI system prompt. Empty = no user additions. */
+  /** Replaces the fixed Pi Agent system prompt. Empty = bundled default. */
   systemPrompt: string;
   /** User-Agent header sent on LLM provider requests. */
   userAgent: string;

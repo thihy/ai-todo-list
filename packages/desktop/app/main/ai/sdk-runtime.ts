@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Type } from './pi-schema-compat';
@@ -45,7 +45,8 @@ import {
   mergeSkillCatalog,
 } from './skill-catalog';
 import { routeSlashCommand } from './slash-command-router';
-import { appendConfiguredSystemPrompt } from './user-system-prompt';
+import { bundledAIResourcePath, readBundledSystemPrompt } from './bundled-ai-resources';
+import { replacePiAgentSystemPrompt, resolvePiAgentSystemPrompt } from './pi-system-prompt';
 
 export interface SdkRuntimeOptions {
   toolFilter?: (conversationId: string, toolName: string) => boolean;
@@ -59,10 +60,9 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
   // SDK 自身的 agent 目录（内部状态）也放进工作区 —— 数据目录里只留
   // todos/ 与 ai-workspace/ 两样。
   const root = join(workspace, '.agent');
-  const promptFile = app.isPackaged ? join(process.resourcesPath, 'ai', 'system-prompt.md') : join(app.getAppPath(), 'resources', 'ai', 'system-prompt.md');
-  const persona = await readFile(promptFile, 'utf8');
-  const automationInstructions = await readFile(join(promptFile, '..', 'automation-execution.md'), 'utf8');
-  const builtinSkillsDir = join(promptFile, '..', 'skills');
+  const persona = await readBundledSystemPrompt();
+  const automationInstructions = await readFile(bundledAIResourcePath('automation-execution.md'), 'utf8');
+  const builtinSkillsDir = bundledAIResourcePath('skills');
   const images = new CanvasImageStore(join(workspace, 'images'));
   const storage = new SdkSessionStorage(workspace);
   const sessions = new Map<string, Promise<AgentSession>>();
@@ -396,7 +396,8 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
           } });
           tools.push(...(options.tools?.(id) ?? []));
           if (options.toolFilter) for (let index = tools.length - 1; index >= 0; index--) if (!options.toolFilter(id, tools[index].name)) tools.splice(index, 1);
-          const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: [persona, contributedPrompt(), options.systemPrompt?.(id) ?? ''].filter(Boolean).join('\n'), tools, sessionManager, skillCatalog: skills,
+          const sessionPersona = resolvePiAgentSystemPrompt(persona, deps.settings.get().systemPrompt);
+          const created = await createSdkSession({ cwd: workspace, agentDir: root, endpoint, userAgent: deps.settings.get().userAgent, systemPrompt: [sessionPersona, contributedPrompt(), options.systemPrompt?.(id) ?? ''].filter(Boolean).join('\n'), tools, sessionManager, skillCatalog: skills,
             extensions: [pi => {
               pi.on('before_agent_start', event => {
                 const { shellExecutionMode, sandboxNetworkMode } = deps.settings.get();
@@ -405,9 +406,14 @@ export async function createSdkRuntime(deps: AIRuntimeDeps, options: SdkRuntimeO
                   : sandboxNetworkMode === 'outbound'
                     ? '沙箱执行（MXC 隔离，网络策略为允许出站联网）'
                     : '沙箱执行（MXC 隔离，网络策略为离线隔离）';
-                const turnPrompt = appendConfiguredSystemPrompt(
-                  event.systemPrompt,
+                const turnPersona = resolvePiAgentSystemPrompt(
+                  persona,
                   deps.settings.get().systemPrompt,
+                );
+                const turnPrompt = replacePiAgentSystemPrompt(
+                  event.systemPrompt,
+                  sessionPersona,
+                  turnPersona,
                 );
                 return { systemPrompt: `${turnPrompt}\n当前 PowerShell 执行方式：${shellPolicy}。${active.get(id)?.automation ? `\n${automationInstructions}` : ''}` };
               });
