@@ -47,6 +47,7 @@ type OfficeDocumentAIDependencies = Pick<OfficeAICapabilityDependencies, 'focuse
 
 const autoSaveGuests = new Set<number>();
 let autoSaveHandlerInstalled = false;
+let hostRegistrationQueue = Promise.resolve();
 
 function registerAutoSaveGuest(guest: WebContents): void {
   autoSaveGuests.add(guest.id);
@@ -57,6 +58,30 @@ function registerAutoSaveGuest(guest: WebContents): void {
     );
   }
   guest.once('destroyed', () => autoSaveGuests.delete(guest.id));
+}
+
+/**
+ * Office Host instances are window-scoped, but their IPC channels are global.
+ * During registration, replace an existing handler for the same channel. The
+ * host handlers resolve the actual sender and target, so keeping the newest
+ * generic handler supports every live editor window.
+ */
+function registerOfficeHost(host: Host): Promise<void> {
+  const registration = hostRegistrationQueue.then(() => {
+    const originalHandle = ipcMain.handle;
+    const replaceHandle = ((channel: string, listener: Parameters<typeof ipcMain.handle>[1]) => {
+      ipcMain.removeHandler(channel);
+      return originalHandle.call(ipcMain, channel, listener);
+    }) as typeof ipcMain.handle;
+    ipcMain.handle = replaceHandle;
+    try {
+      host.register();
+    } finally {
+      ipcMain.handle = originalHandle;
+    }
+  });
+  hostRegistrationQueue = registration.catch(() => undefined);
+  return registration;
 }
 
 function createOfficeGuest(
@@ -186,7 +211,7 @@ export function createOfficeDocumentEmbedder(
             mainOutputDir,
             preloadPath: preload,
           });
-          host.register();
+          await registerOfficeHost(host);
           host.attachWindow(window);
           return host;
         })();

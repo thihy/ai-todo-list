@@ -76,6 +76,9 @@ test('opens every document type in an independent window', async () => {
     }
 
     const fixture = await win.evaluate(async () => {
+      await window.todoList.settings.set({
+        lastPlanGuideDate: new Date().toLocaleDateString('sv-SE'),
+      });
       const task = await window.todoList.todo.create({ title: '独立窗口全类型测试' });
       if (!task.ok) throw new Error(task.message);
       const created = [];
@@ -115,7 +118,7 @@ test('opens every document type in an independent window', async () => {
       return { todoId: task.data.id, documents: listed.data.files };
     });
 
-    const expected = [
+    const runs = [
       'progress',
       'note_md',
       'drawing',
@@ -123,13 +126,34 @@ test('opens every document type in an independent window', async () => {
       'docx',
       'xlsx',
       'pptx',
+      'docx',
+      'xlsx',
+      'pptx',
     ];
-    for (const kind of expected) {
+    const waitForOfficeReady = async (page: string) => {
+      await expect.poll(() => app.evaluate(async ({ webContents }, marker) => {
+        const guest = webContents.getAllWebContents().find(contents =>
+          contents.getType() === 'webview' && contents.getURL().includes(marker));
+        return guest
+          ? guest.executeJavaScript(
+            "document.querySelector('.autosave-toggle input')?.checked ? 'ready' : (document.body.innerText || 'loading')",
+          )
+          : 'no guest';
+      }, page), { timeout: 30_000 }).toBe('ready');
+    };
+    for (const kind of runs) {
       const document = fixture.documents.find(item => item.kind === kind);
       if (!document) throw new Error(`missing document kind ${kind}`);
       const tabId = kind === 'drawing'
         ? `g:${drawingFileId(fixture.todoId, document.fileName)}`
         : `d:${document.fileName}`;
+      const officePage = kind === 'docx'
+        ? 'office-word.html'
+        : kind === 'xlsx'
+          ? 'office-sheets.html'
+          : kind === 'pptx'
+            ? 'office-slides.html'
+            : null;
       const opened = await win.evaluate(async request =>
         window.todoList.documentWindow.open(request), {
         todoId: fixture.todoId,
@@ -150,6 +174,8 @@ test('opens every document type in an independent window', async () => {
       await expect(detached.locator('.aipane--document-bound')).toBeVisible();
       await expect(detached.getByText('Failed to register protocol: app', { exact: true }))
         .toHaveCount(0);
+      await expect(detached.getByText(/Attempted to register a second handler/))
+        .toHaveCount(0);
 
       if (kind === 'progress' || kind === 'note_md') {
         await expect(detached.locator('.md-editor')).toBeVisible();
@@ -158,21 +184,8 @@ test('opens every document type in an independent window', async () => {
       } else if (kind === 'mindmap') {
         await expect(detached.getByLabel('思维导图画布')).toBeVisible();
       } else {
-        const page = kind === 'docx'
-          ? 'office-word.html'
-          : kind === 'xlsx'
-            ? 'office-sheets.html'
-            : 'office-slides.html';
-        await expect(detached.locator('webview')).toHaveAttribute('src', new RegExp(page));
-        await expect.poll(() => app.evaluate(async ({ webContents }, marker) => {
-          const guest = webContents.getAllWebContents().find(contents =>
-            contents.getType() === 'webview' && contents.getURL().includes(marker));
-          return guest
-            ? guest.executeJavaScript(
-              "document.querySelector('.autosave-toggle input')?.checked ? 'ready' : (document.body.innerText || 'loading')",
-            )
-            : 'no guest';
-        }, page), { timeout: 30_000 }).toBe('ready');
+        await expect(detached.locator('webview')).toHaveAttribute('src', new RegExp(officePage!));
+        await waitForOfficeReady(officePage!);
       }
 
       await app.evaluate(({ BrowserWindow }) => {
